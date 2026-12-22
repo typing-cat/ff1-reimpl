@@ -1,0 +1,26 @@
+[package]
+name = "ff1-reimpl"
+version = "0.1.0"
+edition = "2021"
+description = "An asset-free reimplementation with a built-in extractor, for small Arm handhelds"
+publish = false
+
+[[bin]]
+name = "ff1"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+png = "0.17"
+lewton = "0.10"
+
+[profile.dev]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "unwind"
+strip = true

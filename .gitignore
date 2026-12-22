@@ -1,0 +1,12 @@
+/target
+/gamedata
+/saves
+/music/*
+!/music/README.txt
+/dist
+/shots
+/tools/anim-logger/obj
+/tools/anim-logger/build
+*.hca
+*.ogg
+*.wav

@@ -1,0 +1,1196 @@
+{
+ "version": 1,
+ "values": [
+  {
+   "name": "tile size",
+   "group": "movement",
+   "value": 16,
+   "unit": "px",
+   "source": "map tilemap.json tilewidth/tileheight"
+  },
+  {
+   "name": "walking speed",
+   "group": "movement",
+   "value": 60,
+   "unit": "px/s",
+   "source": "owner's request; the original's is 80 (0x180e91db0)"
+  },
+  {
+   "name": "walking speed, set to Fast",
+   "group": "movement",
+   "value": 120,
+   "unit": "px/s",
+   "source": "owner's request; the original's is 80 (0x180e91db0)"
+  },
+  {
+   "name": "fast walking (towns and dungeons only)",
+   "group": "movement",
+   "value": 2,
+   "unit": "x walking speed",
+   "source": "owner's request; the original's is 2 (0x180e91db0)"
+  },
+  {
+   "name": "fast walking on the world map",
+   "group": "movement",
+   "value": 0,
+   "unit": "flag",
+   "source": "owner's request"
+  },
+  {
+   "name": "walking picture",
+   "group": "movement",
+   "value": "first of the pair for the first half of each tile, second for the second half and when standing",
+   "unit": "rule",
+   "source": "BepInEx anim log 20261221-195154 (walking): WalkB_01/Default_01 from each tile start, _00 from its middle, at walk and run"
+  },
+  {
+   "name": "ship speed",
+   "group": "movement",
+   "value": 120,
+   "unit": "px/s",
+   "source": "chosen for whole pixels per picture; the original's is 160 (0x180e91db0)"
+  },
+  {
+   "name": "airship speed",
+   "group": "movement",
+   "value": 240,
+   "unit": "px/s",
+   "source": "chosen for whole pixels per picture; the original's is 267 (0x180e91c30)"
+  },
+  {
+   "name": "diagonal step time multiplier",
+   "group": "movement",
+   "value": 1,
+   "unit": "x",
+   "source": "chosen for whole pixels per picture; the original's is 1.4142 (0x180e88610)"
+  },
+  {
+   "name": "facing on a diagonal",
+   "group": "movement",
+   "value": "left or right",
+   "unit": "rule",
+   "source": "0x180e89da0"
+  },
+  {
+   "name": "diagonal past a corner",
+   "group": "movement",
+   "value": "slides along the wall, no corner cutting",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "world map size",
+   "group": "movement",
+   "value": 256,
+   "unit": "tiles",
+   "source": "map_10010 tilemap.json width/height; edges wrap"
+  },
+  {
+   "name": "view stops at the edges of towns and caves",
+   "group": "movement",
+   "value": 1,
+   "unit": "flag",
+   "source": "CameraFollowing.UpdateController 0x1802ece50"
+  },
+  {
+   "name": "place smaller than the screen",
+   "group": "movement",
+   "value": "shown in the middle",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "world map opening",
+   "group": "battle opening",
+   "value": 1.2,
+   "unit": "s",
+   "source": "effect file encount_screenscale, clip length"
+  },
+  {
+   "name": "world map opening: battle music starts",
+   "group": "battle opening",
+   "value": 0.8167,
+   "unit": "s",
+   "source": "encount_screenscale, OnAnimationBattleAwake event"
+  },
+  {
+   "name": "dungeon and town opening",
+   "group": "battle opening",
+   "value": 1.3333,
+   "unit": "s",
+   "source": "effect file encount_dungeon, clip length"
+  },
+  {
+   "name": "dungeon opening: turn",
+   "group": "battle opening",
+   "value": 23.3,
+   "unit": "degrees",
+   "source": "encount_dungeon, root rotation"
+  },
+  {
+   "name": "dungeon opening: battle music starts",
+   "group": "battle opening",
+   "value": 0.7333,
+   "unit": "s",
+   "source": "encount_dungeon, OnAnimationBattleAwake event"
+  },
+  {
+   "name": "boss opening",
+   "group": "battle opening",
+   "value": 2.7,
+   "unit": "s",
+   "source": "effect file encount_bossec, clip length"
+  },
+  {
+   "name": "boss opening: battle music starts",
+   "group": "battle opening",
+   "value": 1.1333,
+   "unit": "s",
+   "source": "encount_bossec, OnAnimationBattleAwake event"
+  },
+  {
+   "name": "enemies slide in",
+   "group": "battle opening",
+   "value": 0.288,
+   "unit": "s",
+   "source": "entry animation 0.375 s at 1.3 times speed"
+  },
+  {
+   "name": "party slides in",
+   "group": "battle opening",
+   "value": 0.469,
+   "unit": "s",
+   "source": "entry animation 0.375 s at 0.8 times speed"
+  },
+  {
+   "name": "screen",
+   "group": "camera",
+   "value": "320, 240",
+   "unit": "px logical",
+   "source": "build target 640x480 shown at 2x pixels"
+  },
+  {
+   "name": "follow",
+   "group": "camera",
+   "value": "centred on the party leader",
+   "unit": "rule",
+   "source": "FieldPlayer camera follows leader; world map wraps"
+  },
+  {
+   "name": "steps needed",
+   "group": "encounters",
+   "value": "required_steps_min, required_steps_max",
+   "unit": "steps",
+   "source": "EncounterLot 0x180269c80: Random.Range(min, max+1) from master/map.csv"
+  },
+  {
+   "name": "world map step value",
+   "group": "encounters",
+   "value": 6,
+   "unit": "points/step",
+   "source": "master/foot_information.csv subtract_steps; EncounterLot 0x180269390"
+  },
+  {
+   "name": "battle when",
+   "group": "encounters",
+   "value": "accumulated >= needed",
+   "unit": "rule",
+   "source": "EncounterLot 0x180269350"
+  },
+  {
+   "name": "normal (walking, party level higher)",
+   "group": "encounters",
+   "value": 75,
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv HIGH_WALKING_NORMAL"
+  },
+  {
+   "name": "first strike (walking, party level higher)",
+   "group": "encounters",
+   "value": 20,
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv HIGH_WALKING_PREEMPTIVE_ATTACK"
+  },
+  {
+   "name": "ambush (walking, party level higher)",
+   "group": "encounters",
+   "value": 5,
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv HIGH_WALKING_ENEMY_PREEMPTIVE_ATTACK"
+  },
+  {
+   "name": "normal (dashing, party level higher)",
+   "group": "encounters",
+   "value": 85,
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv HIGH_DASH_NORMAL"
+  },
+  {
+   "name": "first strike (dashing, party level higher)",
+   "group": "encounters",
+   "value": 10,
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv HIGH_DASH_PREEMPTIVE_ATTACK"
+  },
+  {
+   "name": "normal (party level not higher)",
+   "group": "encounters",
+   "value": 90,
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv LOW_WALKING_NORMAL / LOW_DASH_NORMAL"
+  },
+  {
+   "name": "first strike / ambush (party level not higher)",
+   "group": "encounters",
+   "value": 5,
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv LOW_*_PREEMPTIVE_ATTACK"
+  },
+  {
+   "name": "what counts as 'party level higher'",
+   "group": "encounters",
+   "value": "party average level > enemies' average level",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "frame rate",
+   "group": "timers",
+   "value": 60,
+   "unit": "fps",
+   "source": "Unity fixed refresh used by the original; rebuild runs at 60"
+  },
+  {
+   "name": "play time",
+   "group": "timers",
+   "value": "counts every frame outside the title",
+   "unit": "s",
+   "source": "save file play time"
+  },
+  {
+   "name": "base hit",
+   "group": "weapons",
+   "value": 205,
+   "unit": "/200",
+   "source": "CalcExecuteFF1.PhysicalExecution 0x18056f7b0"
+  },
+  {
+   "name": "blind attacker",
+   "group": "weapons",
+   "value": "hit -40, target evasion +40",
+   "unit": "rule",
+   "source": "0x18056f7b0"
+  },
+  {
+   "name": "blind target",
+   "group": "weapons",
+   "value": "hit +40, evasion -40",
+   "unit": "rule",
+   "source": "0x18056f7b0"
+  },
+  {
+   "name": "weapon strong against target",
+   "group": "weapons",
+   "value": "hit +40, attack +4",
+   "unit": "rule",
+   "source": "0x18056f7b0"
+  },
+  {
+   "name": "target asleep or paralysed",
+   "group": "weapons",
+   "value": "attack x1.25, evasion ignored",
+   "unit": "rule",
+   "source": "0x18056f7b0"
+  },
+  {
+   "name": "hit chance per swing",
+   "group": "weapons",
+   "value": "rand(0..200) <= accuracy+205-evasion (1..255)",
+   "unit": "rule",
+   "source": "0x18056f7b0"
+  },
+  {
+   "name": "damage per landed swing",
+   "group": "weapons",
+   "value": "max(A + rand(0..A) - defence, 1), A capped 255",
+   "unit": "rule",
+   "source": "0x18056f7b0; MAX_ATTACK 255"
+  },
+  {
+   "name": "critical hit",
+   "group": "weapons",
+   "value": "roll <= crit rate: damage += A",
+   "unit": "rule",
+   "source": "0x18056f7b0"
+  },
+  {
+   "name": "swings",
+   "group": "weapons",
+   "value": "accuracy/32 + 1 (max 8); unarmed Monk/Master x2 (max 16)",
+   "unit": "rule",
+   "source": "ParameterProvider 0x18037ef80"
+  },
+  {
+   "name": "attack with weapon",
+   "group": "weapons",
+   "value": "weapon attack + STR/2 (+1 for Monk/Master lines)",
+   "unit": "rule",
+   "source": "ParameterProvider 0x18037f5e0"
+  },
+  {
+   "name": "unarmed Monk / Master attack",
+   "group": "weapons",
+   "value": "STR/2 + VIT*0.75 / STR/2 + VIT",
+   "unit": "rule",
+   "source": "0x18037f5e0"
+  },
+  {
+   "name": "accuracy",
+   "group": "weapons",
+   "value": "weapon + base accuracy + agility",
+   "unit": "rule",
+   "source": "0x18037ee90"
+  },
+  {
+   "name": "critical rate",
+   "group": "weapons",
+   "value": "weapon crit; unarmed Monk/Master = level",
+   "unit": "rule",
+   "source": "0x18037eef0"
+  },
+  {
+   "name": "max attack",
+   "group": "weapons",
+   "value": 255,
+   "unit": "",
+   "source": "game data master/game_constant_int.csv MAX_ATTACK"
+  },
+  {
+   "name": "max damage",
+   "group": "weapons",
+   "value": 9999,
+   "unit": "",
+   "source": "battle damage display cap"
+  },
+  {
+   "name": "max HP",
+   "group": "health",
+   "value": 999,
+   "unit": "HP",
+   "source": "game data master/game_constant_int.csv MAX_HP"
+  },
+  {
+   "name": "defence cap",
+   "group": "health",
+   "value": 255,
+   "unit": "",
+   "source": "game data master/game_constant_int.csv MAX_DEFENSE"
+  },
+  {
+   "name": "evasion",
+   "group": "health",
+   "value": "armour evasion + agility - weight",
+   "unit": "rule",
+   "source": "ParameterProvider 0x18037f2e0"
+  },
+  {
+   "name": "magic evasion",
+   "group": "health",
+   "value": "armour + base",
+   "unit": "rule",
+   "source": "0x18037f3d0"
+  },
+  {
+   "name": "defending",
+   "group": "health",
+   "value": "damage halved (min 1)",
+   "unit": "rule",
+   "source": "0x18056f7b0"
+  },
+  {
+   "name": "poison in battle",
+   "group": "health",
+   "value": "max(1, max HP/16) each turn",
+   "unit": "rule",
+   "source": "0x180461880"
+  },
+  {
+   "name": "poison on the field",
+   "group": "health",
+   "value": 1,
+   "unit": "HP/step",
+   "source": "field step handler"
+  },
+  {
+   "name": "level up HP",
+   "group": "health",
+   "value": "VIT/4 + 1, plus 20..25 on strong levels or 1-in-7",
+   "unit": "rule",
+   "source": "StatusUpProvider 0x180381cb0 / 0x180383850"
+  },
+  {
+   "name": "strong-level HP bonus top end",
+   "group": "health",
+   "value": 25,
+   "unit": "HP",
+   "estimated": true
+  },
+  {
+   "name": "stat growth",
+   "group": "health",
+   "value": "growth table value, else 1-in-7 chance of +1",
+   "unit": "rule",
+   "source": "0x180381cb0; master/growth_curve.csv"
+  },
+  {
+   "name": "stat cap",
+   "group": "health",
+   "value": 99,
+   "unit": "",
+   "source": "game data master/game_constant_int.csv MAX_STRNGTH etc."
+  },
+  {
+   "name": "spell charges cap",
+   "group": "health",
+   "value": 9,
+   "unit": "per level",
+   "source": "game data master/game_constant_int.csv MAX_MAGICAL_TIMES (Knight/Ninja 4)"
+  },
+  {
+   "name": "spell damage",
+   "group": "magic",
+   "value": "m*power + (luck+INT)/2 + rand(0..luck)/2, m = INT<50 ? INT/10 : (INT-50)/16+5",
+   "unit": "rule",
+   "source": "0x18056ba80"
+  },
+  {
+   "name": "spell hit",
+   "group": "magic",
+   "value": "148 + accuracy - magic evasion; hit adds INT/5",
+   "unit": "rule",
+   "source": "0x18056ba80"
+  },
+  {
+   "name": "resisted",
+   "group": "magic",
+   "value": "damage halved",
+   "unit": "rule",
+   "source": "0x18056ba80"
+  },
+  {
+   "name": "weakness multiplier",
+   "group": "magic",
+   "value": 1.5,
+   "unit": "x",
+   "estimated": true
+  },
+  {
+   "name": "player magic evasion reduction",
+   "group": "magic",
+   "value": "<100: -1/8, <200: -1/4, else halved",
+   "unit": "rule",
+   "source": "0x18056ba80"
+  },
+  {
+   "name": "healing",
+   "group": "magic",
+   "value": "(INT + power) * rank + rand(0..luck)/2 - 1",
+   "unit": "rule",
+   "source": "0x180573810"
+  },
+  {
+   "name": "status spell",
+   "group": "magic",
+   "value": "148 (+40 weak, 0 resisted) + accuracy - magic evasion vs rand(0..200)",
+   "unit": "rule",
+   "source": "0x1805692e0"
+  },
+  {
+   "name": "instant death / stun / blind",
+   "group": "magic",
+   "value": 300,
+   "unit": "HP threshold",
+   "source": "0x180573ec0"
+  },
+  {
+   "name": "target weights by party slot",
+   "group": "enemies",
+   "value": "100, 50, 25, 25",
+   "unit": "weight",
+   "source": "game data master/game_constant_int.csv ENEMY_TARGET_RATE_1..4; 0x18086f730"
+  },
+  {
+   "name": "consecutive action limit (1..9 enemies)",
+   "group": "enemies",
+   "value": "1, 2, 3, 4, 4, 5, 5, 6, 6",
+   "unit": "actions",
+   "source": "game data master/game_constant_int.csv ENEMY_CONTINUOUS_ACT_TIMES_LIMIT_*; ActLimitEnemey 0x180416850"
+  },
+  {
+   "name": "actions",
+   "group": "enemies",
+   "value": "master/monster_ai_script.csv per monster",
+   "unit": "rule",
+   "source": "monster_ai_script"
+  },
+  {
+   "name": "turn order",
+   "group": "enemies",
+   "value": "agility + rand(0..40), highest first",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "experience",
+   "group": "scoring",
+   "value": "sum of beaten enemies' exp, split between living heroes",
+   "unit": "rule",
+   "source": "BattleAddExpPlug 0x1809cf5b0"
+  },
+  {
+   "name": "gil",
+   "group": "scoring",
+   "value": "sum of beaten enemies' gil",
+   "unit": "rule",
+   "source": "BattleAddExpPlug::GetGil"
+  },
+  {
+   "name": "boost options",
+   "group": "scoring",
+   "value": "0, 0.5, 1, 2, 4",
+   "unit": "x",
+   "source": "Config menu: experience/gil boost"
+  },
+  {
+   "name": "max gil",
+   "group": "scoring",
+   "value": 999999,
+   "unit": "gil",
+   "source": "game data master/game_constant_int.csv MAX_GIL"
+  },
+  {
+   "name": "max items",
+   "group": "scoring",
+   "value": 99,
+   "unit": "each",
+   "source": "game data master/game_constant_int.csv MAX_ITEM"
+  },
+  {
+   "name": "max level",
+   "group": "scoring",
+   "value": 99,
+   "unit": "",
+   "source": "game data master/game_constant_int.csv MAX_LV"
+  },
+  {
+   "name": "item drop rate",
+   "group": "scoring",
+   "value": 100,
+   "unit": "%",
+   "source": "game data master/game_constant_int.csv MONSTER_DROP_RATE_1 x monster drop_rate"
+  },
+  {
+   "name": "escape",
+   "group": "rules",
+   "value": "rand(0..100) <= luck + 50 (higher level) / 30, max 100",
+   "unit": "rule",
+   "source": "BattleFunction16.IsEscape 0x1808ad780; HIGH_GETAWAY 50, LOW 30"
+  },
+  {
+   "name": "game over",
+   "group": "rules",
+   "value": "whole party down",
+   "unit": "rule",
+   "source": "BattleController"
+  },
+  {
+   "name": "inns",
+   "group": "rules",
+   "value": "30, 50, 100, 100, 200, 300, 500",
+   "unit": "gil",
+   "source": "master/product.csv groups 101-107"
+  },
+  {
+   "name": "revive at church",
+   "group": "rules",
+   "value": "40, 80, 200, 400, 750, 750",
+   "unit": "gil x level",
+   "source": "master/product.csv groups 201-206"
+  },
+  {
+   "name": "ways to travel",
+   "group": "modes",
+   "value": "walk, canoe, ship, airship",
+   "unit": "",
+   "source": "master/transportation.csv"
+  },
+  {
+   "name": "airship has no encounters",
+   "group": "modes",
+   "value": 0,
+   "unit": "flag",
+   "source": "transportation.csv encounter_flag"
+  },
+  {
+   "name": "move",
+   "group": "controls",
+   "value": "arrow keys / WASD / d-pad",
+   "unit": "keys",
+   "source": "rebuild key map"
+  },
+  {
+   "name": "confirm / talk / search",
+   "group": "controls",
+   "value": "Enter",
+   "unit": "key",
+   "source": "original Confirm"
+  },
+  {
+   "name": "back / cancel",
+   "group": "controls",
+   "value": "Backspace, Shift or Esc",
+   "unit": "key",
+   "source": "original Back"
+  },
+  {
+   "name": "menu",
+   "group": "controls",
+   "value": "Tab",
+   "unit": "key",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "auto battle",
+   "group": "controls",
+   "value": "Q",
+   "unit": "key",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "map",
+   "group": "controls",
+   "value": "Q",
+   "unit": "key",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "switch page / party member",
+   "group": "controls",
+   "value": "2 and 3 switch member, Z and X scroll a page",
+   "unit": "keys",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "fast walking",
+   "group": "controls",
+   "value": "hold Back, or set Default Speed to Run; not on the world map",
+   "unit": "rule",
+   "source": "original; world map by the owner's request"
+  },
+  {
+   "name": "field",
+   "group": "hud",
+   "value": "mini-map top right, Pause Menu hint bottom right",
+   "unit": "rule",
+   "source": "reference/README.md field/02-start-on-map.png"
+  },
+  {
+   "name": "battle",
+   "group": "hud",
+   "value": "commands (two pages: Attack/Magic/Items, Defend/Flee), enemy names with counts, party HP and chosen command",
+   "unit": "rule",
+   "source": "reference/README.md battle/01-wolf-battle"
+  },
+  {
+   "name": "mini-map",
+   "group": "controls",
+   "value": "Space",
+   "unit": "key",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "pause menu",
+   "group": "controls",
+   "value": "X",
+   "unit": "key",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "walk / run by default",
+   "group": "controls",
+   "value": "F1",
+   "unit": "key",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "encounters on / off",
+   "group": "controls",
+   "value": "F3",
+   "unit": "key",
+   "source": "reference/README.md config/03-06 key lists"
+  },
+  {
+   "name": "warrior with knife: attack",
+   "group": "equipment check",
+   "value": 10,
+   "unit": "points",
+   "source": "reference/README.md menu/02-equip.png"
+  },
+  {
+   "name": "warrior with knife: accuracy shown",
+   "group": "equipment check",
+   "value": 10,
+   "unit": "percent of 255",
+   "source": "reference/README.md menu/02-equip.png"
+  },
+  {
+   "name": "warrior with knife: evasion shown",
+   "group": "equipment check",
+   "value": 23,
+   "unit": "percent of 255",
+   "source": "reference/README.md menu/02-equip.png"
+  },
+  {
+   "name": "warrior with rapier: attack",
+   "group": "equipment check",
+   "value": 14,
+   "unit": "points",
+   "source": "reference/README.md menu/04-equip-pick-weapon.png"
+  },
+  {
+   "name": "warrior with rapier: accuracy shown",
+   "group": "equipment check",
+   "value": 9,
+   "unit": "percent of 255",
+   "source": "reference/README.md menu/04-equip-pick-weapon.png"
+  },
+  {
+   "name": "two wolves: gil",
+   "group": "rewards check",
+   "value": 12,
+   "unit": "gil",
+   "source": "reference/README.md battle/01-wolf-battle-burst-072.png"
+  },
+  {
+   "name": "two wolves: experience",
+   "group": "rewards check",
+   "value": 48,
+   "unit": "EXP",
+   "source": "reference/README.md battle/01-wolf-battle-burst-072.png"
+  },
+  {
+   "name": "name length limit",
+   "group": "rules",
+   "value": 12,
+   "unit": "characters",
+   "source": "reference/README.md new-game/02-name-entry.png"
+  },
+  {
+   "name": "white magic casting glow",
+   "group": "effects",
+   "value": 1,
+   "unit": "effect number",
+   "source": "battle_effect_asset.csv id 1, ef_ff0_white, sound 201"
+  },
+  {
+   "name": "black magic casting glow",
+   "group": "effects",
+   "value": 2,
+   "unit": "effect number",
+   "source": "battle_effect_asset.csv id 2, ef_ff0_black, sound 202"
+  },
+  {
+   "name": "original battle effects played",
+   "group": "effects",
+   "value": 154,
+   "unit": "effects",
+   "source": "ef_* bundles named in battle_effect_asset.csv"
+  },
+  {
+   "name": "sea: sway",
+   "group": "water",
+   "value": 16,
+   "unit": "dots each way",
+   "source": "shader Last/WorldmapFarBgWarterSurfaceShader (map_common bundle), script values of \"通常の海\""
+  },
+  {
+   "name": "sea: sway speed",
+   "group": "water",
+   "value": 0.08,
+   "unit": "radians per second",
+   "source": "shader Last/WorldmapFarBgWarterSurfaceShader (map_common bundle), script values of \"通常の海\""
+  },
+  {
+   "name": "sea: glitter noise speed",
+   "group": "water",
+   "value": 0.025,
+   "unit": "pictures per second",
+   "source": "shader Last/WorldmapFarBgWarterSurfaceShader (map_common bundle), script values of \"通常の海\""
+  },
+  {
+   "name": "sea: glitter nudge",
+   "group": "water",
+   "value": 4,
+   "unit": "dots, full range",
+   "source": "shader Last/WorldmapFarBgWarterSurfaceShader (map_common bundle), script values of \"通常の海\""
+  },
+  {
+   "name": "sea: light band direction",
+   "group": "water",
+   "value": 4.0,
+   "unit": "radians",
+   "source": "shader Last/WorldmapFarBgWarterSurfaceShader (map_common bundle), script values of \"通常の海\""
+  },
+  {
+   "name": "stormy sea: sway speed",
+   "group": "water",
+   "value": 0.04,
+   "unit": "radians per second",
+   "source": "same shader, script values of \"荒れた海\" (opening)"
+  },
+  {
+   "name": "stormy sea: glitter noise speed",
+   "group": "water",
+   "value": 0.1,
+   "unit": "pictures per second",
+   "source": "same shader, script values of \"荒れた海\" (opening)"
+  },
+  {
+   "name": "town water: noise speed",
+   "group": "water",
+   "value": 0.05,
+   "unit": "pictures per third of a second",
+   "source": "shader Last/MapWaterOpaqueTileShader default; maps override it in tilemap.json WaterGroup"
+  },
+  {
+   "name": "town water: highlight threshold",
+   "group": "water",
+   "value": 1.235,
+   "unit": "brightness",
+   "source": "shader Last/MapWaterOpaqueTileShader default; maps override it in tilemap.json WaterGroup"
+  },
+  {
+   "name": "town water: highlight strength",
+   "group": "water",
+   "value": 25,
+   "unit": "times",
+   "source": "shader Last/MapWaterOpaqueTileShader default; maps override it in tilemap.json WaterGroup"
+  },
+  {
+   "name": "town water: tint",
+   "group": "water",
+   "value": 0.2,
+   "unit": "share of the water's colour",
+   "source": "shader Last/MapWaterOpaqueTileShader default; maps override it in tilemap.json WaterGroup"
+  },
+  {
+   "name": "Cornelia's water: noise speed",
+   "group": "water",
+   "value": 0.02,
+   "unit": "pictures per third of a second",
+   "source": "map_20020 tilemap.json WaterGroup"
+  },
+  {
+   "name": "Cornelia's water: bend",
+   "group": "water",
+   "value": 1.5,
+   "unit": "times",
+   "source": "map_20020 tilemap.json WaterGroup"
+  },
+  {
+   "name": "fountain effect",
+   "group": "water",
+   "value": 200,
+   "unit": "map object number",
+   "source": "mapobject.csv id 200, ef_ff1_m_008"
+  },
+  {
+   "name": "torch effects",
+   "group": "water",
+   "value": "188, 189",
+   "unit": "map object numbers",
+   "source": "mapobject.csv, ef_ff1_m_001 and ef_ff1_m_002"
+  },
+  {
+   "name": "fountain jet width",
+   "group": "water",
+   "value": 0.6,
+   "unit": "times the effect's own size",
+   "estimated": true
+  },
+  {
+   "name": "mini-map: most of a place shown",
+   "group": "mini-map",
+   "value": 544,
+   "unit": "px",
+   "source": "UiMiniMap.Setup 0x1802e62e0, MapConstants 0x1802dcb30"
+  },
+  {
+   "name": "mini-map: size on screen",
+   "group": "mini-map",
+   "value": 136,
+   "unit": "px",
+   "source": "half of the original's 272 (MiniMap.prefab)"
+  },
+  {
+   "name": "mini-map: darkest shade",
+   "group": "mini-map",
+   "value": "60, 36, 25",
+   "unit": "red, green, blue",
+   "source": "MinimapSepiaMaterial _Color1"
+  },
+  {
+   "name": "mini-map: palest shade",
+   "group": "mini-map",
+   "value": "1.31, 1.12, 0.82",
+   "unit": "times full red, green, blue",
+   "source": "MinimapSepiaMaterial _Color2"
+  },
+  {
+   "name": "mini-map: shop signs",
+   "group": "mini-map",
+   "value": "6 items, 7 weapons, 8 armour, 9 white magic, 10 black magic, 11 inn",
+   "unit": "minimap_icon_type",
+   "source": "ShopSign 0x180381ba0"
+  },
+  {
+   "name": "large map",
+   "group": "mini-map",
+   "value": "always shows the whole place",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "forest ground on the world map",
+   "group": "movement",
+   "value": "7, 9",
+   "unit": "foot attribute",
+   "source": "Serial.FF1.Map.TransportationEvent .ctor 0x180384590"
+  },
+  {
+   "name": "see-through part of a walker in a forest",
+   "group": "movement",
+   "value": 0.375,
+   "unit": "share of height, from the feet",
+   "source": "chara_field FieldCharaEntityBody material _AlphaThreshold"
+  },
+  {
+   "name": "strength of that part",
+   "group": "movement",
+   "value": 0.5625,
+   "unit": "alpha",
+   "source": "FieldCharaEntity.ConversionSemiTransparentBody 0x1807e8be0"
+  },
+  {
+   "name": "forest checked at",
+   "group": "movement",
+   "value": "the square under the walker's middle",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "foe steps forward to act",
+   "group": "battle animation",
+   "value": 0,
+   "unit": "px",
+   "source": "BattleEnemyAnimatorBase.MoveFront 0x180405f90 (no movement)"
+  },
+  {
+   "name": "foe flashes before acting",
+   "group": "battle animation",
+   "value": 2,
+   "unit": "times",
+   "source": "BattleEnemyAnimatorBase update 0x180407c20"
+  },
+  {
+   "name": "foe flash length",
+   "group": "battle animation",
+   "value": 0.2,
+   "unit": "s (lit 0.1)",
+   "source": "0x180407c20"
+  },
+  {
+   "name": "foe flash colour",
+   "group": "battle animation",
+   "value": "reversed grey",
+   "unit": "rule",
+   "source": "LastSpriteMaster _Color1 white, _Color2 black, _ColorWeight 1"
+  },
+  {
+   "name": "hero swing pose time",
+   "group": "battle animation",
+   "value": 0.1,
+   "unit": "s raised pose before the first swing",
+   "source": "0x18040ee90; BepInEx anim log 20261221-195213 (battle): weapon raised 0.10 s"
+  },
+  {
+   "name": "swings shown for 1 / up to 6 / up to 11 / more blows",
+   "group": "battle animation",
+   "value": "1, 2, 3, 4",
+   "unit": "swings",
+   "source": "BattleUtility.GetSwingTimes 0x18086c2c0, table 1, 6, 11 (0x1802ea3e0)"
+  },
+  {
+   "name": "weapon swing pictures timing",
+   "group": "battle animation",
+   "value": "3 pictures within the 0.13 s strike",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "invisible wall that lists no vehicle",
+   "group": "movement",
+   "value": "stops every way of travel",
+   "unit": "rule",
+   "source": "PropertyEntity.CheckTargetTransportationIds 0x1805301d0"
+  },
+  {
+   "name": "broken bridge north of Cornelia open after",
+   "group": "movement",
+   "value": 6,
+   "unit": "scenario flag",
+   "source": "map_10010 sc_map_10010 Branch ScenarioFlag1 6 -> SetEntities ev_e_0005 / ev_e_0006"
+  },
+  {
+   "name": "the original walking speed seen in the log",
+   "group": "movement",
+   "value": 80,
+   "unit": "px/s",
+   "source": "BepInEx anim log 20261221-195154 (walking): 16 dots in 6 frames at 30 fps; speed kept at the owner's 60"
+  },
+  {
+   "name": "townsperson strolling speed",
+   "group": "movement",
+   "value": 60,
+   "unit": "px/s",
+   "source": "BepInEx anim log 20261221-195154 (walking): 16 dots in 0.27 s"
+  },
+  {
+   "name": "townsperson standing between strolls",
+   "group": "movement",
+   "value": "stands still on the second picture",
+   "unit": "rule",
+   "source": "BepInEx anim log 20261221-195154 (walking): no picture change between steps"
+  },
+  {
+   "name": "townsperson who stays put",
+   "group": "movement",
+   "value": "steps in place, 0.2 s a picture",
+   "unit": "rule",
+   "source": "BepInEx anim log 20261221-195154 (walking): Default_00/01 every 0.2 s (play_speed 0.4)"
+  },
+  {
+   "name": "hero strike pose time",
+   "group": "battle animation",
+   "value": 0.13,
+   "unit": "s per swing",
+   "source": "BepInEx anim log 20261221-195213 (battle): weapon down (rotated) 0.13 s"
+  },
+  {
+   "name": "raised pose before a later swing",
+   "group": "battle animation",
+   "value": 0.033,
+   "unit": "s",
+   "source": "BepInEx anim log 20261221-195213 (battle): one frame at 30 fps"
+  },
+  {
+   "name": "hit spark",
+   "group": "battle animation",
+   "value": "one at every strike, overlapping",
+   "unit": "rule",
+   "source": "BepInEx anim log 20261221-195213 (battle): EF_FF1_HitSlashSWhite started at each strike, 0.4 s each"
+  },
+  {
+   "name": "blow count shown",
+   "group": "battle animation",
+   "value": "from the first swing (or the foe's first flash) until the damage shows",
+   "unit": "rule",
+   "source": "BepInEx anim log 20261221-195213 (battle): HitCount 0.07 s after the swing begins, gone when ViewDamage appears"
+  },
+  {
+   "name": "damage after the last hit spark",
+   "group": "battle animation",
+   "value": 0.14,
+   "unit": "s",
+   "source": "BepInEx anim log 20261221-195213 (battle): spark gone 0.13-0.15 s before ViewDamage"
+  },
+  {
+   "name": "damage number time on screen",
+   "group": "battle animation",
+   "value": 0.7,
+   "unit": "s",
+   "source": "BepInEx anim log 20261221-195213 (battle); BepInEx anim log 20261221-195336 (magic): FF5_DamageFont 0.70-0.75 s"
+  },
+  {
+   "name": "damage digit hop",
+   "group": "battle animation",
+   "value": 13.3,
+   "unit": "dots high, peak at 0.07 s, down by 0.165 s",
+   "source": "BepInEx anim log 20261221-195213 (battle): Num0 y track"
+  },
+  {
+   "name": "damage digit second hop",
+   "group": "battle animation",
+   "value": 3.2,
+   "unit": "dots high, peak at 0.21 s, still by 0.3 s",
+   "source": "BepInEx anim log 20261221-195213 (battle): Num0 y track"
+  },
+  {
+   "name": "delay between digits of a number",
+   "group": "battle animation",
+   "value": 0.033,
+   "unit": "s, left digit first",
+   "source": "BepInEx anim log 20261221-195213 (battle): Num1 leads Num0 by one frame"
+  },
+  {
+   "name": "damage digit size",
+   "group": "battle animation",
+   "value": 0.833,
+   "unit": "x the size of other battle pictures",
+   "source": "BepInEx anim log 20261221-195213 (battle): 8x10 digit drawn 26.7x33.3 on a 1280x720 screen"
+  },
+  {
+   "name": "heal number colour",
+   "group": "battle animation",
+   "value": "green",
+   "unit": "rule",
+   "estimated": true
+  },
+  {
+   "name": "next fighter after the damage leaves",
+   "group": "battle animation",
+   "value": 0.36,
+   "unit": "s (stepping included)",
+   "source": "BepInEx anim log 20261221-195213 (battle): FF5_DamageFont gone to next weapon shown"
+  },
+  {
+   "name": "spell name window",
+   "group": "battle animation",
+   "value": "shown from the cast until the numbers show",
+   "unit": "rule",
+   "source": "BepInEx anim log 20261221-195336 (magic): command_message_window gone when ViewDamage appears"
+  },
+  {
+   "name": "command window slides in",
+   "group": "battle animation",
+   "value": 0.26,
+   "unit": "s, eased, from 1/12 of the screen width to the left",
+   "source": "BepInEx anim log 20261221-195213 (battle): command_select_window x track at each hero's turn"
+  },
+  {
+   "name": "monster ground shadow",
+   "group": "battle animation",
+   "value": "figure flipped, 1/8 height, black 37.5%, across the foot line, 3 dots right",
+   "unit": "rule",
+   "source": "owner's reference picture (goblin)",
+   "estimated": true
+  },
+  {
+   "name": "confirm sound in menus",
+   "group": "sound",
+   "value": "se 2 (ff0 se001 choice), same as moving the cursor",
+   "unit": "rule",
+   "estimated": true
+  }
+ ]
+}

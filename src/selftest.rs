@@ -1,0 +1,355 @@
+//! `--screenshot` and `--self-test`: the game plays itself and reports.
+use crate::game::Game;
+use crate::platform as pad;
+use std::path::{Path, PathBuf};
+
+pub trait Driver {
+    /// Called after every frame; false ends the program.
+    fn frame(&mut self, g: &mut Game) -> bool;
+    fn no_saves(&self) -> bool {
+        false
+    }
+}
+
+pub fn save_png(path: &Path, px: &[u32], w: u32, h: u32) -> Result<(), String> {
+    if let Some(d) = path.parent() {
+        let _ = std::fs::create_dir_all(d);
+    }
+    let f = std::fs::File::create(path).map_err(|e| e.to_string())?;
+    let mut e = png::Encoder::new(std::io::BufWriter::new(f), w, h);
+    e.set_color(png::ColorType::Rgb);
+    e.set_depth(png::BitDepth::Eight);
+    let mut wr = e.write_header().map_err(|e| e.to_string())?;
+    let data: Vec<u8> = px.iter().flat_map(|p| [(p >> 16) as u8, (p >> 8) as u8, *p as u8]).collect();
+    wr.write_image_data(&data).map_err(|e| e.to_string())
+}
+
+pub struct Shot {
+    pub path: PathBuf,
+    pub frames: u64,
+}
+impl Driver for Shot {
+    fn frame(&mut self, g: &mut Game) -> bool {
+        self.frames += 1;
+        if self.frames < 120 {
+            return true;
+        }
+        match save_png(&self.path, &g.hi.px, g.hi.w as u32, g.hi.h as u32) {
+            Ok(()) => println!("saved {}", self.path.display()),
+            Err(e) => eprintln!("could not save {}: {e}", self.path.display()),
+        }
+        false
+    }
+    fn no_saves(&self) -> bool {
+        true
+    }
+}
+
+#[derive(Default)]
+struct Step {
+    passed: bool,
+    detail: String,
+}
+pub struct Test {
+    pub path: PathBuf,
+    n: u64,
+    start: Option<(i32, i32, i32)>,
+    walk_frames: u64,
+    moved: Step,
+    act: Step,
+    hud: Step,
+    foe_hp: Option<i32>,
+    battles: i32,
+    menu_open: u64,
+    ok_presses: u32,
+    shots: u32,
+}
+impl Test {
+    pub fn new(path: PathBuf) -> Test {
+        Test { path, n: 0, start: None, walk_frames: 0, moved: Step::default(), act: Step::default(), hud: Step::default(), foe_hp: None, battles: 0, menu_open: 0, ok_presses: 0, shots: 0 }
+    }
+    fn write(&self) {
+        let step = |n: &str, s: &Step| serde_json::json!({"step": n, "passed": s.passed, "detail": s.detail});
+        let v = serde_json::json!({"version": 1, "steps": [step("move", &self.moved), step("act", &self.act), step("hud", &self.hud)]});
+        if let Some(d) = self.path.parent() {
+            let _ = std::fs::create_dir_all(d);
+        }
+        let _ = std::fs::write(&self.path, serde_json::to_string_pretty(&v).unwrap());
+        println!("{}", serde_json::to_string(&v).unwrap());
+    }
+    pub fn press(g: &mut Game, b: u32) {
+        g.p.hit |= b;
+        g.p.held |= b;
+    }
+}
+impl Driver for Test {
+    fn no_saves(&self) -> bool {
+        true
+    }
+    fn frame(&mut self, g: &mut Game) -> bool {
+        self.n += 1;
+        g.p.held = 0;
+        g.p.hit = 0;
+        let screen = g.screen;
+        if std::env::var_os("FF1_TEST_LOG").is_some() && self.n < 3000 {
+            eprintln!("{} {} {:?}", self.n, screen, g.probe.get("party_sel"));
+        }
+        if let Some(dir) = std::env::var_os("FF1_TEST_SHOTS") {
+            if self.n % 1000 == 0 {
+                let _ = save_png(&Path::new(&dir).join(format!("t{:05}.png", self.n)), &g.hi.px, g.hi.w as u32, g.hi.h as u32);
+            }
+        }
+        if self.n > 40_000 {
+            for s in [&mut self.moved, &mut self.act, &mut self.hud] {
+                if !s.passed && s.detail.is_empty() {
+                    s.detail = format!("did not get this far within 40000 frames (last screen: {screen})");
+                }
+            }
+            self.write();
+            return false;
+        }
+        match screen {
+            "title" if self.n % 30 == 0 => Self::press(g, pad::OK),
+            "party" if self.n % 12 == 0 => {
+                // Take a suggested name for everyone, then "Done".
+                let at = g.probe.get("party_sel").copied().unwrap_or(0);
+                match g.probe.get("party_next").copied().unwrap_or(-1) {
+                    -1 if at == 8 => Self::press(g, pad::OK),
+                    -1 => Self::press(g, pad::MENU),
+                    to if to == at => Self::press(g, pad::AUTO),
+                    to if to / 4 != at / 4 || at % 2 == 1 => Self::press(g, pad::DOWN),
+                    _ => Self::press(g, pad::RIGHT),
+                }
+            }
+            "confirm" if self.n % 12 == 0 => Self::press(g, if g.probe.get("yes") == Some(&1) { pad::OK } else { pad::LEFT }),
+            "name" if self.n % 6 == 0 => Self::press(g, pad::BACK),
+            "battle" => {
+                // For looking at a fight frame by frame: FF1_SHOTS=<folder>.
+                if let Some(dir) = std::env::var_os("FF1_SHOTS") {
+                    self.shots += 1;
+                    if self.shots % 4 == 0 && self.shots < 2400 {
+                        let f = Path::new(&dir).join(format!("b{:04}.png", self.shots));
+                        let _ = save_png(&f, &g.hi.px, g.hi.w as u32, g.hi.h as u32);
+                    }
+                }
+                if let Some(hp) = g.probe.get("foe_hp").copied() {
+                    let first = *self.foe_hp.get_or_insert(hp);
+                    if hp < first && !self.act.passed {
+                        self.act = Step { passed: true, detail: format!("attacked in battle {}: the enemies' total HP went from {first} to {hp}", self.battles + 1) };
+                    }
+                }
+                if self.n % 10 == 0 {
+                    Self::press(g, pad::OK);
+                }
+            }
+            "walk" => {
+                if self.foe_hp.is_some() {
+                    self.foe_hp = None;
+                    self.battles += 1;
+                }
+                let at = (g.s.at.map, g.s.at.x, g.s.at.y);
+                let start = *self.start.get_or_insert(at);
+                self.walk_frames += 1;
+                if !self.moved.passed && at != start && self.walk_frames > 2 {
+                    self.moved = Step { passed: true, detail: format!("holding a direction moved the party from {},{} to {},{} on map {}", start.1, start.2, at.1, at.2, at.0) };
+                }
+                if self.act.passed {
+                    if self.menu_open == 0 {
+                        Self::press(g, pad::MENU);
+                        self.menu_open = self.n;
+                    }
+                } else {
+                    // Back and forth over the plain until monsters come.
+                    // First a few steps south, away from the town gate, then side to side.
+                    let d = if self.walk_frames < 80 {
+                        pad::DOWN
+                    } else if ((self.walk_frames - 80) / 90) % 2 == 0 {
+                        pad::RIGHT
+                    } else {
+                        pad::LEFT
+                    };
+                    g.p.held |= d;
+                    if self.walk_frames > 20_000 {
+                        self.act.detail = "no battle started while walking".into();
+                        self.write();
+                        return false;
+                    }
+                }
+            }
+            "menu" if self.menu_open > 0 && self.n > self.menu_open + 5 => {
+                // What the menu shows must be the party's real numbers.
+                let mut bad = Vec::new();
+                for (k, c) in g.s.party.iter().enumerate() {
+                    let shown = g.shown.iter().find(|s| s.0 == format!("hp{k}")).map(|s| s.1);
+                    if shown != Some(c.hp) {
+                        bad.push(format!("{} HP shown {:?} but is {}", c.name, shown, c.hp));
+                    }
+                }
+                let gil = g.shown.iter().find(|s| s.0 == "gil").map(|s| s.1);
+                if gil != Some(g.s.gil) {
+                    bad.push(format!("gil shown {:?} but is {}", gil, g.s.gil));
+                }
+                self.hud = if bad.is_empty() {
+                    Step { passed: true, detail: format!("menu shows {} party members with HP {} and {} gil, matching the game state", g.s.party.len(), g.s.party.iter().map(|c| format!("{}/{}", c.hp, c.mhp)).collect::<Vec<_>>().join(", "), g.s.gil) }
+                } else {
+                    Step { passed: false, detail: bad.join("; ") }
+                };
+                self.write();
+                return false;
+            }
+            "menu" | "title" | "party" | "confirm" | "name" => {}
+            _ => {
+                // Story scenes: keep reading.
+                if self.n % 15 == 0 {
+                    self.ok_presses += 1;
+                    Self::press(g, pad::OK);
+                }
+            }
+        }
+        true
+    }
+}
+
+/// Plays back a list of button presses and saves pictures along the way, to
+/// look at screens without a window: `FF1_TOUR=<file>`, one order per line.
+pub struct Tour {
+    orders: std::collections::VecDeque<Vec<String>>,
+    wait: u64,
+    hold: (u32, u64),
+    /// Says where the party stands, in dots, on every frame while holding.
+    trace: bool,
+    left: u64,
+}
+impl Tour {
+    pub fn new(text: &str) -> Tour {
+        let orders = text.lines().map(|l| l.split_whitespace().map(String::from).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
+        Tour { orders, wait: 0, hold: (0, 0), trace: false, left: 30_000 }
+    }
+    fn button(n: &str) -> u32 {
+        match n {
+            "up" => pad::UP,
+            "down" => pad::DOWN,
+            "left" => pad::LEFT,
+            "right" => pad::RIGHT,
+            "ok" => pad::OK,
+            "back" => pad::BACK,
+            "menu" => pad::MENU,
+            "x" => pad::AUTO,
+            "map" => pad::MAP,
+            "lt" => pad::PGUP,
+            "rt" => pad::PGDN,
+            "pause" => pad::PAUSE,
+            "mini" => pad::MINI,
+            _ => 0,
+        }
+    }
+}
+impl Driver for Tour {
+    fn no_saves(&self) -> bool {
+        true
+    }
+    fn frame(&mut self, g: &mut Game) -> bool {
+        (g.p.hit, g.p.held) = (0, 0);
+        self.left -= 1;
+        if self.left == 0 {
+            eprintln!("tour: out of time on screen {} at {:?}", g.screen, self.orders.front());
+            return false;
+        }
+        if self.hold.1 > 0 {
+            self.hold.1 -= 1;
+            g.p.held = self.hold.0;
+            if self.trace {
+                let m = &g.f.men[0];
+                println!("{:.3} {:.3} {:.3}", m.x * 16.0, m.y * 16.0, m.t);
+            }
+            return true;
+        }
+        if self.wait > 0 {
+            self.wait -= 1;
+            return true;
+        }
+        let Some(o) = self.orders.pop_front() else { return false };
+        let a = |k: usize| o.get(k).map_or("", |s| s.as_str());
+        let n = |k: usize| a(k).parse::<i32>().unwrap_or(0);
+        match a(0) {
+            "wait" => self.wait = n(1) as u64,
+            "shot" => {
+                let _ = save_png(Path::new(a(1)), &g.hi.px, g.hi.w as u32, g.hi.h as u32);
+            }
+            // Two directions can be held at once: `hold up+right 60`.
+            "trace" => (self.trace, self.hold) = (true, (a(1).split('+').map(Self::button).sum(), n(2) as u64)),
+            "set" => match a(1) {
+                "fast" => g.settings.fast = n(2) != 0,
+                _ => g.settings.run = n(2) != 0,
+            },
+            "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
+            "where" => println!("at {},{} facing {} on map {}, ride {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.steps),
+            "ride" => g.s.ride = n(1),
+            // Marks a step of the story as done (a scenario flag).
+            "story" => {
+                g.s.flags.insert((1, n(1)));
+            }
+            // Presses confirm now and then until a screen comes up.
+            "until" => {
+                if g.screen != a(1) {
+                    if a(2) != "quiet" && self.left % 15 == 0 {
+                        Test::press(g, pad::OK);
+                    }
+                    self.orders.push_front(o);
+                }
+            }
+            "pad" => g.p.pad_used = true,
+            // Drawing time of the last second.
+            "work" => {
+                let l = &g.work[g.work.len().saturating_sub(60)..];
+                let top = l.iter().copied().fold(0.0, f32::max);
+                println!("{}: {:.2} ms on average, {top:.2} at most", a(1), l.iter().sum::<f32>() / l.len().max(1) as f32);
+            }
+            "gil" => g.s.gil = n(1),
+            "give" => {
+                g.s.give(n(1), n(2));
+            }
+            "flag" => {
+                g.probe.insert(if a(1) == "shop" { "go_shop" } else if a(1) == "fight" { "go_fight" } else if a(1) == "boss" { "go_boss" } else { "go_map" }, n(2) * 1000 + n(3));
+            }
+            // Plays a battle effect: number, and who does it to whom (0-4).
+            "effect" => {
+                g.probe.insert("show_fx", n(1) * 10 + n(2));
+                g.probe.insert("fx_on", 1);
+            }
+            // Plays one of the maps' effects where the party stands.
+            "film" => {
+                g.f.ents.retain(|e| e.id != -500);
+                let mut e = crate::field::Ent::blank(-500);
+                g.dress(&mut e, n(1));
+                (e.x, e.y, e.forced, e.repeat) = (g.s.at.x as f32, g.s.at.y as f32, true, 1);
+                g.f.ents.push(e);
+            }
+            // Teaches a party member (0-3) a first-level spell.
+            "spell" => {
+                let c = &mut g.s.party[n(1) as usize];
+                c.spells[0][0] = n(2);
+                (c.charges[0], c.max_charges[0]) = (3, 3);
+            }
+            // Gives someone in a fight a lasting condition.
+            "mark" => {
+                g.probe.insert("mark", n(1) * 1000 + n(2));
+            }
+            // Waits for it to end and says how long it took to draw.
+            "ends" => {
+                if g.probe.get("fx_on") == Some(&1) {
+                    self.orders.push_front(o);
+                }
+            }
+            "at" => {
+                (g.s.at.x, g.s.at.y) = (n(1), n(2));
+                (g.f.men[0].x, g.f.men[0].y) = (n(1) as f32, n(2) as f32);
+            }
+            b => {
+                Test::press(g, Self::button(b));
+                self.wait = 8;
+            }
+        }
+        true
+    }
+}

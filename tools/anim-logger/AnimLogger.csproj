@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    BepInEx 6 (IL2CPP) plugin that logs what the original game draws, frame by frame.
+    Real build:  dotnet build -c Release -p:GameDir="/path/to/FINAL FANTASY PR"
+                 (references the game's own BepInEx/core and BepInEx/interop folders;
+                  nothing from them is copied into the output)
+    Check build: dotnet build -c Release   (no GameDir: compiles against stand-ins in stubs/)
+  -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <AssemblyName>AnimLogger</AssemblyName>
+    <RootNamespace>AnimLogger</RootNamespace>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Plugin.cs" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(GameDir)' != ''">
+    <Reference Include="$(GameDir)/BepInEx/core/*.dll" Private="false" />
+    <Reference Include="$(GameDir)/BepInEx/interop/*.dll" Private="false" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(GameDir)' == ''">
+    <ProjectReference Include="stubs/Stubs.csproj" Private="false" />
+  </ItemGroup>
+</Project>

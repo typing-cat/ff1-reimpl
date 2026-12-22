@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Stand-ins with the same shape as BepInEx 6 IL2CPP + Unity interop, used only to
+       type-check the plugin on a machine without the game. Never shipped. -->
+  <PropertyGroup>
+    <TargetFramework>net6.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <AssemblyName>AnimLoggerStubs</AssemblyName>
+    <NoWarn>CS0626;CS8618;CS0067</NoWarn>
+  </PropertyGroup>
+</Project>
