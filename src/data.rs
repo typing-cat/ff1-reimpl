@@ -52,8 +52,16 @@ impl Table {
 
 pub struct Data {
     pub root: PathBuf,
+    /// Which game, 1 to 6.
+    pub game: u8,
     tables: HashMap<String, Table>,
     msg: HashMap<String, String>,
+    /// The FFI number of a menu word -> this game's own key for it.
+    words: HashMap<i32, String>,
+    /// Each character's name in Japanese, as the scripts' requests name them.
+    pub ja_names: Vec<(i32, String)>,
+    /// Name tags in the texts, such as (CECIL) -> the character it stands for.
+    pub name_tags: HashMap<String, i32>,
     empty: Table,
 }
 
@@ -69,7 +77,7 @@ pub enum Kind {
 }
 
 impl Data {
-    pub fn load(root: &Path, lang: &str) -> Result<Data, String> {
+    pub fn load(root: &Path, lang: &str, game: u8) -> Result<Data, String> {
         let mut tables = HashMap::new();
         let dir = root.join("master");
         for e in std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
@@ -81,7 +89,16 @@ impl Data {
         }
         let mut msg = HashMap::new();
         for lang in ["en", lang] {
-            for f in ["system", "story_mes", "etc_text"] {
+            let mut files: Vec<String> = ["system", "story_mes", "etc_text"].iter().map(|s| s.to_string()).collect();
+            if let Ok(rd) = std::fs::read_dir(root.join("message")) {
+                let mut more: Vec<String> = rd.flatten().filter_map(|e| {
+                    let n = e.file_name().to_string_lossy().into_owned();
+                    n.strip_suffix(&format!("_{lang}.txt")).filter(|s| s.starts_with("common_")).map(str::to_string)
+                }).collect();
+                more.sort();
+                files.extend(more);
+            }
+            for f in &files {
                 let p = root.join("message").join(format!("{f}_{lang}.txt"));
                 for l in std::fs::read_to_string(&p).unwrap_or_default().trim_start_matches('\u{feff}').lines() {
                     if let Some((k, v)) = l.split_once('\t') {
@@ -100,7 +117,43 @@ impl Data {
                 }
             }
         }
-        Ok(Data { root: root.to_path_buf(), tables, msg, empty: Table::default() })
+        // Menu words: the other games number them differently, so each is
+        // found by its English text (the first key that has it).
+        let mut words = HashMap::new();
+        if game != 1 {
+            let mut by_text: HashMap<String, String> = HashMap::new();
+            let en = std::fs::read_to_string(root.join("message").join("system_en.txt")).unwrap_or_default();
+            let mut keys: Vec<(String, String)> = en.trim_start_matches('\u{feff}').lines().filter_map(|l| l.split_once('\t')).map(|(k, v)| (k.to_string(), v.trim_end().to_string())).filter(|(k, _)| k.starts_with("MSG_SYSTEM_")).collect();
+            keys.sort();
+            for (k, v) in keys {
+                by_text.entry(v.to_lowercase()).or_insert(k);
+            }
+            for &(n, w) in crate::words::WORDS {
+                match by_text.get(&w.to_lowercase()) {
+                    Some(k) => words.insert(n, k.clone()),
+                    None => words.insert(n, String::new()),
+                };
+            }
+        }
+        let mut d = Data { root: root.to_path_buf(), game, tables, msg, words, ja_names: vec![], name_tags: HashMap::new(), empty: Table::default() };
+        let mut ja = HashMap::new();
+        for f in ["system", "story_cha"] {
+            for l in std::fs::read_to_string(root.join("message").join(format!("{f}_ja.txt"))).unwrap_or_default().lines() {
+                if let Some((k, v)) = l.split_once('\t') {
+                    ja.entry(k.to_string()).or_insert_with(|| v.trim().to_string());
+                }
+            }
+        }
+        let t = d.t("character_status");
+        let names: Vec<(i32, String)> = t.ids.iter().filter_map(|&c| ja.get(t.s(c, "mes_id_name")).filter(|n| !n.is_empty()).map(|n| (c, n.clone()))).collect();
+        let t = d.t("character_default_name");
+        let mut tags: HashMap<String, i32> = HashMap::new();
+        for &i in &t.ids {
+            tags.entry(format!("({})", t.s(i, "tag_name"))).or_insert(t.i(i, "character_id"));
+        }
+        d.ja_names = names;
+        d.name_tags = tags;
+        Ok(d)
     }
     pub fn t(&self, name: &str) -> &Table {
         self.tables.get(name).unwrap_or(&self.empty)
@@ -118,6 +171,15 @@ impl Data {
     pub fn msg<'a>(&'a self, key: &'a str) -> &'a str {
         self.msg.get(key).map_or(key, |s| s.as_str())
     }
+    /// "The chest contained …": FFI's words, or the later games' own.
+    pub fn found_key(&self, gil: bool) -> &'static str {
+        match (self.has_msg("MSG_OTHER_11"), gil) {
+            (true, false) => "MSG_OTHER_11",
+            (true, true) => "MSG_OTHER_12",
+            (false, false) => "S0005_999_a_02",
+            (false, true) => "S0005_999_a_03",
+        }
+    }
     pub fn has_msg(&self, key: &str) -> bool {
         self.msg.contains_key(key)
     }
@@ -126,6 +188,13 @@ impl Data {
     }
     /// A numbered interface text.
     pub fn sys(&self, n: i32) -> &str {
+        if self.game != 1 {
+            return match self.words.get(&n) {
+                Some(k) if !k.is_empty() => self.msg.get(k).map_or("", |s| s.as_str()),
+                // A word this game doesn't have: the English one.
+                _ => crate::words::WORDS.iter().find(|w| w.0 == n).map_or("", |w| w.1),
+            };
+        }
         self.msg.get(&format!("MSG_SYSTEM_{n:03}")).map_or("", |s| s.as_str())
     }
 
@@ -213,15 +282,84 @@ impl Data {
         let t = self.t("product");
         t.find("group_id", group).map_or(0, |i| t.i(i, "coefficient"))
     }
+    /// The `character_asset` row for a member in a job: their own if the game
+    /// has one, else the job's usual look.
+    pub fn char_asset(&self, cid: i32, job: i32) -> Option<i32> {
+        let t = self.t("character_asset");
+        let mine = t.ids.iter().copied().find(|&i| t.i(i, "job_id") == job && t.i(i, "character_id") == cid);
+        mine.or_else(|| t.ids.iter().copied().find(|&i| t.i(i, "job_id") == job && t.i(i, "character_id") == 1))
+            .or_else(|| t.ids.iter().copied().find(|&i| t.i(i, "job_id") == job))
+    }
+    /// A start-up value from `initialize_data` by its key name: (value1, value2).
+    pub fn init(&self, key: &str) -> (i32, i32) {
+        let t = self.t("initialize_data");
+        t.ids.iter().find(|&&i| t.s(i, "key_name") == key).map_or((0, 0), |&i| (t.i(i, "value1"), t.i(i, "value2")))
+    }
+    /// The flags of a group of monsters (`BattleFlagType`, in the game's code:
+    /// 1 losing goes on with the story, 3 no results, 11 no experience, 12 no
+    /// gil, 23 an event fight that never ends the game).
+    pub fn battle_flags(&self, party: i32) -> Vec<i32> {
+        let g = self.i("monster_party", party, "battle_flag_group_id");
+        if g == 0 {
+            return vec![];
+        }
+        let t = self.t("battle_flag_group");
+        t.ids.iter().filter(|&&i| t.i(i, "group_id") == g).map(|&i| t.i(i, "battle_flag_id")).collect()
+    }
+    /// A music number from `game_constant_int`; 0 when this game has none.
+    pub fn bgm_constant(&self, key: &str) -> i32 {
+        self.constant(key, 0)
+    }
+    /// Things the party starts with: (content, count).
+    pub fn init_items(&self) -> Vec<(i32, i32)> {
+        let t = self.t("initialize_data");
+        t.ids.iter().filter(|&&i| t.s(i, "key_name").starts_with("INIT_ITEM_")).map(|&i| (t.i(i, "value1"), t.i(i, "value2"))).filter(|p| p.0 > 0).collect()
+    }
+    /// Every start-up value whose key begins with `prefix`, in key order.
+    pub fn init_list(&self, prefix: &str) -> Vec<i32> {
+        let t = self.t("initialize_data");
+        let mut v: Vec<(i32, i32)> = t.ids.iter().filter_map(|&i| {
+            let k = t.s(i, "key_name");
+            k.strip_prefix(prefix).and_then(|n| n.parse().ok()).map(|n| (n, t.i(i, "value1")))
+        }).collect();
+        v.sort();
+        v.into_iter().map(|p| p.1).filter(|&x| x > 0).collect()
+    }
+    /// Where a sound effect is stored (in the shared folder, by its name).
+    pub fn se_file(&self, id: i32) -> PathBuf {
+        let name = crate::extract::se_stem(self.s("se_asset", id, "asset_name"));
+        self.root.join("se").join(format!("{name}.wav"))
+    }
     /// The music file number (as used by the original's own track names).
     pub fn track(&self, bgm: i32) -> u32 {
         track_of(&self.s("bgm_asset", bgm, "asset_name"))
+    }
+    /// The music file's own name: "07", or "01b" and "01ab_last" for the
+    /// versions FFIII and FFVI keep beside their numbered tracks.
+    pub fn track_name(&self, bgm: i32) -> String {
+        track_key(self.s("bgm_asset", bgm, "asset_name"))
     }
 }
 
 /// The track number in a music file name such as `SWAV_BGM_FF1_07.mab`.
 pub fn track_of(asset: &str) -> u32 {
     asset.to_lowercase().trim_end_matches(".mab").rsplit('_').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+}
+
+/// What follows the game in a music file name: `SWAV_BGM_FF6_01b.mab` is
+/// "01b", `SWAV_BGM_FF1_7.mab` "07"; empty when it isn't one.
+pub fn track_key(asset: &str) -> String {
+    let a = asset.to_lowercase();
+    let a = a.trim_end_matches(".mab");
+    let Some(i) = a.find("_ff") else { return String::new() };
+    let rest = &a[i + 3..];
+    let Some(j) = rest.find('_') else { return String::new() };
+    let key = &rest[j + 1..];
+    match key.parse::<u32>() {
+        Ok(n) if n > 0 => format!("{n:02}"),
+        _ if !key.is_empty() && key.as_bytes()[0].is_ascii_digit() => key.to_string(),
+        _ => String::new(),
+    }
 }
 
 /// Names carry an icon tag such as `<IC_SRD>`; this splits it off.

@@ -11,8 +11,21 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+/// Music and sound loudness at level 10, against the files' own.
+pub const BGM_FULL: f32 = 0.59;
+pub const SE_FULL: f32 = 0.274;
 pub const W: i32 = 640;
 pub const H: i32 = 480;
+/// The message window: place, size, inner margin, lines on a page and how
+/// solid it is (of 256). The original's box spans 66% of the width, from 6.4%
+/// to 32% of the height, and lets about a tenth of what is behind show.
+pub const MSG_X: i32 = 66;
+pub const MSG_Y: i32 = 31;
+pub const MSG_W: i32 = 506;
+pub const MSG_H: i32 = 122;
+pub const MSG_PAD: i32 = 23;
+pub const MSG_LINES: usize = 4;
+pub const MSG_ALPHA: u32 = 230;
 
 pub struct Dirs {
     pub data: PathBuf,
@@ -31,9 +44,11 @@ pub struct Game {
     /// The battle effects read so far.
     pub fx: crate::fx::Shared,
     pub dirs: Dirs,
-    /// The 320x240 playing field, shown at twice its size.
+    /// The playing field (320x240 on a 4:3 screen, wider on wider ones),
+    /// shown at twice its size.
     pub lo: Img,
-    /// The finished 640x480 picture.
+    /// The finished picture, 480 rows high; menus, words and fights keep to
+    /// its middle 640 columns (`W`).
     pub hi: Img,
     /// Seconds since start, and milliseconds for tile animation.
     pub time: f32,
@@ -57,11 +72,20 @@ pub struct Game {
     pub menu_mem: std::collections::HashMap<&'static str, usize>,
     /// Which screen is up, for the self-test.
     pub screen: &'static str,
+    /// The main menu is open (its screens show "Close Menu").
+    pub in_menu: bool,
+    /// The menu key was pressed in one of its screens: every screen backs
+    /// out until the menu is closed (1), and the sound has played (2).
+    pub shut_menu: u8,
     /// Numbers the menu just showed, for the self-test.
     /// The small map's paper and signs, once they are needed.
     pub paper: Option<(crate::minimap::Paper, crate::minimap::Signs)>,
     pub shown: Vec<(String, i32)>,
     pub probe: std::collections::HashMap<&'static str, i32>,
+    /// A scene to play at once, for pictures: map, entrance, from the air, script.
+    pub jump: Option<(i32, i32, bool, String)>,
+    /// More than one game is ready, so the title screen can go back to the choice.
+    pub other_games: bool,
 }
 
 /// Raised (by unwinding) when the window is closed or a test has finished.
@@ -73,6 +97,7 @@ impl Game {
         let icons = Sheet::load(&dirs.data.join("ui"), "icons");
         let s = State::new(&d, Vec::new());
         let settings = crate::save::load_options(&dirs.saves);
+        let wide = p.width();
         let mut g = Game {
             d,
             p,
@@ -83,8 +108,8 @@ impl Game {
             sounds: Sounds::default(),
             fx: Arc::new(Mutex::new(crate::fx::Store::new(&dirs.data))),
             dirs,
-            lo: Img::new(W / 2, H / 2),
-            hi: Img::new(W, H),
+            lo: Img::new(wide / 2, H / 2),
+            hi: Img::zoned(wide, H, W),
             time: 0.0,
             dt: 1.0 / 60.0,
             icons,
@@ -101,12 +126,20 @@ impl Game {
             settings,
             menu_mem: Default::default(),
             screen: "start",
+            in_menu: false,
+            shut_menu: 0,
             paper: None,
             shown: Vec::new(),
             probe: Default::default(),
+            jump: None,
+            other_games: false,
         };
         g.volumes();
         g
+    }
+    /// Gives the window back when the player leaves this game.
+    pub fn into_platform(self) -> Platform {
+        self.p
     }
     pub fn mixer(&self) -> Arc<Mutex<Mixer>> {
         self.p.mixer.clone()
@@ -114,8 +147,12 @@ impl Game {
     pub fn volumes(&mut self) {
         let m = self.mixer();
         let mut m = m.lock().unwrap();
-        m.vol_bgm = self.settings.bgm as f32 / 10.0;
-        m.vol_se = self.settings.se as f32 / 10.0;
+        // Measured against FFI's original at its defaults (Master 100, BGM 5,
+        // SFX 5): its field music plays at 0.59 x level/10 of the files'
+        // own loudness, and its cursor sound at 0.274 x level/10 (after each
+        // sound's own volume from its bank).
+        m.vol_bgm = self.settings.bgm as f32 / 10.0 * BGM_FULL;
+        m.vol_se = self.settings.se as f32 / 10.0 * SE_FULL;
     }
 
     // ---- frames -----------------------------------------------------
@@ -126,6 +163,10 @@ impl Game {
             self.work.drain(..300);
         }
         self.p.present(&self.hi.px);
+        gfx::set_scale(2);
+        if self.p.width() != self.hi.w {
+            self.fit_screen();
+        }
         self.began = Instant::now();
         self.frame += 1;
         self.time += self.dt;
@@ -140,9 +181,20 @@ impl Game {
         if self.p.quit {
             std::panic::resume_unwind(Box::new(Stop));
         }
+        if self.in_menu && self.screen != "menu" && self.p.hit & pad::MENU != 0 && self.shut_menu == 0 {
+            self.shut_menu = 1;
+        }
+    }
+    /// Makes the pictures as wide as the screen setting, after it changed.
+    pub fn fit_screen(&mut self) {
+        let w = self.p.width();
+        let old = std::mem::replace(&mut self.hi, Img::zoned(w, H, W));
+        self.hi.restore(&old);
+        self.lo = Img::new(w / 2, H / 2);
+        self.veil = Img::default();
     }
     pub fn hit(&self, b: u32) -> bool {
-        self.p.hit & b != 0
+        self.p.hit & b != 0 || b & pad::BACK != 0 && self.shut_menu > 0
     }
     pub fn held(&self, b: u32) -> bool {
         self.p.held & b != 0
@@ -169,7 +221,11 @@ impl Game {
         if id <= 0 {
             return;
         }
-        if let Some(c) = self.sounds.get(&self.dirs.data, id) {
+        let file = self.d.se_file(id);
+        if std::env::var_os("FF1_TRACE_SE").is_some() {
+            eprintln!("sound {id} {} at {:.2}", file.display(), self.time);
+        }
+        if let Some(c) = self.sounds.get(&file, id) {
             self.mixer().lock().unwrap().play(c, id, tag, looped);
         }
     }
@@ -185,6 +241,13 @@ impl Game {
         self.se(4);
     }
     pub fn back_sound(&mut self) {
+        // Closing the whole menu at once sounds once.
+        if self.shut_menu == 2 {
+            return;
+        }
+        if self.shut_menu == 1 {
+            self.shut_menu = 2;
+        }
         self.se(902);
     }
     pub fn move_sound(&mut self) {
@@ -203,7 +266,7 @@ impl Game {
         let track = self.d.track(bgm);
         let rate = self.mixer().lock().unwrap().rate;
         let src = audio::own_file(&self.dirs.music, track).and_then(|p| audio::open_file(&p, rate, looped))
-            .or_else(|| audio::game_track(&self.dirs.data, track, rate, looped))
+            .or_else(|| audio::game_track(&self.dirs.data, &self.d.track_name(bgm), rate, looped))
             .or_else(|| audio::tune(track, rate, looped));
         m.lock().unwrap().start_music(src, bgm, fade);
     }
@@ -215,15 +278,24 @@ impl Game {
         let mut x = x;
         if let Some(t) = tag {
             let ic = self.d.t("icon").ids.iter().copied().find(|&i| self.d.s("icon", i, "tag_name") == t).unwrap_or(0);
-            self.icon(&format!("UI_Common_Icon{ic:02}"), x, y - 5);
-            x += 28;
+            // Half size beside the menus' small letters.
+            if gfx::scale() != 2 {
+                self.icon_s(&format!("UI_Common_Icon{ic:02}"), x, y + 2, 12);
+                x += 15;
+            } else {
+                self.icon(&format!("UI_Common_Icon{ic:02}"), x, y - 5);
+                x += 28;
+            }
         }
         self.hi.text(x, y, rest, c);
     }
     pub fn icon(&mut self, name: &str, x: i32, y: i32) {
+        self.icon_s(name, x, y, 24);
+    }
+    pub fn icon_s(&mut self, name: &str, x: i32, y: i32, size: i32) {
         if let Some(s) = &self.icons {
             if let Some(&(sx, sy, w, h)) = s.rects.get(name) {
-                self.hi.stretch(&s.img, sx, sy, w, h, x, y, 24, 24, O);
+                self.hi.stretch(&s.img, sx, sy, w, h, x, y, size, size, O);
             }
         }
     }
@@ -236,48 +308,112 @@ impl Game {
     /// Fills in the blanks in a message.
     pub fn fill_text(&self, s: &str) -> String {
         let v = &self.f.blanks;
-        s.replace("(KINGAKU)", &v.gil.to_string()).replace("(SITAI)", &v.who).replace("(ITEM_N)", &v.item).replace("(NUM)", &v.num.to_string())
+        let mut t = s.replace("(KINGAKU)", &v.gil.to_string()).replace("(SITAI)", &v.who).replace("(ITEM_N)", &v.item).replace("(NUM)", &v.num.to_string());
+        t = t.replace("(HALF_COLON)", ":").replace("(FULL_SPACE)", " ");
+        // Character names, as the player named them.
+        if t.contains('(') {
+            for (tag, &cid) in &self.d.name_tags {
+                if t.contains(tag.as_str()) {
+                    t = t.replace(tag.as_str(), &self.s.name_of(&self.d, cid));
+                }
+            }
+        }
+        // Colour, pause and page marks the rebuild doesn't draw.
+        while let Some(a) = t.find('<') {
+            let Some(b) = t[a..].find('>') else { break };
+            let tag = &t[a + 1..a + b];
+            let drop = tag.starts_with('C') && tag[1..].chars().all(|c| c.is_ascii_digit()) && tag.len() > 1
+                || tag.starts_with("WAIT") || tag == "PRESS" || tag == "AUTO_P";
+            if drop {
+                t.replace_range(a..a + b + 1, "");
+            } else if tag == "CT" {
+                t.replace_range(a..a + b + 1, "\u{1}");
+            } else {
+                // Keep it (icons, page breaks) and look past it.
+                let rest = t[a + b + 1..].to_string();
+                let head = t[..a + b + 1].replace('<', "\u{2}");
+                t = head + &rest;
+            }
+        }
+        t.replace('\u{2}', "<")
     }
-    /// Splits a message into pages of three lines.
+    /// Splits a message into pages of up to four lines.
     pub fn pages(&self, text: &str) -> Vec<Vec<String>> {
         let t = self.fill_text(text);
         let mut out = Vec::new();
         for page in t.split("<P>") {
-            let lines: Vec<String> = page.trim_matches('\n').split('\n').flat_map(|l| gfx::wrap(l, W - 72)).collect();
-            for c in lines.chunks(3) {
+            let lines: Vec<String> = page.trim_matches('\n').split('\n').flat_map(|l| gfx::wrap(l, MSG_W - 2 * MSG_PAD)).collect();
+            for c in lines.chunks(MSG_LINES) {
                 out.push(c.to_vec());
             }
         }
         out.retain(|p| p.iter().any(|l| !l.trim().is_empty()));
         out
     }
+    /// The message window as the games lay it out (measured on FFIV's
+    /// screenshots): a slightly see-through box across the top middle, the
+    /// speaker's name on a small tab over its top left corner.
     pub fn draw_message(&mut self, who: Option<&str>, lines: &[String], shown: usize) {
-        self.hi.window(12, 12, W - 24, 96);
-        let mut y = 26;
+        self.draw_message_as(who, lines, shown, false);
+    }
+    /// A message in its window, or bare (FFVI's narration, style 3): the same
+    /// place, no window, each line centred, white on a dark edge.
+    pub fn draw_message_as(&mut self, who: Option<&str>, lines: &[String], shown: usize, bare: bool) {
+        if bare {
+            let mut y = MSG_Y + 19;
+            let mut left = shown;
+            for l in lines {
+                let l = l.trim_start_matches('\u{1}');
+                let part: String = l.chars().take(left).collect();
+                let x = MSG_X + (MSG_W - gfx::text_w(l)) / 2;
+                for (dx, dy) in [(1, 1), (2, 2)] {
+                    self.hi.text_on(x + dx, y + dy, &part, 0xff181820, 2, 0x01000000);
+                }
+                self.hi.text_on(x, y, &part, gfx::WHITE, 2, 0x01000000);
+                left = left.saturating_sub(l.chars().count());
+                y += 24;
+            }
+            return;
+        }
+        self.hi.window_a(MSG_X, MSG_Y, MSG_W, MSG_H, MSG_ALPHA);
+        let mut y = MSG_Y + 19;
         let mut left = shown;
         for l in lines {
+            let centred = l.starts_with('\u{1}');
+            let l = l.trim_start_matches('\u{1}');
             let n = l.chars().count();
             let part: String = l.chars().take(left).collect();
-            self.hi.text(34, y, &part, gfx::WHITE);
+            if centred {
+                let x = MSG_X + (MSG_W - gfx::text_w(l)) / 2;
+                self.hi.text(x, y, &part, gfx::WHITE);
+            } else {
+                self.hi.text(MSG_X + MSG_PAD, y, &part, gfx::WHITE);
+            }
             left = left.saturating_sub(n);
-            y += 26;
+            y += 24;
         }
-        if let Some(w) = who {
-            let ww = gfx::text_w(w) + 32;
-            self.hi.window(20, 104, ww, 32);
-            self.hi.text(36, 113, w, gfx::YELLOW);
+        // The name as the player named the character, not its tag.
+        if let Some(w) = who.map(|w| self.fill_text(w)).filter(|w| !w.trim().is_empty()) {
+            let w = w.trim_matches(|c| c == '(' || c == ')' || c == '<' || c == '>');
+            let tw = gfx::text_w(w) + 24;
+            self.hi.name_tab(MSG_X + 10, MSG_Y - 8, tw, 22);
+            self.hi.text(MSG_X + 22, MSG_Y - 5, w, gfx::WHITE);
         }
     }
     /// Shows a message and waits for the button on every page.
     pub fn say(&mut self, text: &str, who: Option<&str>) {
+        self.say_as(text, who, false);
+    }
+    /// The same, bare (no window) when asked.
+    pub fn say_as(&mut self, text: &str, who: Option<&str>, bare: bool) {
         for p in self.pages(text) {
             let total: usize = p.iter().map(|l| l.chars().count()).sum();
             let mut shown = 0.0f32;
             loop {
                 self.field_frame();
-                self.draw_message(who, &p, shown as usize);
-                if shown as usize >= total && (self.time * 3.0) as i32 % 2 == 0 {
-                    self.hi.text(W - 44, 90, "v", gfx::WHITE);
+                self.draw_message_as(who, &p, shown as usize, bare);
+                if !bare && shown as usize >= total && (self.time * 3.0) as i32 % 2 == 0 {
+                    self.hi.text(MSG_X + MSG_W - 26, MSG_Y + MSG_H - 26, "v", gfx::WHITE);
                 }
                 self.end_frame();
                 shown += if self.held(pad::BACK) { 4.0 } else { 1.5 };
@@ -296,6 +432,10 @@ impl Game {
         }
     }
     pub fn say_key(&mut self, key: &str) {
+        // Words a game doesn't have (FFIV says nothing at an empty box).
+        if !self.d.has_msg(key) && key.starts_with("MSG_OTHER_") {
+            return;
+        }
         let t = self.d.msg(key).to_string();
         let w = self.d.speaker(key).map(|s| s.to_string());
         self.say(&t, w.as_deref());
@@ -335,7 +475,7 @@ impl Game {
     pub fn yes_no(&mut self) -> bool {
         let items = vec![self.d.sys(3).to_string(), self.d.sys(4).to_string()];
         let page = self.f.last_page.take();
-        let r = self.choose(W - 150, 112, 130, &items, 0, &mut |g| {
+        let r = self.choose(MSG_X + MSG_W - 130, MSG_Y + MSG_H + 6, 130, &items, 0, &mut |g| {
             g.field_frame();
             if let Some((w, l)) = &page {
                 g.draw_message(w.as_deref(), l, 999);

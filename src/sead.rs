@@ -80,3 +80,18 @@ pub fn materials(d: &[u8]) -> Result<Vec<Material>, String> {
     }
     Ok(out)
 }
+
+/// The volume a bank gives its first sound (the float at 0x0c of the first
+/// entry of the `snd ` section, as AudioMog reads it).
+pub fn volume(d: &[u8]) -> Option<f32> {
+    let start = (0..d.len().saturating_sub(4)).find(|&p| matches!(&d[p..p + 4], b"mabf" | b"sabf"))?;
+    let d = &d[start..];
+    let u32_ = |p: usize| d.get(p..p + 4).map(|b| u32::from_le_bytes(b.try_into().unwrap()));
+    let (sections, desc) = (*d.get(8)? as usize, *d.get(9)? as usize);
+    let header = 16 + desc + (16 - desc % 16);
+    let snd = (0..sections).map(|i| header + i * 16).find(|&p| d.get(p..p + 4) == Some(b"snd "))?;
+    let sec = u32_(snd + 8)? as usize;
+    let entry = sec + u32_(sec + 0x10)? as usize;
+    let v = f32::from_bits(u32_(entry + 0x0c)?);
+    (v.is_finite() && v > 0.0 && v <= 4.0).then_some(v)
+}

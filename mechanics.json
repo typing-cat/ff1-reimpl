@@ -1191,6 +1191,325 @@
    "value": "se 2 (ff0 se001 choice), same as moving the cursor",
    "unit": "rule",
    "estimated": true
+  },
+  {
+   "name": "collection: games found",
+   "group": "collection (all six games)",
+   "value": "Every Pixel Remaster game installed in the usual Steam folders, or named with --game",
+   "unit": "list",
+   "source": "install folders <name> PR with <name>_Data/StreamingAssets/aa/StandaloneWindows64/master_assets_all_*.bundle"
+  },
+  {
+   "name": "collection: which game an install is",
+   "group": "collection (all six games)",
+   "value": "the Unity data folder's name, else the only ffN_bgm bundle in it (every game carries all six ffN_se banks)",
+   "unit": "rule",
+   "source": "bundle listing of all six installs"
+  },
+  {
+   "name": "collection: shared files",
+   "group": "collection (all six games)",
+   "value": "sound effects by se_asset asset_name, mo_/bc_/wp_ff* sprites, mn_/bg_ff* monsters and backdrops, effect pictures: stored once in gamedata/shared",
+   "unit": "rule",
+   "source": "bundle names carry their game number; games lend each other assets (FFV uses mn_ff4, wp_ff1, wp_ff6)"
+  },
+  {
+   "name": "new game: start map and opening",
+   "group": "collection (all six games)",
+   "value": "initialize_data INT_START_MAP_ID value1 = map, value2 = script.csv id of the opening event; INT_MAP_POINTIN value1 = entry point",
+   "unit": "rule",
+   "source": "initialize_data.csv and script.csv of all six games"
+  },
+  {
+   "name": "new game: party",
+   "group": "collection (all six games)",
+   "value": "initialize_data INIT_PARTY_n value1 = character_status row, in key order; numbers, level, MP and equipment from that row",
+   "unit": "rule",
+   "source": "initialize_data.csv, character_status.csv"
+  },
+  {
+   "name": "new game: names",
+   "group": "collection (all six games)",
+   "value": "character_status mes_id_name; FFIII has none, so the player names the four (suggestions MSG_NAME_LIST_nn)",
+   "unit": "rule",
+   "source": "character_status.csv, system_en.txt"
+  },
+  {
+   "name": "member pictures",
+   "group": "collection (all six games)",
+   "value": "character_asset row with character_id = member and job_id = job, else character_id 1 with that job",
+   "unit": "rule",
+   "source": "character_asset.csv (FFV dresses each hero per job)"
+  },
+  {
+   "name": "menu words across games",
+   "group": "collection (all six games)",
+   "value": "the FFI menu-word number is matched to the running game's MSG_SYSTEM key with the same English text",
+   "unit": "rule",
+   "source": "system_en.txt of all six games"
+  },
+  {
+   "name": "party joins and leaves",
+   "group": "collection (all six games)",
+   "value": "SysCall names containing 加入 (join) or 離脱 / 控えに移動 (leave), matched to the member's Japanese name in system_ja MSG_CHAR_NAME; 同行者 (FFIII companions) only walk along",
+   "unit": "rule",
+   "source": "SysCall names across FFII-FFVI scripts"
+  },
+  {
+   "name": "name tags in texts",
+   "group": "collection (all six games)",
+   "value": "(CECIL), (BARTZ)... are replaced by the member's current name: character_default_name tag_name -> character_id",
+   "unit": "rule",
+   "source": "character_default_name.csv"
+  },
+  {
+   "name": "battle flags",
+   "group": "collection (all six games)",
+   "value": "BattleFlagType: 1 LoseEvent, 2 Auto, 3 NoResultNoSave, 4 NoFanfare, 5 WhiteFade, 6 StopFieldBGM, 7 FinalBattle, 11 NoExp, 12 NoGil, 17 EventBattle, 23 EventBattleNoBackTitle (numbering by declaration order is estimated)",
+   "unit": "enum",
+   "source": "Last.Defaine.Master.BattleFlagType in FFV's interop Assembly-CSharp.dll; monster_party battle_flag_group_id -> battle_flag_group.csv",
+   "estimated": true
+  },
+  {
+   "name": "lost story fight",
+   "group": "collection (all six games)",
+   "value": "with LoseEvent or EventBattleNoBackTitle, losing gets everyone up with at least 1 HP and the story goes on",
+   "unit": "rule",
+   "source": "FFII opening fight (monster_party 489, flags 1,3,14)",
+   "estimated": true
+  },
+  {
+   "name": "victory and defeat music",
+   "group": "collection (all six games)",
+   "value": "game_constant_int BGM_BATTLE_WIN / BGM_BATTLE_LOSE (0 = none)",
+   "unit": "bgm id",
+   "source": "game_constant_int.csv of all six games"
+  },
+  {
+   "name": "level-up from tables (III-VI)",
+   "group": "collection (all six games)",
+   "value": "growth_curve row (group = character_status growth_curve_group_id, lv): insert_type_1 1 adds hp/mp_value1, 2 adds a random amount between value1 and value2, 3 sets a base scaled by stamina; stats add their column",
+   "unit": "rule",
+   "source": "growth_curve.csv shape across games",
+   "estimated": true
+  },
+  {
+   "name": "FFII levels",
+   "group": "collection (all six games)",
+   "value": "FFII has no levels: experience is not used",
+   "unit": "rule",
+   "source": "FFII exp/growth tables are empty"
+  },
+  {
+   "name": "Lerp script line",
+   "group": "collection (all six games)",
+   "value": "entity moves straight to (iValues 0, 1) in rValues[0] seconds showing animation sValues[0]",
+   "unit": "rule",
+   "source": "sc_*.json of FFII-FFVI",
+   "estimated": true
+  },
+  {
+   "name": "scene timer",
+   "group": "collection (all six games)",
+   "value": "SetTimer: rValues[0] seconds, then the script sValues[0] plays; FinishTimer stops it",
+   "unit": "rule",
+   "source": "sc_*.json of FFV/FFVI",
+   "estimated": true
+  },
+  {
+   "name": "bird view engine drone",
+   "group": "collection (all six games)",
+   "value": "PlaySE of se_name ff0_field is skipped while the view is on",
+   "unit": "rule",
+   "source": "owner's report of the original FFIV opening",
+   "estimated": true
+  },
+  {
+   "name": "parked entities",
+   "group": "collection (all six games)",
+   "value": "entities standing outside a map's bounds are not drawn",
+   "unit": "rule",
+   "source": "entity_default.json of FFIV maps 342 and 10010",
+   "estimated": true
+  },
+  {
+   "name": "bird view horizon row",
+   "group": "collection (all six games)",
+   "value": 23,
+   "unit": "row of 240",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view camera pitch",
+   "group": "collection (all six games)",
+   "value": 51.4,
+   "unit": "degrees",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view camera distance",
+   "group": "collection (all six games)",
+   "value": 176.5,
+   "unit": "map px",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view focal length",
+   "group": "collection (all six games)",
+   "value": 245.4,
+   "unit": "rows",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view ground bend radius",
+   "group": "collection (all six games)",
+   "value": 455.5,
+   "unit": "map px",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view sky strip",
+   "group": "collection (all six games)",
+   "value": "1 row per row from row -1, 1.25x wide",
+   "unit": "rule",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view sky haze",
+   "group": "collection (all six games)",
+   "value": 8,
+   "unit": "texture rows per screen row",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view ground haze",
+   "group": "collection (all six games)",
+   "value": 3.5,
+   "unit": "texture rows per screen row",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view cloud drift",
+   "group": "collection (all six games)",
+   "value": 3,
+   "unit": "px/s",
+   "source": "look of the original",
+   "estimated": true
+  },
+  {
+   "name": "bird view flyer height",
+   "group": "collection (all six games)",
+   "value": 39,
+   "unit": "x ground scale (screen rows)",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "bird view flyer size",
+   "group": "collection (all six games)",
+   "value": 0.74,
+   "unit": "x ground scale",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "sepia screen effect",
+   "group": "collection (all six games)",
+   "value": "L' = 0.795 L + 45.3, tinted (77,52,37)@58 .. (255,255,195)@248; map only",
+   "unit": "rule",
+   "source": "fit to owner's FFIV screenshots reference/screenshots/ff4 (2026-12-22)",
+   "estimated": true
+  },
+  {
+   "name": "map backdrop colour",
+   "group": "collection (all six games)",
+   "value": "tile group property backdrop (#aarrggbb)",
+   "unit": "rule",
+   "source": "FFIV tilemap.json files",
+   "estimated": true
+  },
+  {
+   "name": "ChangeMap third value",
+   "group": "collection (all six games)",
+   "value": "1 = arrive in the view from the air (world maps)",
+   "unit": "rule",
+   "source": "FFIV sc_e_0001_5 and owner's screenshots",
+   "estimated": true
+  },
+  {
+   "name": "Story fight script",
+   "group": "collection (all six games)",
+   "value": "flag Auto runs monster_party.script_name (script row -> ai/sc_b_*.json) instead of player orders",
+   "unit": "rule",
+   "source": "FFIV ai/sc_b_0001_3.json, sc_b_0001_4.json, battle_flag_group 5 and owner's screenshots",
+   "estimated": true
+  },
+  {
+   "name": "BattleAction operands",
+   "group": "collection (all six games)",
+   "value": "side (1 party by character no., 2 monster by place 1-9), who, ability (1 = attack), target side, target (0 = first standing)",
+   "unit": "rule",
+   "source": "FFIV ai/sc_b_0001_3.json, sc_b_0001_4.json, battle_flag_group 5 and owner's screenshots",
+   "estimated": true
+  },
+  {
+   "name": "BattleCondition operands",
+   "group": "collection (all six games)",
+   "value": "side, who (0 = all), condition (5 = KO)",
+   "unit": "rule",
+   "source": "FFIV ai/sc_b_0001_3.json, sc_b_0001_4.json, battle_flag_group 5 and owner's screenshots",
+   "estimated": true
+  },
+  {
+   "name": "NoResultNoSave / NoFanfareNoResult",
+   "group": "collection (all six games)",
+   "value": "no spoils window; fanfare only without NoFanfare/NoFanfareNoResult",
+   "unit": "rule",
+   "source": "FFIV ai/sc_b_0001_3.json, sc_b_0001_4.json, battle_flag_group 5 and owner's screenshots",
+   "estimated": true
+  },
+  {
+   "name": "talk window",
+   "group": "screen",
+   "value": "506x122 at 66,31, alpha 230",
+   "unit": "px",
+   "source": "owner's screenshot reference/screenshots/ff4/20261222-075536-809.png"
+  },
+  {
+   "name": "view from the air: move slowdown",
+   "group": "movement",
+   "value": 3.12,
+   "unit": "x",
+   "source": "anim log 20261222-175641: camera 120 px per 22.5 frames at 0.062 s/frame"
+  },
+  {
+   "name": "view from the air: tilt time",
+   "group": "movement",
+   "value": 0.5,
+   "unit": "s",
+   "source": "owner's burst 20261222-181744 frames 55-61"
+  },
+  {
+   "name": "map effect reach",
+   "group": "effects",
+   "value": 64,
+   "unit": "px",
+   "source": "anim log: effect cameras ortho 64 onto 128x128"
+  },
+  {
+   "name": "propeller sound volume",
+   "group": "sound",
+   "value": 0.283,
+   "unit": "ratio",
+   "source": "SWAV_ff0_se023_propeller.sab snd section"
   }
  ]
 }

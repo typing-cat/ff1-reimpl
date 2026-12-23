@@ -22,7 +22,7 @@ fn low(v: f32) -> i32 {
 }
 /// Hands strips of a picture `w` dots wide to every core; `job` gets a
 /// strip's first row and its dots.
-fn strips(px: &mut [u32], w: usize, job: impl Fn(i32, &mut [u32]) + Sync) {
+pub fn strips(px: &mut [u32], w: usize, job: impl Fn(i32, &mut [u32]) + Sync) {
     let hands = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
     let tall = (px.len() / w).div_ceil(hands * 3);
     let queue = std::sync::Mutex::new(px.chunks_mut(tall * w).enumerate());
@@ -63,6 +63,9 @@ const CALM: Mood =
     Mood { base: [0.0314, 0.0510, 0.3490], add: [0.3255, 0.3255, 1.0], shine: 0.74, foam: 0.72, sway: 0.08, glitter: 0.025, push: (4.0, 4.0), dir: 4.0, wave: 0.016, pace: 0.005, river: 1.0 };
 const WILD: Mood =
     Mood { base: [0.0431, 0.0510, 0.1333], add: [0.0, 0.0, 1.0], shine: 0.1, foam: 0.6, sway: 0.04, glitter: 0.1, push: (2.0, 6.0), dir: 5.57, wave: 0.05, pace: 0.005, river: 0.0 };
+
+/// The sun's share on the even sea: what it is in the middle of the screen.
+const EVEN_SUN: f32 = 0.85;
 
 /// The lightness of the sea is worked out on every eighth dot and spread between.
 const STEP: i32 = 8;
@@ -106,6 +109,16 @@ impl Sea {
     /// `land` tells which tiles hide the sea altogether, by their place on the
     /// screen's own net of tiles.
     pub fn draw(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool, land: &(dyn Fn(i32, i32) -> bool + Sync)) {
+        self.paint(dst, camx, camy, time, rough, land, false);
+    }
+    /// The sea alone, even all over, for a patch that is laid again and again
+    /// (the view from the air): no sun, no swell and no rivers, which would
+    /// show where the patches meet.  Its pattern repeats every 128 dots.
+    pub fn draw_even(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool) {
+        self.paint(dst, camx, camy, time, rough, &|_, _| false, true);
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn paint(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool, land: &(dyn Fn(i32, i32) -> bool + Sync), even: bool) {
         let m = if rough { &WILD } else { &CALM };
         let gain = &self.gain[usize::from(rough)];
         let (w, h) = (dst.w, dst.h);
@@ -130,8 +143,8 @@ impl Sea {
                 let (x, y) = ((kx * STEP + 4) as f32 / 4096.0, (ky * STEP + 20) as f32 / 4096.0);
                 let wave = 0.5 + 0.5 * ((x * c + y * s) / m.wave + phase).sin();
                 let river = ch(k, 1) * ch(k, 3) * m.river;
-                any |= river > 0.0;
-                net[j * gw + i] = (wave * (1.0 - (ch(k, 3) - 0.2) * 1.25), river);
+                any |= river > 0.0 && !even;
+                net[j * gw + i] = if even { (0.5, 0.0) } else { (wave * (1.0 - (ch(k, 3) - 0.2) * 1.25), river) };
             }
         }
         // ---- the pattern, in strips so that every core can help
@@ -172,7 +185,7 @@ impl Sea {
                 for x in x0..x1 {
                     let part = ((camx + x - 12 - i * STEP) as f32 + 0.5) / STEP as f32;
                     let sx = (x as f32 + 0.5) / w as f32 - 0.994;
-                    let sun = far - sx * sx / 1.86;
+                    let sun = if even { EVEN_SUN } else { far - sx * sx / 1.86 };
                     let n = (line[x as usize] * (256 - uf) + line[x as usize + 1] * uf >> 8) - 32640;
                     let tx = su.wrapping_add(x << 16).wrapping_sub(n * hu >> 8) >> 16 & 127;
                     let ty = sv.wrapping_sub(n * hv >> 8) >> 16 & 127;

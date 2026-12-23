@@ -191,9 +191,9 @@ impl Game {
             let marks = on.map_or([0; 4], |c| self.suits(c));
             for k in 0..self.s.party.len() {
                 let x = RX + 34 + k as i32 * 104;
-                let (job, down) = (self.s.party[k].job, self.s.party[k].hp == 0);
+                let (who, down) = ((self.s.party[k].cid, self.s.party[k].job), self.s.party[k].hp == 0);
                 let pose = if down { "Down_00" } else if asking && marks[k] > 0 { "Win_00" } else { "Default_00" };
-                self.figure(job, pose, x + 4, 282);
+                self.figure_of(who, pose, x + 4, 282);
                 match marks[k] {
                     1 => self.put_art("ui_common_shopstatusarrow01", x - 12, 288, 21, 15),
                     -1 => self.put_art("ui_common_shopstatusarrow02", x - 12, 288, 21, 15),
@@ -309,7 +309,7 @@ impl Game {
         let behind = most.is_none().then(|| self.hi.clone());
         loop {
             if let Some(b) = &behind {
-                self.hi.px.copy_from_slice(&b.px);
+                self.hi.restore(&b);
             } else {
                 self.draw_shop(v, true, false);
             }
@@ -400,7 +400,7 @@ impl Game {
                 let p = self.s.party[w].clone();
                 self.hi.text(x, y, &p.name, if can[w] { WHITE } else { GREY });
                 let here = at.is_some_and(|h| h.0 == w);
-                self.figure(p.job, if here { "Magic_00" } else { "Default_00" }, x + 4, y + 28);
+                self.figure_of((p.cid, p.job), if here { "Magic_00" } else { "Default_00" }, x + 4, y + 28);
                 if !can[w] {
                     let t = self.t(if p.knows(a) { 169 } else { 168 });
                     self.hi.text(x + 68, y + 22, &t, GREY);

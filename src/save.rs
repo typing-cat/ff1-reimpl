@@ -8,7 +8,12 @@ pub const SLOTS: usize = 10;
 pub const QUICK: usize = 99;
 
 pub fn load_options(dir: &Path) -> Options {
-    std::fs::read(dir.join("options.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+    let mut o: Options = std::fs::read(dir.join("options.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    if o.levels < 1 {
+        // Volumes saved on the old scale start again at the original's.
+        (o.bgm, o.se, o.levels) = (5, 5, 1);
+    }
+    o
 }
 pub fn save_options(dir: &Path, o: &Options) {
     let _ = std::fs::create_dir_all(dir);
@@ -98,7 +103,7 @@ impl Game {
                     continue;
                 };
                 for (j, c) in s.party.iter().enumerate() {
-                    self.figure(c.job, "Default_00", 196 + j as i32 * 46, y + 7);
+                    self.figure_of((c.cid, c.job), "Default_00", 196 + j as i32 * 46, y + 7);
                 }
                 if let Some(l) = s.party.first() {
                     let t = format!("{} {}", self.t(52), l.lv);

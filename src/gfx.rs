@@ -8,6 +8,10 @@ pub struct Img {
     pub px: Vec<u32>,
     /// Shadow colour of the lettering; 0 stands for the usual dark one.
     shadow: u32,
+    /// Where the middle 640x480 (or 320x240) zone starts on a wider screen.
+    /// Drawing is placed in that zone; fills and pictures that span the whole
+    /// zone reach across the whole screen.
+    pub ox: i32,
 }
 
 #[derive(Clone, Copy)]
@@ -36,15 +40,15 @@ fn add(d: u32, s: u32, a: u32) -> u32 {
 
 impl Img {
     pub fn new(w: i32, h: i32) -> Img {
-        Img { w, h, px: vec![0; (w * h) as usize], shadow: 0 }
+        Img { w, h, px: vec![0; (w * h) as usize], shadow: 0, ox: 0 }
     }
     /// Size of a picture file without reading all of it.
     pub fn size(p: &Path) -> Option<(i32, i32)> {
-        let r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(p).ok()?)).read_info().ok()?;
+        let r = png::Decoder::new(std::io::BufReader::new(std::fs::File::open(crate::games::resolve(p)).ok()?)).read_info().ok()?;
         Some((r.info().width as i32, r.info().height as i32))
     }
     pub fn load(p: &Path) -> Option<Img> {
-        let f = std::fs::File::open(p).ok()?;
+        let f = std::fs::File::open(crate::games::resolve(p)).ok()?;
         let mut d = png::Decoder::new(std::io::BufReader::new(f));
         d.set_transformations(png::Transformations::normalize_to_color8());
         let mut r = d.read_info().ok()?;
@@ -63,7 +67,7 @@ impl Img {
                 (a as u32) << 24 | (r as u32) << 16 | (g as u32) << 8 | b as u32
             })
             .collect();
-        Some(Img { w: i.width as i32, h: i.height as i32, px, shadow: 0 })
+        Some(Img { w: i.width as i32, h: i.height as i32, px, shadow: 0, ox: 0 })
     }
     /// Turns the picture upside down.
     pub fn flip_v(&mut self) {
@@ -77,7 +81,28 @@ impl Img {
     pub fn clear(&mut self, c: u32) {
         self.px.fill(c);
     }
+    /// A picture `w` wide whose middle zone is `zone` wide.
+    pub fn zoned(w: i32, h: i32, zone: i32) -> Img {
+        Img { ox: (w - zone).max(0) / 2, ..Img::new(w, h) }
+    }
+    /// The width of the middle zone.
+    pub fn zone_w(&self) -> i32 {
+        self.w - 2 * self.ox
+    }
+    /// Puts back a picture saved earlier; one of another size (the screen was
+    /// resized meanwhile) is centred on black.
+    pub fn restore(&mut self, from: &Img) {
+        if from.w == self.w && from.h == self.h {
+            self.px.copy_from_slice(&from.px);
+        } else {
+            self.clear(0xff000000);
+            let ox = std::mem::replace(&mut self.ox, 0);
+            self.part(from, 0, 0, from.w.min(self.w), from.h.min(self.h), (self.w - from.w).max(0) / 2, 0, O);
+            self.ox = ox;
+        }
+    }
     pub fn fill(&mut self, x: i32, y: i32, w: i32, h: i32, c: u32) {
+        let (x, w) = if self.ox > 0 && x <= 0 && x + w >= self.zone_w() { (0, self.w) } else { (x + self.ox, w) };
         let (x0, y0, x1, y1) = (x.max(0), y.max(0), (x + w).min(self.w), (y + h).min(self.h));
         let a = c >> 24;
         if x0 >= x1 || a == 0 {
@@ -98,6 +123,17 @@ impl Img {
         let (w, h) = (self.w, self.h);
         self.fill(0, 0, w, h, c & 0xffffff | a << 24);
     }
+    /// `fade`, but only where the picture differs from `before` (what was
+    /// just drawn over it).
+    pub fn fade_changed(&mut self, before: &Img, c: u32, a: f32) {
+        let a = (a.clamp(0.0, 1.0) * 255.0) as u32;
+        let a = a + (a >> 7);
+        for (p, b) in self.px.iter_mut().zip(&before.px) {
+            if *p != *b {
+                *p = mix(*p, c, a);
+            }
+        }
+    }
     pub fn blit(&mut self, s: &Img, x: i32, y: i32) {
         self.part(s, 0, 0, s.w, s.h, x, y, O);
     }
@@ -105,6 +141,9 @@ impl Img {
         if sx < 0 || sy < 0 || sx + w > s.w || sy + h > s.h || o.alpha == 0 {
             return;
         }
+        // A copy of the whole screen (exactly as wide) goes back where it was;
+        // anything else, even wider than the screen, is placed in the zone.
+        let x = if w == self.w { x } else { x + self.ox };
         let (x0, y0, x1, y1) = (x.max(0), y.max(0), (x + w).min(self.w), (y + h).min(self.h));
         if x0 >= x1 {
             return;
@@ -149,6 +188,7 @@ impl Img {
         if w == sw && h == sh {
             return self.part(s, sx, sy, sw, sh, x, y, o);
         }
+        let x = if w == self.w { x } else { x + self.ox };
         let (dx, dy) = ((sw << 16) / w, (sh << 16) / h);
         for yy in y.max(0)..(y + h).min(self.h) {
             let r = (sy + ((yy - y) * dy >> 16)) * s.w + sx;
@@ -205,9 +245,36 @@ impl Img {
         o
     }
 
-    // ---- lettering (drawn for this project, 5x7 dots shown at double size)
+    // ---- lettering (drawn for this project, 5x7 dots shown at double size;
+    // the menus show them dot for dot, centred on the same line)
     pub fn text(&mut self, x: i32, y: i32, s: &str, c: u32) -> i32 {
-        self.text_s(x, y, s, c, 2)
+        match scale() {
+            MEDIUM => self.text_m(x, y + 3, s, c),
+            k => self.text_s(x, y + (2 - k) * 4, s, c, k),
+        }
+    }
+    /// The medium letters: each glyph's dots, half as far apart again, joined
+    /// by one-dot strokes (about 10 dots tall for capitals).
+    pub fn text_m(&mut self, x: i32, y: i32, s: &str, c: u32) -> i32 {
+        let mut cx = x;
+        for ch in s.chars() {
+            let (g, acc) = glyph(ch);
+            let m = medium(&g);
+            for (r, row) in m.rows.iter().enumerate() {
+                for i in 0..16 {
+                    if row >> i & 1 == 1 {
+                        self.dot(cx + i, y + r as i32 - 1, 1, c);
+                    }
+                }
+            }
+            let up = if ch.is_uppercase() { -2 } else { 0 };
+            for &(ax, ay) in accent(acc) {
+                let (px, py) = (half_up(ax + (g.w as i32 - 5) / 2), half_up(ay + up));
+                self.dot(cx + px, y + py, 1, c);
+            }
+            cx += m.w + 2;
+        }
+        cx - x
     }
     pub fn text_s(&mut self, x: i32, y: i32, s: &str, c: u32, k: i32) -> i32 {
         let mut cx = x;
@@ -241,6 +308,13 @@ impl Img {
     pub fn text_c(&mut self, x: i32, y: i32, s: &str, c: u32) {
         self.text(x - text_w(s) / 2, y, s, c);
     }
+    /// Medium lettering with a chosen shadow colour.
+    pub fn text_m_on(&mut self, x: i32, y: i32, s: &str, c: u32, shadow: u32) -> i32 {
+        let was = std::mem::replace(&mut self.shadow, shadow);
+        let w = self.text_m(x, y, s, c);
+        self.shadow = was;
+        w
+    }
     /// Lettering with a chosen shadow colour.
     pub fn text_on(&mut self, x: i32, y: i32, s: &str, c: u32, k: i32, shadow: u32) -> i32 {
         let was = std::mem::replace(&mut self.shadow, shadow);
@@ -264,6 +338,40 @@ impl Img {
             self.fill(x + i + q, y + h - 1 - i, w - 2 * i - 2 * q, 1, c);
             self.fill(x + i, y + i + q, 1, h - 2 * i - 2 * q, c);
             self.fill(x + w - 1 - i, y + i + q, 1, h - 2 * i - 2 * q, c);
+        }
+    }
+    /// The menu window with its inside partly see-through (`alpha` of 256).
+    pub fn window_a(&mut self, x: i32, y: i32, w: i32, h: i32, alpha: u32) {
+        const RINGS: [u32; 5] = [0xff829191, 0xffe4efef, 0xff97a8a8, 0xff405454, 0xff202c5c];
+        let a = alpha.min(255) << 24;
+        for i in 5..h - 5 {
+            let t = (i - 5) * 256 / (h - 10).max(1);
+            let c = a | ((64 - 58 * t / 256) as u32) << 16 | ((66 - 60 * t / 256) as u32) << 8 | (196 - 90 * t / 256) as u32;
+            self.fill(x + 5, y + i, w - 10, 1, c);
+        }
+        for (i, c) in RINGS.into_iter().enumerate() {
+            let i = i as i32;
+            let q = [2, 1, 0, 0, 0][i as usize];
+            self.fill(x + i + q, y + i, w - 2 * i - 2 * q, 1, c);
+            self.fill(x + i + q, y + h - 1 - i, w - 2 * i - 2 * q, 1, c);
+            self.fill(x + i, y + i + q, 1, h - 2 * i - 2 * q, c);
+            self.fill(x + w - 1 - i, y + i + q, 1, h - 2 * i - 2 * q, c);
+        }
+    }
+    /// The speaker's tab: a dark-edged blue plate with cut corners, lighter
+    /// across the middle (colours from FFIV's screenshots).
+    pub fn name_tab(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        const EDGE: u32 = 0xff0a133c;
+        for r in 0..h {
+            let cut = [2, 1].get(r as usize).or_else(|| [2, 1].get((h - 1 - r) as usize)).copied().unwrap_or(0);
+            self.fill(x + cut, y + r, w - 2 * cut, 1, EDGE);
+            if r == 0 || r == h - 1 {
+                continue;
+            }
+            let k = r * 256 / h;
+            let c = if (96..176).contains(&k) { 0xff3342b5 } else if k < 96 { 0xff1e34ab } else { 0xff2030a2 };
+            let cut = cut.max(1) + 1;
+            self.fill(x + cut, y + r, w - 2 * cut, 1, c);
         }
     }
     /// A thin light line with a shadow below it.
@@ -338,7 +446,75 @@ struct Glyph {
 }
 
 pub fn text_w(s: &str) -> i32 {
-    s.chars().map(|c| (glyph(c).0.w as i32 + 1) * 2).sum()
+    text_w_k(s, scale())
+}
+/// The width of lettering drawn `k` times its size (`MEDIUM`: the medium letters).
+pub fn text_w_k(s: &str, k: i32) -> i32 {
+    if k == MEDIUM {
+        return s.chars().map(|c| medium(&glyph(c).0).w + 2).sum();
+    }
+    s.chars().map(|c| (glyph(c).0.w as i32 + 1) * k).sum()
+}
+
+/// The medium letters' size number.
+pub const MEDIUM: i32 = 3;
+
+/// One and a half times, rounded the way the medium letters place dots.
+fn half_up(v: i32) -> i32 {
+    (v * 3 + if v >= 0 { 1 } else { -1 }) / 2
+}
+
+/// A glyph of the medium letters: rows of dots (lowest bit at the left), from
+/// one row above the 5x7 glyph's top.
+struct Med {
+    w: i32,
+    rows: [u16; 14],
+}
+
+fn medium(g: &Glyph) -> Med {
+    let on = |x: i32, y: i32| x >= 0 && (x as usize) < g.w && (0..8).contains(&y) && g.cols[x as usize] >> y & 1 == 1;
+    let mut rows = [0u16; 14];
+    let mut put = |x: i32, y: i32| {
+        if (0..16).contains(&x) && (-1..13).contains(&y) {
+            rows[(y + 1) as usize] |= 1 << x;
+        }
+    };
+    let line = |a: (i32, i32), b: (i32, i32), put: &mut dyn FnMut(i32, i32)| {
+        let (a, b) = ((half_up(a.0), half_up(a.1)), (half_up(b.0), half_up(b.1)));
+        let n = (b.0 - a.0).abs().max((b.1 - a.1).abs()).max(1);
+        for i in 0..=n {
+            let t = i as f32 / n as f32;
+            put((a.0 as f32 + (b.0 - a.0) as f32 * t).round() as i32, (a.1 as f32 + (b.1 - a.1) as f32 * t).round() as i32);
+        }
+    };
+    for x in 0..g.w as i32 {
+        for y in 0..8 {
+            if !on(x, y) {
+                continue;
+            }
+            put(half_up(x), half_up(y));
+            for (dx, dy) in [(1, 0), (0, 1)] {
+                if on(x + dx, y + dy) {
+                    line((x, y), (x + dx, y + dy), &mut put);
+                }
+            }
+            for (dx, dy) in [(1, 1), (1, -1)] {
+                if on(x + dx, y + dy) && !on(x + dx, y) && !on(x, y + dy) {
+                    line((x, y), (x + dx, y + dy), &mut put);
+                }
+            }
+        }
+    }
+    Med { w: half_up(g.w as i32 - 1) + 1, rows }
+}
+
+/// The size `text` draws at: 2 (double) normally, `MEDIUM` in the menus.
+static SCALE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(2);
+pub fn scale() -> i32 {
+    SCALE.load(std::sync::atomic::Ordering::Relaxed)
+}
+pub fn set_scale(k: i32) {
+    SCALE.store(k, std::sync::atomic::Ordering::Relaxed);
 }
 
 fn glyph(c: char) -> (Glyph, u8) {
@@ -432,4 +608,36 @@ pub fn wrap(s: &str, w: i32) -> Vec<String> {
         out.push(l);
     }
     out
+}
+
+/// Sepia as FFIV's memory scenes show it (ScreenEffect 1), read off the
+/// original's screenshots: a colour's brightness L (0-255) becomes
+/// 0.795 L + 45.3, which then takes the tint the original shows at that
+/// brightness (dark brown through tan to pale yellow).
+pub fn sepia(img: &mut Img) {
+    static LUT: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
+    let lut = LUT.get_or_init(|| {
+        // brightness after toning, and the colour shown there
+        const TONE: [(f32, [f32; 3]); 7] = [
+            (45.3, [62.0, 39.0, 27.0]),
+            (58.0, [77.0, 52.0, 37.0]),
+            (93.0, [117.0, 87.0, 63.0]),
+            (135.0, [162.0, 129.0, 93.0]),
+            (169.0, [200.0, 163.0, 118.0]),
+            (218.0, [254.0, 212.0, 155.0]),
+            (248.0, [255.0, 255.0, 195.0]),
+        ];
+        std::array::from_fn(|l| {
+            let t = 0.795 * l as f32 + 45.3;
+            let k = TONE.iter().rposition(|p| p.0 <= t).unwrap_or(0).min(TONE.len() - 2);
+            let (a, b) = (TONE[k], TONE[k + 1]);
+            let f = ((t - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+            let c = |i: usize| (a.1[i] + (b.1[i] - a.1[i]) * f).round().clamp(0.0, 255.0) as u32;
+            0xff000000 | c(0) << 16 | c(1) << 8 | c(2)
+        })
+    });
+    for p in img.px.iter_mut() {
+        let l = ((*p >> 16 & 255) * 77 + (*p >> 8 & 255) * 150 + (*p & 255) * 29) >> 8;
+        *p = lut[l as usize];
+    }
 }

@@ -43,6 +43,10 @@ pub struct Unit {
     pub adds: i32,
     pub adds_el: i32,
     pub boss: bool,
+    /// Leaves the fight the way great foes do (`disappear_type_id` other than
+    /// 1), with their long crumbling sound; not every boss does (the Red
+    /// Wings' foes in FFIV's opening are bosses that fade like any other).
+    pub big_death: bool,
     pub gone: bool,
     pub defending: bool,
     /// Place on the 320x240 field: middle of the feet.
@@ -371,6 +375,13 @@ fn hop(t: f32) -> f32 {
 
 pub struct Battle {
     pub units: Vec<Unit>,
+    /// The group's battle flags (see `Data::battle_flags`).
+    pub flags: Vec<i32>,
+    /// The fight has no tune of its own, so the map's music plays on
+    /// (FFIV's Red Wings fights in the opening).
+    pub keep_music: bool,
+    /// When a death sound last began, so that foes falling together sound once.
+    death_at: (f32, i32),
     backdrop: Option<Img>,
     pics: Vec<Img>,
     /// Each monster picture's shadow on the ground, and the row of the picture
@@ -429,6 +440,7 @@ fn monster_unit(d: &Data, id: i32) -> Unit {
         adds_el: d.attributes(g("attack_attribute")).first().map_or(0, |a| a.0),
         cond: if g("initial_condition") > 0 { vec![(g("initial_condition"), 0)] } else { vec![] },
         boss: g("boss") != 0,
+        big_death: g("disappear_type_id") > 1,
         fade: 1.0,
         armed: true,
         ..Unit::default()
@@ -466,12 +478,24 @@ impl Game {
     pub fn fight(&mut self, party: i32, bg: i32, scripted: bool, boss: bool) -> Outcome {
         let m = self.mixer();
         let mut b = Battle::new(self, party, bg);
-        m.lock().unwrap().push();
-        self.se(13);
+        b.flags = self.d.battle_flags(party);
         let bgm = self.d.i("monster_party", party, "battle_bgm_asset_id");
-        b.open(self, if bgm > 0 { bgm } else { 77 }, boss);
+        let bgm = if bgm > 0 { bgm } else if self.d.game == 1 { 77 } else { 0 };
+        // Without a tune of its own the fight keeps whatever is playing.
+        b.keep_music = bgm == 0 && m.lock().unwrap().music_id != 0;
+        if std::env::var_os("FF1_TRACE").is_some() {
+            eprintln!("fight {party}: tune {bgm}, playing {}, keeps it {}", m.lock().unwrap().music_id, b.keep_music);
+        }
+        if !b.keep_music {
+            m.lock().unwrap().push();
+        }
+        self.se(13);
+        b.open(self, bgm, boss);
         let no_escape = self.d.i("monster_party", party, "not_escape") != 0;
-        let out = b.run(self, no_escape, scripted);
+        let out = match b.flags.contains(&AUTO).then(|| b.event_code(self, party)).flatten() {
+            Some(code) => b.run_event(self, &code).unwrap_or_else(|| b.run(self, no_escape, scripted)),
+            None => b.run(self, no_escape, scripted),
+        };
         // Back to the party's own records.
         for u in &b.units {
             if let Some(i) = u.hero {
@@ -483,19 +507,46 @@ impl Game {
                 }
             }
         }
+        if out == Outcome::Lost && (b.flags.contains(&1) || b.flags.contains(&23)) {
+            // A fight the story means to be lost: everyone gets up and it goes on.
+            // FFII's party wakes in Altair fully healed (original, after the
+            // Black Knights).
+            let full = self.d.game == 2;
+            for c in &mut self.s.party {
+                c.cond.remove(&KO);
+                c.hp = if full { c.mhp } else { c.hp.max(1) };
+                if full {
+                    c.mp = c.mmp;
+                    c.cond.clear();
+                }
+            }
+            b.leave(self);
+            if !b.keep_music {
+                let back = m.lock().unwrap().pop();
+                if !back {
+                    m.lock().unwrap().stop_music(0.0);
+                }
+            }
+            return Outcome::Fled;
+        }
         if out == Outcome::Lost {
             self.game_over(&mut b);
             return out;
         }
         b.leave(self);
-        let back = m.lock().unwrap().pop();
-        if !back {
-            m.lock().unwrap().stop_music(0.0);
+        if !b.keep_music {
+            let back = m.lock().unwrap().pop();
+            if !back {
+                m.lock().unwrap().stop_music(0.0);
+            }
         }
         out
     }
     fn game_over(&mut self, b: &mut Battle) {
-        self.music(79);
+        match self.d.bgm_constant("BGM_BATTLE_LOSE") {
+            0 => self.mixer().lock().unwrap().stop_music(0.5),
+            n => self.music(n),
+        }
         let t = self.d.sys(22).to_string();
         let mut k = 0.0f32;
         while k < 6.0 {
@@ -512,6 +563,15 @@ impl Game {
         self.f = Default::default();
     }
 }
+
+/// Battle flags (`BattleFlagType`, numbered from 1 in the game's order).
+const AUTO: i32 = 2;
+const NO_RESULT: i32 = 3;
+const NO_FANFARE: i32 = 4;
+const NO_FANFARE_NO_RESULT: i32 = 10;
+
+/// `Act::Cast` level for a spell paid with MP rather than a charge.
+const MP_CAST: i32 = -2;
 
 /// The windows along the bottom: commands, enemies and party.
 const WIN_Y: i32 = 368;
@@ -581,8 +641,7 @@ impl Battle {
             units.push(u);
         }
         for c in &g.s.party {
-            let t = g.d.t("character_asset");
-            let n = t.ids.iter().copied().find(|&i| t.i(i, "job_id") == c.job && t.i(i, "character_id") == 1).map_or(String::new(), |i| t.s(i, "asset_name").to_string());
+            let n = g.d.char_asset(c.cid, c.job).map_or(String::new(), |i| g.d.s("character_asset", i, "asset_name").to_string());
             sheets.push(g.sheets.get(&n));
         }
         let bg = if bg > 0 { bg } else { g.d.i("monster_party", party, "battle_background_asset_id").max(1) };
@@ -612,6 +671,9 @@ impl Battle {
             last: vec![Act::Nothing; n],
             mem: vec![0; n],
             spoils: false,
+            flags: Vec::new(),
+            keep_music: false,
+            death_at: (-1.0, 0),
             said: vec![String::new(); n],
             struck: None,
             round: 0,
@@ -641,16 +703,20 @@ impl Battle {
         g.screen = "battle";
         g.probe.insert("foe_hp", self.foes().map(|i| self.units[i].hp.max(0)).sum());
         let lo = &mut g.lo;
+        // Everyone stands in the middle 320 columns; on a wider screen only
+        // the backdrop reaches the sides.
+        lo.ox = 0;
         lo.clear(0xff000000);
         if let Some(b) = &self.backdrop {
             // The painted part sits inside a black rim; show its middle, down
             // to the very bottom where the windows leave gaps.
             let w = lo.w.min(b.w - 40);
             let h = 232.min(b.h - 24);
-            lo.part(b, (b.w - w) / 2, 12, w, h, 0, 0, O);
+            let x = (lo.w - w) / 2;
+            lo.part(b, (b.w - w) / 2, 12, w, h, x, 0, O);
             // The last rows are mirrored to reach the edge of a 4:3 screen.
             for k in 0..lo.h - h {
-                lo.part(b, (b.w - w) / 2, 12 + h - 1 - k, w, 1, 0, h + k, O);
+                lo.part(b, (b.w - w) / 2, 12 + h - 1 - k, w, 1, x, h + k, O);
             }
         }
         let (size, clear) = self.back;
@@ -662,6 +728,7 @@ impl Battle {
                 lo.stretch(&all, (all.w - w) / 2, (all.h - h) / 2, w, h, 0, 0, all.w, all.h, Opt { alpha: (clear.min(1.0) * 256.0) as u32, ..O });
             }
         }
+        lo.ox = (lo.w - 320).max(0) / 2;
         self.play_effects(g);
         let lo = &mut g.lo;
         if let Some(s) = &self.show {
@@ -782,6 +849,7 @@ impl Battle {
             bare = s.cover() > 0.5;
         }
         g.lo.double_to(&mut g.hi);
+        g.lo.ox = 0;
         if bare {
             return;
         }
@@ -959,6 +1027,10 @@ impl Battle {
             let t = g.fit(&t, 92);
             g.hi.text(PARTY_X + 246, yy, &t, c);
         }
+        // Fights the story plays by itself offer no auto-battle switch.
+        if self.flags.contains(&AUTO) {
+            return;
+        }
         let t = g.d.msg("MSG_CFG_INF_113").to_string();
         let x = W - 16 - gfx::text_w(&t);
         g.hi.text(x, WIN_Y - 22, &t, if g.auto_battle { GREEN } else { WHITE });
@@ -971,7 +1043,7 @@ impl Battle {
         while t < secs {
             self.draw(g);
             g.end_frame();
-            if g.hit(pad::AUTO) {
+            if g.hit(pad::AUTO) && !self.flags.contains(&AUTO) {
                 g.auto_battle = !g.auto_battle;
             }
             t += g.dt * self.speed;
@@ -1021,7 +1093,7 @@ impl Battle {
         if let Some(film) = film.filter(|_| g.f.map.is_some()) {
             // Out in the world the picture first draws back beyond the edges.
             let far = if world && !boss { 1.5 } else { 1.0 };
-            let field = g.field_shot((320.0 * far) as i32, (240.0 * far) as i32, !world || boss);
+            let field = g.field_shot((g.lo.w as f32 * far) as i32, (240.0 * far) as i32, !world || boss);
             let mut s = fx::Show::opening(film, &field, g.frame as u32 * 31 + 5);
             let end = s.secs();
             while s.t < end - 0.001 {
@@ -1178,10 +1250,119 @@ impl Battle {
         }
         if self.foes_up().is_empty() {
             self.pause(g, 0.5);
-            self.victory(g);
+            self.won(g);
             return Some(Outcome::Won);
         }
         None
+    }
+    /// The end of a won fight: the spoils, or for the story's fights marked
+    /// NoResultNoSave only the fanfare (and not even that with NoFanfare).
+    fn won(&mut self, g: &mut Game) {
+        // The map's music playing on is not cut by the fanfare either.
+        let quiet = self.keep_music || self.flags.contains(&NO_FANFARE) || self.flags.contains(&NO_FANFARE_NO_RESULT);
+        if !(self.flags.contains(&NO_RESULT) || self.flags.contains(&NO_FANFARE_NO_RESULT)) {
+            return self.victory(g);
+        }
+        g.auto_battle = false;
+        if !quiet {
+            if let n @ 1.. = g.d.bgm_constant("BGM_BATTLE_WIN") {
+                g.music(n);
+            }
+            for i in self.heroes_up() {
+                self.units[i].pose = "Win_00";
+            }
+            self.pause(g, 2.0);
+        }
+    }
+
+    // ---- fights the story plays by itself ------------------------------------
+    /// The battle script of a fight marked Auto: `monster_party.script_name`
+    /// names a row of `script`, whose file lies in `ai/`.
+    fn event_code(&self, g: &Game, party: i32) -> Option<Vec<(String, Vec<i32>, Vec<f32>)>> {
+        let id = g.d.i("monster_party", party, "script_name");
+        let name = g.d.s("script", id, "script_name").to_lowercase();
+        if id == 0 || name.is_empty() || name == "none" {
+            return None;
+        }
+        let v: serde_json::Value = serde_json::from_slice(&std::fs::read(crate::games::resolve(&g.d.root.join("ai").join(format!("{name}.json")))).ok()?).ok()?;
+        let nums = |o: &serde_json::Value, k: &str| -> Vec<f64> { o[k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0)).collect() };
+        let lines = v["Mnemonics"].as_array()?.iter().map(|m| {
+            let o = &m["operands"];
+            let mut i: Vec<i32> = nums(o, "iValues").iter().map(|&x| x as i32).collect();
+            let mut r: Vec<f32> = nums(o, "rValues").iter().map(|&x| x as f32).collect();
+            i.resize(8, 0);
+            r.resize(8, 0.0);
+            (m["mnemonic"].as_str().unwrap_or("").to_string(), i, r)
+        });
+        Some(lines.collect())
+    }
+    /// Who a battle script means: side 1 the party (by character number, 0
+    /// for the first standing), side 2 the monsters (by their place 1-9, 0 for
+    /// the first standing).
+    fn script_unit(&self, g: &Game, side: i32, who: i32) -> Option<usize> {
+        if side == 1 {
+            let heroes = self.heroes_up();
+            heroes.iter().copied().find(|&k| self.units[k].hero.is_some_and(|h| g.s.party.get(h).is_some_and(|c| c.cid == who))).or_else(|| heroes.first().copied())
+        } else {
+            let foes = self.foes_up();
+            foes.iter().copied().find(|&k| self.units[k].place as i32 == who - 1).or_else(|| foes.first().copied())
+        }
+    }
+    /// Plays a fight's own script (FFIV's Red Wings fights in the opening):
+    /// everyone does what it says, the player gives no orders.  `None` when
+    /// the script leaves foes standing, so the fight goes on as usual.
+    fn run_event(&mut self, g: &mut Game, code: &[(String, Vec<i32>, Vec<f32>)]) -> Option<Outcome> {
+        self.pause(g, 0.15);
+        let mut pc = 0usize;
+        let mut calls: Vec<usize> = Vec::new();
+        let mut steps = 0;
+        while pc < code.len() && steps < 500 {
+            steps += 1;
+            let (name, i, r) = &code[pc];
+            pc += 1;
+            match name.as_str() {
+                "Exit" | "BattleForceExit" => break,
+                "Call" => {
+                    calls.push(pc);
+                    pc = i[0].max(0) as usize;
+                }
+                "Return" => match calls.pop() {
+                    Some(back) => pc = back,
+                    None => break,
+                },
+                "Wait" => self.pause(g, r[0]),
+                "PlaySE" => g.se(i[0]),
+                // side, who, ability (1 = attack), target side, target
+                "BattleAction" => {
+                    let (Some(a), Some(t)) = (self.script_unit(g, i[0], i[1]), self.script_unit(g, i[3], i[4])) else { continue };
+                    if i[2] <= 1 {
+                        self.attack(g, a, t);
+                    } else {
+                        self.cast(g, a, i[2], t, None);
+                    }
+                    if self.heroes_up().is_empty() {
+                        self.pause(g, 0.6);
+                        return Some(Outcome::Lost);
+                    }
+                }
+                // side, who (0 = all), condition: KO wipes the foes out.
+                "BattleCondition" => {
+                    let all: Vec<usize> = if i[0] == 1 { self.heroes_up() } else { self.foes_up() };
+                    let hit: Vec<usize> = if i[1] == 0 { all } else { self.script_unit(g, i[0], i[1]).into_iter().collect() };
+                    for k in hit {
+                        self.inflict(&g.d, k, i[2]);
+                    }
+                    self.pause(g, 0.8);
+                }
+                _ => {}
+            }
+        }
+        if !self.foes_up().is_empty() {
+            return None;
+        }
+        self.pause(g, 0.5);
+        self.won(g);
+        Some(Outcome::Won)
     }
     fn end_of_round(&mut self, g: &mut Game) -> Option<Outcome> {
         let mut hurt = false;
@@ -1349,6 +1530,21 @@ impl Battle {
             }
             Act::Attack(t) => self.attack(g, i, t),
             Act::Cast { ab, target, level } => {
+                // The later games pay with MP (`ability.use_value`).
+                if let (Some(h), true) = (hero, level == MP_CAST) {
+                    if self.units[i].has(SILENCE) {
+                        self.banner = g.d.sys(65).to_string();
+                        self.pause(g, 0.8);
+                        self.banner.clear();
+                        return None;
+                    }
+                    let cost = g.d.i("ability", ab, "use_value");
+                    let c = &mut g.s.party[h];
+                    if c.mp < cost {
+                        return None;
+                    }
+                    c.mp -= cost;
+                }
                 if let (Some(h), true) = (hero, level >= 0) {
                     if self.units[i].has(SILENCE) {
                         self.banner = g.d.sys(65).to_string();
@@ -1393,6 +1589,17 @@ impl Battle {
             }
         }
         None
+    }
+    /// Moves a figure sideways to `to` over six frames.
+    fn slide_to(&mut self, g: &mut Game, i: usize, to: f32) {
+        let from = self.units[i].shift;
+        if from == to {
+            return;
+        }
+        for k in 1..=6 {
+            self.units[i].shift = from + (to - from) * k as f32 / 6.0;
+            self.pause(g, 0.016);
+        }
     }
     fn step_out(&mut self, g: &mut Game, i: usize, out: bool) {
         let to = if !out {
@@ -1501,7 +1708,7 @@ impl Battle {
                 self.name_condition(g, t, c);
             }
             if !self.units[t].up() && self.units[t].hero.is_none() {
-                g.se(if self.units[t].boss { 16 } else { 15 });
+                self.death_sound(g, t);
             }
             self.wait(g, POP_SECS);
             self.banner.clear();
@@ -1510,6 +1717,14 @@ impl Battle {
         self.units[i].pose = "Default_00";
         self.step_out(g, i, false);
         self.wait(g, BETWEEN_SECS);
+    }
+    /// The sound of a foe leaving the fight, once for all who fall together.
+    fn death_sound(&mut self, g: &mut Game, t: usize) {
+        let id = if self.units[t].big_death { 16 } else { 15 };
+        if self.death_at != (g.time, id) {
+            self.death_at = (g.time, id);
+            g.se(id);
+        }
     }
     /// Waits `secs` seconds as the original takes them at the usual battle
     /// speed (shorter or longer with the "Battle Speed" setting).
@@ -1634,7 +1849,7 @@ impl Battle {
                     self.units[t].blink = 0.35;
                     self.pop(t, n.to_string(), WHITE);
                     if !self.units[t].up() && self.units[t].hero.is_none() {
-                        g.se(if self.units[t].boss { 16 } else { 15 });
+                        self.death_sound(g, t);
                     }
                     done = true;
                 }
@@ -1789,6 +2004,10 @@ impl Battle {
         let foes = self.foes_up();
         let first = foes.first().copied().unwrap_or(0);
         match self.last[k] {
+            Act::Cast { ab, target, level } if level == MP_CAST && g.s.party[k].mp >= g.d.i("ability", ab, "use_value") => {
+                let target = if self.units[target].hero.is_none() && !self.units[target].up() { first } else { target };
+                Act::Cast { ab, target, level }
+            }
             Act::Cast { ab, target, level } if level >= 0 && g.s.party[k].charges[level as usize] > 0 => {
                 let target = if self.units[target].hero.is_none() && !self.units[target].up() { first } else { target };
                 Act::Cast { ab, target, level }
@@ -1802,7 +2021,9 @@ impl Battle {
     fn ask(&mut self, g: &mut Game, k: usize, _can_back: bool) -> Option<Act> {
         let i = self.hero_at(k);
         self.active = Some(i);
-        self.units[i].shift = -10.0;
+        // The hero steps forward to take orders and back once given them
+        // (owner, 2026-12-23), at the pace of the step before a swing.
+        self.slide_to(g, i, -10.0);
         // The first page holds the usual orders, the second defending and flight.
         let mut sel = self.mem[k].min(2);
         let mut page = 0usize;
@@ -1871,7 +2092,7 @@ impl Battle {
                 }
             }
         };
-        self.units[i].shift = 0.0;
+        self.slide_to(g, i, 0.0);
         r
     }
     /// Pointing at somebody.  Ranges: 1 friend, 2 all friends, 3 foe, 4 all foes, 5 self.
@@ -1937,7 +2158,79 @@ impl Battle {
             }
         }
     }
+    /// FFII to FFVI: the spells a member knows, two to a row, with their MP cost.
+    fn pick_mp_spell(&mut self, g: &mut Game, k: usize) -> Option<Act> {
+        let mut sel = 0usize;
+        let mut top = 0usize;
+        const ROWS: usize = 8;
+        loop {
+            self.draw(g);
+            let ch = g.s.party[k].clone();
+            let list = &ch.known;
+            g.hi.window(20, 60, 600, 272);
+            g.hi.text(40, 70, &format!("{} {}/{}", g.d.sys(283), ch.mp, ch.mmp), CYAN);
+            if list.is_empty() {
+                g.hi.text(40, 104, g.d.sys(60), GREY);
+            }
+            if sel / 2 < top {
+                top = sel / 2;
+            }
+            if sel / 2 >= top + ROWS - 1 {
+                top = sel / 2 + 2 - ROWS;
+            }
+            for (n, &s) in list.iter().enumerate().skip(top * 2).take((ROWS - 1) * 2) {
+                let (x, y) = (60 + (n % 2) as i32 * 290, 100 + (n / 2 - top) as i32 * 27);
+                let cost = g.d.i("ability", s, "use_value");
+                let usable = ch.mp >= cost && g.d.i("ability", s, "battle_function_group_id") > 0;
+                let name = g.d.name(g.d.content_of_ability(s)).to_string();
+                g.label(x, y, &name, if usable { WHITE } else { GREY });
+                g.hi.text_r(x + 250, y, &cost.to_string(), if usable { WHITE } else { GREY });
+            }
+            if !list.is_empty() {
+                g.finger(56 + (sel % 2) as i32 * 290, 100 + (sel / 2 - top) as i32 * 27);
+                let t = g.d.info(g.d.content_of_ability(list[sel])).to_string();
+                g.hi.text(40, 304, &t, YELLOW);
+            }
+            g.end_frame();
+            let nav = g.nav();
+            let n = list.len().max(1);
+            if nav & pad::DIRS != 0 {
+                g.move_sound();
+            }
+            if nav & pad::UP != 0 {
+                sel = (sel + n - 2.min(n)) % n;
+            }
+            if nav & pad::DOWN != 0 {
+                sel = (sel + 2) % n;
+            }
+            if nav & (pad::LEFT | pad::RIGHT) != 0 {
+                sel = (sel ^ 1).min(n - 1);
+            }
+            if g.hit(pad::BACK) {
+                g.back_sound();
+                return None;
+            }
+            if g.hit(pad::OK) {
+                let Some(&s) = list.get(sel) else {
+                    g.no_sound();
+                    continue;
+                };
+                if ch.mp < g.d.i("ability", s, "use_value") || g.d.i("ability", s, "battle_function_group_id") == 0 || self.units[self.hero_at(k)].has(SILENCE) {
+                    g.no_sound();
+                    continue;
+                }
+                g.ok_sound();
+                let r = g.d.i("ability", s, "battle_renge_id");
+                if let Some(t) = self.pick_target(g, r, Some(self.hero_at(k))) {
+                    return Some(Act::Cast { ab: s, target: t, level: MP_CAST });
+                }
+            }
+        }
+    }
     fn pick_spell(&mut self, g: &mut Game, k: usize) -> Option<Act> {
+        if g.d.game != 1 {
+            return self.pick_mp_spell(g, k);
+        }
         let (mut l, mut c) = (0usize, 0usize);
         // Start on the first spell known.
         'find: for a in 0..8 {
@@ -2072,7 +2365,10 @@ impl Battle {
     fn victory(&mut self, g: &mut Game) {
         self.spoils = true;
         g.auto_battle = false;
-        g.music(78);
+        match g.d.bgm_constant("BGM_BATTLE_WIN") {
+            0 => {}
+            n => g.music(n),
+        }
         for i in self.heroes_up() {
             self.units[i].pose = "Win_00";
             self.units[i].cond.retain(|c| matches!(c.0, KO | STONE | POISON));
@@ -2083,8 +2379,8 @@ impl Battle {
             1 => n / 2,
             k => n * (1 << (k - 2)),
         };
-        let exp: i32 = beaten.iter().map(|&m| g.d.i("monster", m, "exp")).sum();
-        let gil = boost(beaten.iter().map(|&m| g.d.i("monster", m, "gill")).sum(), g.settings.gil);
+        let exp: i32 = if self.flags.contains(&11) { 0 } else { beaten.iter().map(|&m| g.d.i("monster", m, "exp")).sum() };
+        let gil = if self.flags.contains(&12) { 0 } else { boost(beaten.iter().map(|&m| g.d.i("monster", m, "gill")).sum(), g.settings.gil) };
         for &m in &beaten {
             *g.s.kills.entry(m).or_insert(0) += 1;
         }

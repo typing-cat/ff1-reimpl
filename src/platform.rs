@@ -23,11 +23,47 @@ pub const PAUSE: u32 = 4096;
 pub const WALKRUN: u32 = 8192;
 pub const FIGHTS: u32 = 16384;
 
+#[cfg(not(windows))]
 #[cfg_attr(not(target_os = "macos"), link(name = "dl"))]
 extern "C" {
     fn dlopen(n: *const c_char, f: c_int) -> *mut c_void;
     fn dlsym(h: *mut c_void, n: *const c_char) -> *mut c_void;
     fn dlerror() -> *const c_char;
+}
+#[cfg(windows)]
+#[link(name = "kernel32")]
+extern "system" {
+    fn LoadLibraryA(n: *const c_char) -> *mut c_void;
+    fn GetProcAddress(h: *mut c_void, n: *const c_char) -> *mut c_void;
+}
+/// SDL2's file names on this system.
+#[cfg(not(windows))]
+const SDL_NAMES: [&str; 3] = ["libSDL2-2.0.so.0", "libSDL2-2.0.so", "libSDL2.so"];
+#[cfg(windows)]
+const SDL_NAMES: [&str; 1] = ["SDL2.dll"];
+#[cfg(not(windows))]
+const NO_SDL: &str = "SDL2 isn't installed on this device (libSDL2-2.0.so.0)";
+#[cfg(windows)]
+const NO_SDL: &str = "SDL2.dll is missing: put it next to the program";
+/// Opens a shared library by name (null if it isn't there).
+unsafe fn open_lib(n: *const c_char) -> *mut c_void {
+    #[cfg(not(windows))]
+    return dlopen(n, 2);
+    #[cfg(windows)]
+    return LoadLibraryA(n);
+}
+/// One of its functions (null if it hasn't it).
+unsafe fn lib_fn(h: *mut c_void, n: *const c_char) -> *mut c_void {
+    #[cfg(not(windows))]
+    {
+        let p = dlsym(h, n);
+        if p.is_null() {
+            let _ = dlerror();
+        }
+        p
+    }
+    #[cfg(windows)]
+    return GetProcAddress(h, n);
 }
 
 macro_rules! api { ($($n:ident: fn($($a:ty),*) $(-> $r:ty)?;)*) => {
@@ -36,20 +72,20 @@ macro_rules! api { ($($n:ident: fn($($a:ty),*) $(-> $r:ty)?;)*) => {
     impl Api {
         fn load() -> Result<Api, String> {
             let mut h = std::ptr::null_mut();
-            for n in ["libSDL2-2.0.so.0", "libSDL2-2.0.so", "libSDL2.so"] {
+            for n in SDL_NAMES {
                 let c = CString::new(n).unwrap();
                 // SAFETY: loading the system's SDL2 by its usual name
-                h = unsafe { dlopen(c.as_ptr(), 2) };
+                h = unsafe { open_lib(c.as_ptr()) };
                 if !h.is_null() { break; }
             }
             if h.is_null() {
-                return Err("SDL2 isn't installed on this device (libSDL2-2.0.so.0)".into());
+                return Err(NO_SDL.into());
             }
             $(
                 // SAFETY: the name and signature come from the SDL2 headers
                 let $n = unsafe {
-                    let p = dlsym(h, concat!("SDL_", stringify!($n), "\0").as_ptr().cast());
-                    if p.is_null() { let _ = dlerror(); return Err(concat!("SDL2 is too old: no ", stringify!($n)).into()); }
+                    let p = lib_fn(h, concat!("SDL_", stringify!($n), "\0").as_ptr().cast());
+                    if p.is_null() { return Err(concat!("SDL2 is too old: no ", stringify!($n)).into()); }
                     std::mem::transmute::<*mut c_void, unsafe extern "C" fn($($a),*) $(-> $r)?>(p)
                 };
             )*
@@ -80,6 +116,11 @@ api! {
     SetHint: fn(*const c_char, *const c_char) -> c_int;
     CreateWindow: fn(*const c_char, c_int, c_int, c_int, c_int, u32) -> P;
     SetWindowFullscreen: fn(P, u32) -> c_int;
+    SetWindowBordered: fn(P, c_int);
+    SetWindowSize: fn(P, c_int, c_int);
+    GetWindowSize: fn(P, *mut c_int, *mut c_int);
+    SetWindowPosition: fn(P, c_int, c_int);
+    DestroyTexture: fn(P);
     CreateRenderer: fn(P, c_int, u32) -> P;
     RenderSetLogicalSize: fn(P, c_int, c_int) -> c_int;
     CreateTexture: fn(P, u32, c_int, c_int, c_int) -> P;
@@ -103,6 +144,35 @@ struct Screen {
     ren: P,
     tex: P,
     full: bool,
+    /// The picture buffer's width.
+    tex_w: i32,
+}
+
+/// The screen widths offered, all 480 dots high: 4:3, 3:2 and 16:9.
+pub const WIDTHS: [i32; 3] = [640, 720, 854];
+/// How the window is shown on a desktop.
+pub const WINDOWED: u8 = 0;
+pub const BORDERLESS: u8 = 1;
+pub const FULLSCREEN: u8 = 2;
+
+/// The screen settings, kept for every game in `saves/display.json`.
+#[derive(Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize, Debug)]
+#[serde(default)]
+pub struct Display {
+    /// 0..=2, an index into `WIDTHS`.
+    pub size: u8,
+    /// WINDOWED, BORDERLESS or FULLSCREEN.
+    pub window: u8,
+}
+impl Default for Display {
+    fn default() -> Self {
+        Display { size: 0, window: WINDOWED }
+    }
+}
+impl Display {
+    pub fn width(&self) -> i32 {
+        WIDTHS[(self.size as usize).min(WIDTHS.len() - 1)]
+    }
 }
 
 pub struct Platform {
@@ -122,6 +192,13 @@ pub struct Platform {
     shown: u64,
     /// The last button came from a pad, so the screens show pad buttons.
     pub pad_used: bool,
+    /// Screen size and window kind.
+    pub display: Display,
+    /// Where the display settings are kept (none in test runs).
+    pub display_file: Option<std::path::PathBuf>,
+    /// Test runs only: the sound is written here (FF1_WAV), a frame's worth
+    /// each frame, to measure how loud it is.
+    wav: Option<(std::fs::File, u32)>,
 }
 
 unsafe extern "C" fn fill(user: P, out: *mut u8, len: c_int) {
@@ -137,12 +214,64 @@ unsafe extern "C" fn fill(user: P, out: *mut u8, len: c_int) {
 impl Platform {
     pub fn headless() -> Platform {
         let mixer = Arc::new(Mutex::new(Mixer::new(44100)));
-        Platform { api: None, scr: None, held: 0, hit: 0, stick: 0, quit: false, next: Instant::now(), unthrottled: true, _mix: Box::new(mixer.clone()), mixer, joy_only: false, repeat: [0; 4], shown: 0, pad_used: cfg!(target_arch = "aarch64") }
+        Platform { api: None, scr: None, held: 0, hit: 0, stick: 0, quit: false, next: Instant::now(), unthrottled: true, _mix: Box::new(mixer.clone()), mixer, joy_only: false, repeat: [0; 4], shown: 0, pad_used: cfg!(target_arch = "aarch64"), display: Display::default(), display_file: None, wav: std::env::var_os("FF1_WAV").and_then(|f| std::fs::File::create(f).ok()).map(|f| (f, 0)) }
     }
 
-    pub fn open(full: bool, quiet: bool) -> Result<Platform, String> {
+    /// The width pictures are drawn at.
+    pub fn width(&self) -> i32 {
+        self.display.width()
+    }
+    /// Changes the screen settings, now and for next time.
+    pub fn set_display(&mut self, d: Display) {
+        let was = self.display;
+        self.display = d;
+        if let Some(f) = &self.display_file {
+            if let Ok(t) = serde_json::to_vec_pretty(&d) {
+                let _ = std::fs::write(f, t);
+            }
+        }
+        if d.window != was.window {
+            self.apply_window();
+        }
+    }
+    /// Shows the window as the settings say: framed, borderless or full screen.
+    fn apply_window(&mut self) {
+        let (Some(api), Some(s)) = (&self.api, &mut self.scr) else { return };
+        s.full = self.display.window == FULLSCREEN;
+        // SAFETY: the window is alive
+        unsafe {
+            (api.SetWindowFullscreen)(s.win, if s.full { 0x1001 } else { 0 });
+            (api.SetWindowBordered)(s.win, (self.display.window == WINDOWED) as c_int);
+        }
+    }
+    /// Makes the picture buffer `w` wide; a framed window keeps its height and
+    /// takes the new shape.
+    fn resize(api: &Api, s: &mut Screen, w: i32) {
+        // SAFETY: renderer and window are alive; the old texture is not used again
+        unsafe {
+            let tex = (api.CreateTexture)(s.ren, 0x16362004, 1, w, 480);
+            if tex.is_null() {
+                return;
+            }
+            (api.DestroyTexture)(s.tex);
+            s.tex = tex;
+            s.tex_w = w;
+            (api.RenderSetLogicalSize)(s.ren, w, 480);
+            if !s.full {
+                let (mut ww, mut wh) = (0, 0);
+                (api.GetWindowSize)(s.win, &mut ww, &mut wh);
+                let nw = wh.max(240) * w / 480;
+                (api.SetWindowSize)(s.win, nw, wh.max(240));
+                (api.SetWindowPosition)(s.win, 0x2fff0000, 0x2fff0000);
+            }
+        }
+    }
+
+    pub fn open(full: bool, quiet: bool, display: Display) -> Result<Platform, String> {
         let api = Api::load()?;
         let mut p = Platform::headless();
+        p.display = display;
+        let full = full || display.window == FULLSCREEN;
         p.unthrottled = false;
         // SAFETY: plain SDL calls on the main thread, with checked results
         unsafe {
@@ -161,8 +290,9 @@ impl Platform {
                 return Err(format!("can't open a screen: {}", err()));
             }
             let t = CString::new("ff1").unwrap();
-            let flags = if full { 0x1001 } else { 0x20 };
-            let (w, h) = (640, 480);
+            // Full screen, or a window that can be resized (and borderless).
+            let flags = if full { 0x1001 } else { 0x20 | if display.window == BORDERLESS { 0x10 } else { 0 } };
+            let (w, h) = (display.width(), 480);
             let win = (api.CreateWindow)(t.as_ptr(), 0x2fff0000, 0x2fff0000, w, h, flags | 4);
             if win.is_null() {
                 return Err(format!("can't open a window: {}", err()));
@@ -180,7 +310,7 @@ impl Platform {
                 return Err(format!("can't make the picture buffer: {}", err()));
             }
             (api.ShowCursor)(0);
-            p.scr = Some(Screen { win, ren, tex, full });
+            p.scr = Some(Screen { win, ren, tex, full, tex_w: w });
             if !quiet {
                 (api.InitSubSystem)(0x2000 | 0x200);
                 for i in 0..(api.NumJoysticks)() {
@@ -226,15 +356,40 @@ impl Platform {
     /// Shows the picture, waits for the next 60th of a second and reads the buttons.
     pub fn present(&mut self, px: &[u32]) {
         self.hit = 0;
+        if let Some((f, n)) = &mut self.wav {
+            use std::io::{Seek, SeekFrom, Write};
+            let mut buf = [0i16; 735 * 2];
+            self.mixer.lock().unwrap().mix(&mut buf);
+            *n += buf.len() as u32 * 2;
+            let mut head = Vec::with_capacity(44);
+            for (tag, v) in [(b"RIFF", 36 + *n), (b"WAVE", 0)] {
+                head.extend_from_slice(tag);
+                if tag == b"RIFF" {
+                    head.extend_from_slice(&v.to_le_bytes());
+                }
+            }
+            head.extend_from_slice(b"fmt ");
+            for v in [16u32, 0x0002_0001, 44100, 44100 * 4, 0x0010_0004] {
+                head.extend_from_slice(&v.to_le_bytes());
+            }
+            head.extend_from_slice(b"data");
+            head.extend_from_slice(&n.to_le_bytes());
+            let body: Vec<u8> = buf.iter().flat_map(|v| v.to_le_bytes()).collect();
+            let _ = f.seek(SeekFrom::Start(0)).and_then(|_| f.write_all(&head)).and_then(|_| f.seek(SeekFrom::End(0))).and_then(|_| f.write_all(&body));
+        }
         let Some(api) = self.api.take() else { return };
         self.shown += 1;
         // Fast test runs only show every 30th picture, so the screen's refresh does not slow them.
         let show = !self.unthrottled || self.shown % 30 == 0;
-        if let (Some(s), true) = (&self.scr, show) {
-            // SAFETY: texture is 640x480 of 32-bit pixels, as is px
+        if let (Some(s), true) = (&mut self.scr, show) {
+            let w = (px.len() / 480) as i32;
+            if w != s.tex_w {
+                Self::resize(&api, s, w);
+            }
+            // SAFETY: the texture is as wide as px, 480 rows of 32-bit pixels
             unsafe {
-                debug_assert_eq!(px.len(), 640 * 480);
-                (api.UpdateTexture)(s.tex, std::ptr::null_mut(), px.as_ptr().cast(), 640 * 4);
+                debug_assert_eq!(px.len(), (s.tex_w * 480) as usize);
+                (api.UpdateTexture)(s.tex, std::ptr::null_mut(), px.as_ptr().cast(), s.tex_w * 4);
                 (api.RenderClear)(s.ren);
                 (api.RenderCopy)(s.ren, s.tex, std::ptr::null_mut(), std::ptr::null_mut());
                 (api.RenderPresent)(s.ren);
@@ -271,6 +426,15 @@ impl Platform {
                     if let Some(k) = key(sc) {
                         self.pad_used = false;
                         self.set(k, on);
+                    }
+                }
+                // A double click on a borderless window fills the screen, and
+                // another gives the window back.
+                0x401 if b[16] == 1 && b[18] == 2 && self.display.window == BORDERLESS => {
+                    if let Some(s) = &mut self.scr {
+                        s.full = !s.full;
+                        // SAFETY: window is alive
+                        unsafe { (api.SetWindowFullscreen)(s.win, if s.full { 0x1001 } else { 0 }) };
                     }
                 }
                 t @ (0x651 | 0x652) => {

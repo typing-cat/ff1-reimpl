@@ -5,40 +5,21 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-pub const FORMAT: &str = "5";
+pub const FORMAT: &str = "7";
 
+/// The first installed game found, for `--game`-less extraction of one game.
 pub fn find_game() -> Option<PathBuf> {
-    let home = std::env::var("HOME").unwrap_or_default();
-    let mut roots: Vec<PathBuf> = [
-        ".steam/root/steamapps/common",
-        ".steam/steam/steamapps/common",
-        ".local/share/Steam/steamapps/common",
-        ".var/app/com.valvesoftware.Steam/.local/share/Steam/steamapps/common",
-    ]
-    .iter()
-    .map(|p| Path::new(&home).join(p))
-    .collect();
-    roots.push("C:/Program Files (x86)/Steam/steamapps/common".into());
-    roots.into_iter().map(|r| r.join("FINAL FANTASY PR")).find(|p| bundle_dir(p).is_some())
+    crate::games::installed().into_iter().next().map(|g| g.1)
 }
 
 fn bundle_dir(game: &Path) -> Option<PathBuf> {
-    for p in [
-        game.join("FINAL FANTASY_Data/StreamingAssets/aa/StandaloneWindows64"),
-        game.join("StreamingAssets/aa/StandaloneWindows64"),
-        game.to_path_buf(),
-    ] {
-        if let Ok(mut d) = std::fs::read_dir(&p) {
-            if d.any(|e| e.is_ok_and(|e| e.file_name().to_string_lossy().starts_with("master_assets_all"))) {
-                return Some(p);
-            }
-        }
-    }
-    None
+    crate::games::bundle_dir(game)
 }
 
+/// Whether a game's own files and the shared ones are both current.
 pub fn is_ready(out: &Path) -> bool {
-    std::fs::read_to_string(out.join("format.txt")).is_ok_and(|s| s.trim() == FORMAT)
+    let shared = out.parent().map(|p| p.join("shared")).unwrap_or_default();
+    [out, &shared].iter().all(|d| std::fs::read_to_string(d.join("format.txt")).is_ok_and(|s| s.trim() == FORMAT))
 }
 
 pub fn write_png(path: &Path, im: &Image) -> Result<(), String> {
@@ -55,6 +36,12 @@ pub fn write_png(path: &Path, im: &Image) -> Result<(), String> {
 struct Ex<'a> {
     dir: &'a Path,
     out: &'a Path,
+    /// Files every game can use, stored once.
+    shared: PathBuf,
+    /// Bundles already copied into `shared` (by this game or another).
+    done: HashSet<String>,
+    /// Which game, 1 to 6.
+    n: u8,
     names: HashMap<String, PathBuf>,
     credits: BTreeMap<String, Vec<String>>,
     warn: Vec<String>,
@@ -71,6 +58,33 @@ impl Ex<'_> {
             std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
         }
         std::fs::write(&p, d).map_err(|e| format!("{}: {e}", p.display()))
+    }
+    /// Writes a shared file once; a copy from another game is kept.
+    fn save_shared(&mut self, rel: &str, d: &[u8]) -> Result<(), String> {
+        let p = self.shared.join(rel);
+        if p.exists() {
+            return Ok(());
+        }
+        if let Some(d) = p.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&p, d).map_err(|e| format!("{}: {e}", p.display()))
+    }
+    fn png_shared(&self, rel: &str, im: &Image) -> Result<(), String> {
+        let p = self.shared.join(rel);
+        if p.exists() {
+            return Ok(());
+        }
+        write_png(&p, im)
+    }
+    /// Marks a bundle as fully copied into `shared`.
+    fn mark_done(&mut self, bundle: &str) {
+        if self.done.insert(bundle.to_string()) {
+            let mut l: Vec<&String> = self.done.iter().collect();
+            l.sort();
+            let t: String = l.iter().map(|s| format!("{s}\n")).collect();
+            let _ = std::fs::write(self.shared.join("bundles.txt"), t);
+        }
     }
     fn credit_list(&self) -> String {
         let mut c = String::new();
@@ -102,6 +116,10 @@ impl Ex<'_> {
         Ok(n)
     }
     fn textures(&mut self, bundle: &str, to: &dyn Fn(&str, &str) -> Option<String>) -> Result<usize, String> {
+        let out = self.out.to_path_buf();
+        self.textures_in(&out, bundle, to)
+    }
+    fn textures_in(&mut self, root: &Path, bundle: &str, to: &dyn Fn(&str, &str) -> Option<String>) -> Result<usize, String> {
         let b = self.open(bundle)?;
         let mut n = 0;
         let mut seen = HashSet::new();
@@ -111,7 +129,10 @@ impl Ex<'_> {
                 continue;
             }
             if let Some(t) = to(p, &b.texture_name(o)?) {
-                write_png(&self.out.join(t), &b.texture(o)?)?;
+                let file = root.join(t);
+                if !(root == self.shared && file.exists()) {
+                    write_png(&file, &b.texture(o)?)?;
+                }
                 self.credit(bundle, p);
                 n += 1;
             }
@@ -120,6 +141,10 @@ impl Ex<'_> {
     }
     /// Sprites packed side by side in one strip, with an index of names.
     fn strip(&mut self, bundle: &str, rel: &str) -> Result<(), String> {
+        let out = self.out.to_path_buf();
+        self.strip_in(&out, bundle, rel)
+    }
+    fn strip_in(&mut self, root: &Path, bundle: &str, rel: &str) -> Result<(), String> {
         let b = self.open(bundle)?;
         let mut sp = b.sprites()?;
         sp.sort_by(|a, b| a.name.cmp(&b.name));
@@ -137,8 +162,8 @@ impl Ex<'_> {
             idx += &format!("{n}\t{x}\t{}\t{}\n", im.w, im.h);
             x += im.w;
         }
-        write_png(&self.out.join(format!("{rel}.png")), &sheet)?;
-        self.save(&format!("{rel}.txt"), idx.as_bytes())?;
+        write_png(&root.join(format!("{rel}.png")), &sheet)?;
+        std::fs::write(root.join(format!("{rel}.txt")), idx.as_bytes()).map_err(|e| e.to_string())?;
         self.credit(bundle, &format!("{} pictures ({})", ims.len(), rel.rsplit('/').next().unwrap()));
         Ok(())
     }
@@ -171,13 +196,18 @@ pub fn effects_ready(out: &Path) -> bool {
     std::fs::read_to_string(out.join("effect/format.txt")).is_ok_and(|s| s.trim() == fxs::FORMAT)
 }
 
-pub fn run_effects(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String> {
-    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like the installed game", game.display()))?;
-    let names = bundle_names(&dir)?;
-    let mut x = Ex { dir: &dir, out, names, credits: BTreeMap::new(), warn: vec![] };
+pub fn run_effects(game: &Path, gamedata: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let mut x = begin(n, &dir, gamedata, &out)?;
     effects(&mut x, progress)?;
-    // The list of files used keeps its other entries.
-    let old = std::fs::read_to_string(out.join("credits.txt")).unwrap_or_default();
+    keep_credits(&mut x)
+}
+
+/// Adds what was just copied to the list of files used, keeping its other entries.
+fn keep_credits(x: &mut Ex) -> Result<(), String> {
+    let old = std::fs::read_to_string(x.out.join("credits.txt")).unwrap_or_default();
     let mark = "\n- `";
     let mut all: BTreeMap<String, String> = BTreeMap::new();
     for l in old.split(mark).skip(1).chain(x.credit_list().split(mark).skip(1)) {
@@ -185,6 +215,94 @@ pub fn run_effects(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str))
     }
     let c: String = all.values().map(|l| format!("{mark}{l}")).collect();
     x.save("credits.txt", c.as_bytes())
+}
+
+/// Whether the music was copied with its lettered versions too ("01b",
+/// "01ab_last"); older copies had only the numbered tracks.
+pub fn music_ready(out: &Path) -> bool {
+    out.join("bgm/names.txt").exists()
+}
+pub fn run_music(game: &Path, gamedata: &Path) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let mut x = begin(n, &dir, gamedata, &out)?;
+    music(&mut x, n, &mut |_, _| {})?;
+    keep_credits(&mut x)
+}
+/// Music: the SEAD banks are unscrambled and kept as HCA streams, decoded while playing.
+fn music(x: &mut Ex, n: u8, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String> {
+    let mut loops = String::from("track,loop_start,loop_end\n");
+    let rows = std::fs::read_to_string(x.out.join("master/bgm_asset.csv")).map(|s| csv(&s)).unwrap_or_default();
+    let bgm = format!("ff{n}_bgm");
+    match x.open(&bgm) {
+        Ok(b) => {
+            let total = rows.len().max(1) as f32;
+            let mut seen = HashSet::new();
+            for (i, r) in rows.iter().enumerate() {
+                progress(0.9 + 0.07 * i as f32 / total, "Copying music");
+                let name = r["asset_name"].to_lowercase();
+                let track = crate::data::track_key(&name);
+                if track.is_empty() || !seen.insert(track.clone()) {
+                    continue;
+                }
+                // SWAV_BGM_FF1_07.mab is stored as SWAV_BGM_FF1_07.win.mab.bytes
+                let stem = name.trim_end_matches(".mab");
+                let Some((p, o)) = b.container.iter().find(|(p, _)| {
+                    let n = base(p).to_lowercase();
+                    n.strip_prefix(stem).is_some_and(|t| t.starts_with('.') && t.contains(".mab"))
+                }) else {
+                    x.warn.push(format!("music {name} isn't in this copy"));
+                    continue;
+                };
+                let Some(o) = b.get(*o) else { continue };
+                let (_, d) = b.text(o)?;
+                match crate::sead::materials(d) {
+                    Ok(m) if !m.is_empty() => {
+                        let m = &m[0];
+                        if let Err(e) = crate::hca::Decoder::new(&m.hca) {
+                            x.warn.push(format!("{name}: {e}"));
+                            continue;
+                        }
+                        x.save(&format!("bgm/{track}.hca"), &m.hca)?;
+                        loops += &format!("{track},{},{}\n", m.loop_start, m.loop_end);
+                        x.credit(&bgm, p);
+                    }
+                    Ok(_) => x.warn.push(format!("{name}: no music stream inside")),
+                    Err(e) => x.warn.push(format!("{name}: {e}")),
+                }
+            }
+        }
+        Err(e) => x.warn.push(e),
+    }
+    x.save("bgm/loops.csv", loops.as_bytes())?;
+    x.save("bgm/names.txt", b"1\n")
+}
+
+/// Whether the menus' face pictures have been copied (they came later than
+/// the rest, so an older copy gets just these added).
+pub fn faces_ready(out: &Path) -> bool {
+    out.join("ui/face/done.txt").exists()
+}
+pub fn run_faces(game: &Path, gamedata: &Path) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let mut x = begin(n, &dir, gamedata, &out)?;
+    faces(&mut x)?;
+    keep_credits(&mut x)
+}
+/// The faces the menus show beside each member (FFIV: `fa_ff4_p001` is the
+/// first character of `character_status`), with their pig, toad and mini forms.
+fn faces(x: &mut Ex) -> Result<(), String> {
+    let mut list: Vec<String> = x.names.keys().filter(|k| k.starts_with("fa_ff")).cloned().collect();
+    list.sort();
+    for b in &list {
+        if let Err(e) = x.textures(b, &|p, _| Some(format!("ui/face/{b}_{}", base(p).to_lowercase()))) {
+            x.warn.push(e);
+        }
+    }
+    x.save("ui/face/done.txt", format!("{}\n", list.len()).as_bytes())
 }
 
 /// Every battle and map effect with the pictures and shapes it uses, and the
@@ -230,7 +348,7 @@ fn effects(x: &mut Ex, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String
             for (id, k) in own {
                 let k = format!("{n}_{k}");
                 if let Some(o) = b.get(id).filter(|_| pics.used.contains_key(&k)) {
-                    write_png(&x.out.join(format!("effect/{k}.png")), &b.texture(o)?)?;
+                    x.png_shared(&format!("effect/{k}.png"), &b.texture(o)?)?;
                     modes += &format!("{k},{}\n", fxs::picture_mode(&b, o)?);
                     x.credit(n, &k);
                 }
@@ -245,9 +363,14 @@ fn effects(x: &mut Ex, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String
     for (i, (n, id)) in pics.used.iter().enumerate() {
         progress(0.5 + 0.48 * i as f32 / count, what);
         let Some(o) = art.get(*id) else { continue };
+        if x.shared.join(format!("effect/{n}.png")).exists() {
+            modes += &format!("{n},{}\n", fxs::picture_mode(&art, o)?);
+            x.credit("effects_textures", n);
+            continue;
+        }
         match art.texture(o) {
             Ok(im) => {
-                write_png(&x.out.join(format!("effect/{n}.png")), &im)?;
+                x.png_shared(&format!("effect/{n}.png"), &im)?;
                 modes += &format!("{n},{}\n", fxs::picture_mode(&art, o)?);
                 x.credit("effects_textures", n);
             }
@@ -269,7 +392,8 @@ fn effects(x: &mut Ex, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String
     x.save("effect/shapes.json", Value::Object(all).to_string().as_bytes())?;
     for n in ["water_fluctuation_noise", "water_normal_small", "water_normal_large", "water_condensing_pattern"] {
         let to = |p: &str, _: &str| base(p).to_lowercase().starts_with(n).then(|| format!("effect/{n}.png"));
-        if let Err(e) = x.textures("map_common", &to) {
+        let shared = x.shared.clone();
+        if let Err(e) = x.textures_in(&shared, "map_common", &to) {
             bad.push(format!("{n}: {e}"));
         }
     }
@@ -306,7 +430,7 @@ fn effects(x: &mut Ex, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String
                 if bundle == "hit_sprite" && !n.ends_with("_2") {
                     continue;
                 }
-                write_png(&x.out.join(format!("effect/{n}.png")), &b.sprite_image(s, &mut cache)?)?;
+                x.png_shared(&format!("effect/{n}.png"), &b.sprite_image(s, &mut cache)?)?;
                 x.credit(bundle, &s.name);
             }
         }
@@ -315,21 +439,49 @@ fn effects(x: &mut Ex, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String
     if let Err(e) = digits(x) {
         bad.push(format!("damage digits: {e}"));
     }
+    // The names shown over a scene of the opening (FFVI's march on Narshe).
+    if x.names.contains_key("end_roll") {
+        if let Err(e) = x.texts("end_roll", &|p| p.ends_with("/op_staff_ja.txt").then(|| "message/op_staff.txt".to_string())) {
+            bad.push(format!("opening staff: {e}"));
+        }
+    }
     x.save("effect/skipped.txt", bad.join("\n").as_bytes())?;
     x.warn.extend(bad);
     x.save("effect/format.txt", fxs::FORMAT.as_bytes())
 }
 
-pub fn run(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String> {
-    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like the installed game", game.display()))?;
-    let names = bundle_names(&dir)?;
-    std::fs::create_dir_all(out).map_err(|e| format!("{}: {e}", out.display()))?;
-    let _ = std::fs::remove_file(out.join("format.txt"));
-    let mut x = Ex { dir: &dir, out, names, credits: BTreeMap::new(), warn: vec![] };
+/// Opens the extractor on one installed game. `gamedata` holds `ffN/` and `shared/`.
+fn begin<'a>(n: u8, dir: &'a Path, gamedata: &Path, out: &'a Path) -> Result<Ex<'a>, String> {
+    let names = bundle_names(dir)?;
+    let shared = crate::games::shared_dir(gamedata);
+    // Shared files from an older version of the extractor are made again.
+    if std::fs::read_to_string(shared.join("format.txt")).map_or(true, |s| s.trim() != FORMAT) {
+        let _ = std::fs::remove_dir_all(&shared);
+    }
+    std::fs::create_dir_all(&shared).map_err(|e| format!("{}: {e}", shared.display()))?;
+    std::fs::write(shared.join("format.txt"), FORMAT).map_err(|e| e.to_string())?;
+    let done = std::fs::read_to_string(shared.join("bundles.txt")).unwrap_or_default().lines().map(str::to_string).collect();
+    Ok(Ex { dir, out, shared, done, n, names, credits: BTreeMap::new(), warn: vec![] })
+}
+
+/// Copies one game: its own tables, maps, menus and music into `gamedata/ffN/`,
+/// and anything shared that isn't there yet into `gamedata/shared/`.
+pub fn run(game: &Path, gamedata: &Path, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let _ = std::fs::remove_dir_all(&out);
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let mut x = begin(n, &dir, gamedata, &out)?;
+    let out = out.as_path();
 
     progress(0.0, "Reading tables and text");
     x.texts("master", &|p| p.ends_with(".csv").then(|| format!("master/{}", base(p).to_lowercase())))?;
     x.texts("message", &|p| p.ends_with(".txt").then(|| format!("message/{}", base(p).to_lowercase())))?;
+    // More texts, such as FFIII's suggested names.
+    if let Err(e) = x.texts("common_message", &|p| p.ends_with(".txt").then(|| format!("message/common_{}", base(p).to_lowercase()))) {
+        x.warn.push(e);
+    }
     let ai = x.names.keys().filter(|k| k.contains("monster_ai") || k.contains("battle_script")).cloned().collect::<Vec<_>>();
     for b in ai {
         x.texts(&b, &|p| p.ends_with(".json").then(|| format!("ai/{}", base(p).to_lowercase())))?;
@@ -337,7 +489,8 @@ pub fn run(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Resu
     let tab = |n: &str| std::fs::read_to_string(out.join("master").join(format!("{n}.csv"))).map(|s| csv(&s)).unwrap_or_default();
 
     // maps
-    let maps: Vec<String> = x.names.keys().filter(|k| k.strip_prefix("map_").is_some_and(|r| r.len() == 5 && r.bytes().all(|c| c.is_ascii_digit()))).cloned().collect();
+    let mut maps: Vec<String> = x.names.keys().filter(|k| k.strip_prefix("map_").is_some_and(|r| r.len() == 5 && r.bytes().all(|c| c.is_ascii_digit()))).cloned().collect();
+    maps.sort();
     let total = maps.len() as f32;
     for (i, m) in maps.iter().enumerate() {
         progress(0.04 + 0.3 * i as f32 / total, "Copying maps and story events");
@@ -356,31 +509,55 @@ pub fn run(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Resu
         }
     }
 
-    // characters, monsters, weapons, backdrops
-    let sets: Vec<String> = {
-        let mut v: Vec<String> = x.names.keys().filter(|k| k.starts_with("mo_ff") || k.starts_with("bc_ff1") || k.starts_with("wp_ff1")).cloned().collect();
-        v.sort();
-        v
-    };
+    // The sky and haze shown when the world map is seen tilted ("bird view").
+    if x.names.contains_key("world_skybox") {
+        if let Err(e) = x.textures("world_skybox", &|p, _| Some(format!("map/sky/{}", base(p).to_lowercase()))) {
+            x.warn.push(e);
+        }
+    }
+
+    // Characters, weapons, monsters and backdrops carry the game they come
+    // from in their names, and games lend them to each other, so they are shared.
+    let shared = x.shared.clone();
+    let mut sets: Vec<String> = x.names.keys().filter(|k| ["mo_ff", "bc_ff", "wp_ff"].iter().any(|p| k.starts_with(p))).cloned().collect();
+    sets.sort();
     let total = sets.len() as f32;
     for (i, b) in sets.iter().enumerate() {
         progress(0.34 + 0.2 * i as f32 / total, "Copying characters and weapons");
-        x.strip(b, &format!("sprite/{b}"))?;
-        if b.starts_with("mo_") {
-            x.texts(b, &|p| p.ends_with("anim_info.json").then(|| format!("sprite/{b}.json")))?;
+        if !x.done.contains(b) {
+            std::fs::create_dir_all(shared.join("sprite")).map_err(|e| e.to_string())?;
+            x.strip_in(&shared, b, &format!("sprite/{b}"))?;
+            if b.starts_with("mo_") {
+                let bb = x.open(b)?;
+                for (p, id) in &bb.container {
+                    if let Some(o) = bb.get(*id).filter(|o| o.class == unity::TEXT && p.ends_with("anim_info.json")) {
+                        let (_, d) = bb.text(o)?;
+                        x.save_shared(&format!("sprite/{b}.json"), d)?;
+                    }
+                }
+            }
+            x.mark_done(b);
         }
+        x.credit(b, "pictures (shared)");
     }
-    let mons: Vec<String> = x.names.keys().filter(|k| k.starts_with("mn_ff1") || k.starts_with("bg_ff1")).cloned().collect();
+    let mut mons: Vec<String> = x.names.keys().filter(|k| k.starts_with("mn_ff") || k.starts_with("bg_ff")).cloned().collect();
+    mons.sort();
     let total = mons.len() as f32;
     for (i, b) in mons.iter().enumerate() {
         progress(0.54 + 0.2 * i as f32 / total, "Copying monsters and backdrops");
-        x.textures(b, &|_, n| Some(format!("monster/{}.png", n.to_lowercase())))?;
+        if !x.done.contains(b) {
+            x.textures_in(&shared, b, &|_, n| Some(format!("monster/{}.png", n.to_lowercase())))?;
+            x.mark_done(b);
+        } else {
+            x.credit(b, "pictures (shared)");
+        }
     }
 
     progress(0.74, "Copying menu pictures");
+    let own_ui = format!("UI_FF{n}");
     x.textures("common", &|p, _| {
         let b = base(p);
-        (b.starts_with("UI_Common") || b.starts_with("UI_FF1") || b.contains("_en") || b.starts_with("Field_")).then(|| format!("ui/{}", b.to_lowercase()))
+        (b.starts_with("UI_Common") || b.starts_with(&own_ui) || b.contains("_en") || b.starts_with("Field_")).then(|| format!("ui/{}", b.to_lowercase()))
     })?;
     x.textures("common_title", &|p, _| Some(format!("ui/{}", base(p).to_lowercase())))?;
     x.textures("chara_field", &|p, _| Some(format!("ui/{}", base(p).to_lowercase())))?;
@@ -388,14 +565,23 @@ pub fn run(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Resu
     x.textures("key_menu", &|p, _| base(p).starts_with("cursor").then(|| format!("ui/{}", base(p).to_lowercase())))?;
     x.strip("ui_icons", "ui/icons")?;
 
-    // sound effects
-    let mut by: BTreeMap<String, Vec<(String, String)>> = BTreeMap::new();
+    // Sound effects: every game carries all six banks, so each sound is
+    // stored once under its own name; `se_asset.csv` says which id is which.
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for r in tab("se_asset") {
-        by.entry(r["se_name"].clone()).or_default().push((r["id"].clone(), r["asset_name"].to_lowercase()));
+        by.entry(r["se_name"].clone()).or_default().push(r["asset_name"].to_lowercase());
     }
     let total = by.values().map(|v| v.len()).sum::<usize>().max(1) as f32;
     let mut done = 0;
-    for (bundle, list) in by {
+    for (bundle, mut list) in by {
+        list.sort();
+        list.dedup();
+        let todo: Vec<String> = list.iter().filter(|n| !x.shared.join(format!("se/{}.wav", se_stem(n))).exists()).cloned().collect();
+        done += list.len() - todo.len();
+        if todo.is_empty() {
+            x.credit(&bundle, &format!("{} sounds (shared)", list.len()));
+            continue;
+        }
         let b = match x.open(&bundle) {
             Ok(b) => b,
             Err(e) => {
@@ -403,7 +589,7 @@ pub fn run(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Resu
                 continue;
             }
         };
-        for (id, name) in list {
+        for name in todo {
             progress(0.78 + 0.12 * done as f32 / total, "Converting sound effects");
             done += 1;
             let Some((p, o)) = b.container.iter().find(|(p, _)| base(p).to_lowercase().starts_with(&name)) else {
@@ -420,8 +606,7 @@ pub fn run(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Resu
             };
             match pcm {
                 Ok(pcm) => {
-                    let w = wav_bytes(&pcm);
-                    x.save(&format!("se/{id}.wav"), &w)?;
+                    x.save_shared(&format!("se/{}.wav", se_stem(&name)), &wav_bytes(&pcm))?;
                     x.credit(&bundle, p);
                 }
                 Err(e) => x.warn.push(format!("{name}: {e}")),
@@ -429,60 +614,60 @@ pub fn run(game: &Path, out: &Path, progress: &mut dyn FnMut(f32, &str)) -> Resu
         }
     }
 
-    // music: the SEAD banks are unscrambled and kept as HCA streams, decoded while playing
-    let mut loops = String::from("track,loop_start,loop_end\n");
-    let rows = tab("bgm_asset");
-    match x.open("ff1_bgm") {
-        Ok(b) => {
-            let total = rows.len().max(1) as f32;
-            let mut seen = HashSet::new();
-            for (i, r) in rows.iter().enumerate() {
-                progress(0.9 + 0.1 * i as f32 / total, "Copying music");
-                let name = r["asset_name"].to_lowercase();
-                let track = crate::data::track_of(&name);
-                if track == 0 || !seen.insert(track) {
-                    continue;
-                }
-                // SWAV_BGM_FF1_07.mab is stored as SWAV_BGM_FF1_07.win.mab.bytes
-                let stem = name.trim_end_matches(".mab");
-                let Some((p, o)) = b.container.iter().find(|(p, _)| {
-                    let n = base(p).to_lowercase();
-                    n.strip_prefix(stem).is_some_and(|t| t.starts_with('.') && t.contains(".mab"))
-                }) else {
-                    x.warn.push(format!("music {name} isn't in this copy"));
-                    continue;
-                };
-                let Some(o) = b.get(*o) else { continue };
-                let (_, d) = b.text(o)?;
-                match crate::sead::materials(d) {
-                    Ok(m) if !m.is_empty() => {
-                        let m = &m[0];
-                        if let Err(e) = crate::hca::Decoder::new(&m.hca) {
-                            x.warn.push(format!("{name}: {e}"));
-                            continue;
-                        }
-                        x.save(&format!("bgm/{track:02}.hca"), &m.hca)?;
-                        loops += &format!("{track},{},{}\n", m.loop_start, m.loop_end);
-                        x.credit("ff1_bgm", p);
-                    }
-                    Ok(_) => x.warn.push(format!("{name}: no music stream inside")),
-                    Err(e) => x.warn.push(format!("{name}: {e}")),
-                }
-            }
-        }
-        Err(e) => x.warn.push(e),
-    }
-    x.save("bgm/loops.csv", loops.as_bytes())?;
+    music(&mut x, n, &mut *progress)?;
 
     effects(&mut x, &mut |f, w| progress(0.97 + 0.03 * f, w))?;
+    faces(&mut x)?;
     let c = x.credit_list();
     x.save("credits.txt", c.as_bytes())?;
     let w = x.warn.join("\n");
     x.save("skipped.txt", w.as_bytes())?;
     x.save("format.txt", FORMAT.as_bytes())?;
     progress(1.0, "Done");
-    let _ = Value::Null;
     Ok(())
+}
+
+/// Whether the list of looping sounds (and their volumes) has been made.
+pub fn se_extras_ready(gamedata: &Path) -> bool {
+    std::fs::read_to_string(crate::games::shared_dir(gamedata).join("se/extras.csv")).is_ok_and(|s| s.starts_with(SE_EXTRAS))
+}
+const SE_EXTRAS: &str = "sound,loop_start,loop_end,volume\n";
+
+/// Reads, for every sound effect, where it loops and how loud the bank plays
+/// it, into `shared/se/extras.csv` (the sounds themselves are plain WAVs).
+pub fn se_extras(game: &Path, gamedata: &Path) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let x = begin(n, &dir, gamedata, &out)?;
+    let tab = |n: &str| std::fs::read_to_string(out.join("master").join(format!("{n}.csv"))).map(|s| csv(&s)).unwrap_or_default();
+    let mut by: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for r in tab("se_asset") {
+        by.entry(r["se_name"].clone()).or_default().push(r["asset_name"].to_lowercase());
+    }
+    let mut rows = String::from(SE_EXTRAS);
+    for (bundle, mut list) in by {
+        list.sort();
+        list.dedup();
+        let Ok(b) = x.open(&bundle) else { continue };
+        for name in list {
+            let Some((_, o)) = b.container.iter().find(|(p, _)| base(p).to_lowercase().starts_with(&name)) else { continue };
+            let Some(o) = b.get(*o) else { continue };
+            let Ok((_, d)) = b.text(o) else { continue };
+            let vol = crate::sead::volume(d).unwrap_or(1.0);
+            let (ls, le) = crate::sead::materials(d).ok().and_then(|m| m.into_iter().next()).map_or((0, 0), |m| (m.loop_start, m.loop_end));
+            if le > ls || (vol - 1.0).abs() > 0.001 {
+                rows += &format!("{},{ls},{le},{vol:.4}\n", se_stem(&name));
+            }
+        }
+    }
+    std::fs::create_dir_all(crate::games::shared_dir(gamedata).join("se")).map_err(|e| e.to_string())?;
+    std::fs::write(crate::games::shared_dir(gamedata).join("se/extras.csv"), rows).map_err(|e| e.to_string())
+}
+
+/// A sound's file name without its `.sab` ending.
+pub fn se_stem(asset: &str) -> String {
+    asset.to_lowercase().trim_end_matches(".sab").to_string()
 }
 
 pub fn wav_bytes(p: &crate::hca::Pcm) -> Vec<u8> {

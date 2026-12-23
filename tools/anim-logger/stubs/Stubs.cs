@@ -7,7 +7,7 @@ namespace BepInEx
 {
     [AttributeUsage(AttributeTargets.Class)]
     public class BepInPlugin : Attribute { public BepInPlugin(string guid, string name, string version) { } }
-    public static class Paths { public static string BepInExRootPath => ""; }
+    public static class Paths { public static string BepInExRootPath => ""; public static string GameRootPath => ""; }
 }
 namespace BepInEx.Logging
 {
@@ -186,7 +186,8 @@ namespace UnityEngine
         public static float fixedDeltaTime => 0;
         public static int frameCount => 0;
     }
-    public static class Application { public static string unityVersion => null; public static string version => null; public static int targetFrameRate => 0; }
+    public static class Application { public static string unityVersion => null; public static string version => null; public static int targetFrameRate => 0; public static string dataPath => null; public static string productName => null; }
+    public static class ScreenCapture { public static void CaptureScreenshot(string file) { } }
     public static class QualitySettings { public static int vSyncCount => 0; }
 }
 namespace UnityEngine.SceneManagement

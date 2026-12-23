@@ -176,7 +176,7 @@ impl Chart {
                     let f = |u: i32, len: i32, view: i32| if len < view { (u + 1).min(len - u).clamp(0, SOFT) as u32 } else { SOFT as u32 };
                     a = a * f(u, self.img.w, p.w) * f(v, self.img.h, p.h) / (SOFT * SOFT) as u32;
                 }
-                let (px, py) = (x + sx, y + sy);
+                let (px, py) = (x + sx + d.ox, y + sy);
                 if a == 0 || px < 0 || py < 0 || px >= d.w || py >= d.h {
                     continue;
                 }

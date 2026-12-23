@@ -1,5 +1,8 @@
 // AnimLogger: a BepInEx 6 (IL2CPP) plugin for the original game.
 //
+// Works in all six FINAL FANTASY Pixel Remaster games (same Unity 2019.4 engine);
+// it tells them apart by the install folder's name.
+//
 // While recording it writes, frame by frame, what is on screen: every sprite and
 // UI picture with its screen rectangle, position, scale, rotation, flip, colour,
 // draw order, sprite/texture name, material and shader, plus animator states and
@@ -9,6 +12,12 @@
 //   F9  start / stop recording
 //   F10 drop a marker ("that looked wrong just now")
 //   F11 write a full snapshot of everything on screen now
+//   F6  take a screenshot
+//   F7  start / stop a burst of screenshots (one every frame until pressed again)
+//
+// Screenshots: <Screenshots.Folder>/<ff1..ff6>/<date>-<time>.png, bursts as
+// <date>-<time>-burst-0001.png ... with <date>-<time>-burst.txt listing each
+// shot's frame and game time.  (Empty folder = BepInEx/screenshots.)
 //
 // Output: BepInEx/anim-logs/<date>-<time>.jsonl (one JSON object per line).
 // Line kinds ("k"):
@@ -38,9 +47,9 @@ namespace AnimLogger
     public class Plugin : BasePlugin
     {
         internal static ManualLogSource L;
-        internal static ConfigEntry<int> KeyToggle, KeyMark, KeySnap, MaxSeconds;
+        internal static ConfigEntry<int> KeyToggle, KeyMark, KeySnap, MaxSeconds, KeyShot, KeyBurst, BurstMax;
         internal static ConfigEntry<bool> IncludeHidden, LogAnimators, LogCameras;
-        internal static ConfigEntry<string> OutDir;
+        internal static ConfigEntry<string> OutDir, ShotDir;
 
         public override void Load()
         {
@@ -53,8 +62,14 @@ namespace AnimLogger
             LogAnimators = Config.Bind("Recording", "Animators", true, "Log Animator state changes");
             LogCameras = Config.Bind("Recording", "Cameras", true, "Log camera position and zoom");
             OutDir = Config.Bind("Recording", "Folder", "", "Where logs go (empty = BepInEx/anim-logs)");
+            KeyShot = Config.Bind("Screenshots", "Single", 0x75, "Windows key code that takes one screenshot (0x75 = F6)");
+            KeyBurst = Config.Bind("Screenshots", "Burst", 0x76, "Windows key code that starts/stops a burst of screenshots, one every frame (0x76 = F7)");
+            BurstMax = Config.Bind("Screenshots", "BurstMaxShots", 3000, "A burst stops by itself after this many pictures (0 = never)");
+            ShotDir = Config.Bind("Screenshots", "Folder", "", "Where screenshots go; a folder per game (ff1 ... ff6) is made inside (empty = BepInEx/screenshots)");
             AddComponent<Recorder>();
-            L.LogInfo("AnimLogger ready: F9 start/stop recording, F10 marker, F11 full snapshot");
+            try { Driver.Init(new HarmonyLib.Harmony("craftanything.animlogger.driver")); }
+            catch (Exception e) { L.LogError("Driver could not start: " + e); }
+            L.LogInfo("AnimLogger ready in " + Core.Game() + ": F9 start/stop recording, F10 marker, F11 full snapshot, F6 screenshot, F7 burst on/off");
         }
     }
 
@@ -63,7 +78,7 @@ namespace AnimLogger
     public class Recorder : MonoBehaviour
     {
         public Recorder(IntPtr ptr) : base(ptr) { }
-        public void Update() { Core.I.Update(); }
+        public void Update() { Core.I.Update(); Driver.Update(); }
         public void LateUpdate() { Core.I.LateUpdate(); }
         public void OnDestroy() { Core.I.End("game closed"); }
         public void OnApplicationQuit() { Core.I.End("game closed"); }
@@ -85,7 +100,12 @@ namespace AnimLogger
         readonly Dictionary<int, string> _last = new Dictionary<int, string>();
         readonly HashSet<int> _seen = new HashSet<int>();
         readonly Dictionary<int, string> _paths = new Dictionary<int, string>();
-        readonly bool[] _down = new bool[3];
+        readonly bool[] _down = new bool[5];
+        // burst of screenshots: file name start, pictures taken, index file
+        string _burst;
+        int _burstN;
+        StreamWriter _burstIdx;
+        static string _game;
         bool _snapNext;
         readonly StringBuilder _sb = new StringBuilder(512);
         readonly Il2CppStructArray<Vector3> _corners = new Il2CppStructArray<Vector3>(4);
@@ -107,6 +127,8 @@ namespace AnimLogger
                 if (Pressed(0, Plugin.KeyToggle.Value)) { if (_w == null) Begin(); else End("key"); }
                 if (Pressed(1, Plugin.KeyMark.Value)) Mark();
                 if (Pressed(2, Plugin.KeySnap.Value)) { if (_w == null) Begin(); _snapNext = true; }
+                if (Pressed(3, Plugin.KeyShot.Value)) Shot();
+                if (Pressed(4, Plugin.KeyBurst.Value)) { if (_burst == null) BurstBegin(); else BurstEnd("key"); }
             }
             catch (Exception e) { Plugin.L.LogError("AnimLogger key handling: " + e); }
         }
@@ -114,6 +136,11 @@ namespace AnimLogger
         // LateUpdate runs after animations and scripts have moved things this frame.
         internal void LateUpdate()
         {
+            if (_burst != null)
+            {
+                try { BurstShot(); }
+                catch (Exception e) { Plugin.L.LogError("AnimLogger burst stopped after an error: " + e); BurstEnd("error"); }
+            }
             if (_w == null) return;
             try
             {
@@ -128,6 +155,91 @@ namespace AnimLogger
             }
         }
 
+        // ---- which game is running ----------------------------------------------
+        // "FINAL FANTASY IV PR" (install folder) or "FINAL FANTASY IV_Data" -> "ff4".
+        internal static string Game()
+        {
+            if (_game != null) return _game;
+            var names = new List<string>();
+            try { names.Add(Path.GetFileName(Paths.GameRootPath.TrimEnd('/', '\\'))); } catch { }
+            try { names.Add(Path.GetFileName(Path.GetDirectoryName(Application.dataPath + "/x"))); } catch { }
+            try { names.Add(Application.productName); } catch { }
+            foreach (var n in names)
+            {
+                if (string.IsNullOrEmpty(n)) continue;
+                var u = n.ToUpperInvariant();
+                int at = u.IndexOf("FINAL FANTASY", StringComparison.Ordinal);
+                if (at < 0) continue;
+                var rest = u.Substring(at + 13).Replace("_DATA", " ").Replace(" PR", " ").Trim();
+                var word = rest.Split(' ')[0];
+                string[] roman = { "", "II", "III", "IV", "V", "VI" };
+                int i = Array.IndexOf(roman, word);
+                if (i >= 0) return _game = "ff" + (i + 1);
+            }
+            return _game = "ff";
+        }
+
+        // ---- screenshots -------------------------------------------------------
+        static string ShotFolder()
+        {
+            string dir = Plugin.ShotDir.Value;
+            if (string.IsNullOrWhiteSpace(dir)) dir = Path.Combine(Paths.BepInExRootPath, "screenshots");
+            dir = Path.Combine(dir, Game());
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        static string Stamp() => DateTime.Now.ToString("yyyyMMdd-HHmmss-fff", Inv);
+
+        // Unity writes the picture at the end of this frame, whole screen, as PNG.
+        void Shot()
+        {
+            var file = Path.Combine(ShotFolder(), Stamp() + ".png");
+            ScreenCapture.CaptureScreenshot(file);
+            if (_w != null) Line("{\"k\":\"shot\",\"file\":" + Q(Path.GetFileName(file)) + ",\"frame\":" + Time.frameCount + ",\"gt\":" + F(Time.time, 4) + "}");
+            Plugin.L.LogInfo("AnimLogger screenshot: " + file);
+        }
+
+        // For the driver: a screenshot to a given file, and bursts to a given name.
+        internal void ShotTo(string file)
+        {
+            ScreenCapture.CaptureScreenshot(file);
+            if (_w != null) Line("{\"k\":\"shot\",\"file\":" + Q(Path.GetFileName(file)) + ",\"frame\":" + Time.frameCount + ",\"gt\":" + F(Time.time, 4) + "}");
+        }
+        internal void BurstTo(string prefix) { BurstEnd("new burst"); BurstBegin(prefix); }
+        internal void BurstStop() => BurstEnd("driver");
+        internal void Start() { if (_w == null) Begin(); }
+        internal void MarkNow() => Mark();
+
+        void BurstBegin(string prefix = null)
+        {
+            _burst = prefix ?? Path.Combine(ShotFolder(), Stamp() + "-burst");
+            _burstN = 0;
+            _burstIdx = new StreamWriter(_burst + ".txt", false, new UTF8Encoding(false));
+            _burstIdx.WriteLine("# picture  frame  game-time(s)  unscaled-time(s)");
+            if (_w != null) Line("{\"k\":\"burst\",\"file\":" + Q(Path.GetFileName(_burst)) + ",\"frame\":" + Time.frameCount + "}");
+            Plugin.L.LogInfo("AnimLogger burst started: " + _burst + "-NNNN.png (press F7 again to stop)");
+        }
+
+        void BurstShot()
+        {
+            _burstN++;
+            var name = _burst + "-" + _burstN.ToString("0000", Inv) + ".png";
+            ScreenCapture.CaptureScreenshot(name);
+            _burstIdx.WriteLine(Path.GetFileName(name) + "  " + Time.frameCount + "  " + F(Time.time, 4) + "  " + F(Time.unscaledTime, 4));
+            int max = Plugin.BurstMax.Value;
+            if (max > 0 && _burstN >= max) BurstEnd("limit of " + max + " pictures");
+        }
+
+        void BurstEnd(string why)
+        {
+            if (_burst == null) return;
+            try { _burstIdx?.Flush(); _burstIdx?.Dispose(); } catch { }
+            Plugin.L.LogInfo("AnimLogger burst stopped (" + why + "): " + _burstN + " pictures, " + _burst + "-NNNN.png");
+            _burst = null;
+            _burstIdx = null;
+        }
+
         void Begin()
         {
             string dir = Plugin.OutDir.Value;
@@ -139,7 +251,7 @@ namespace AnimLogger
             _frames = 0; _lines = 0; _marks = 0;
             _startUnscaled = Time.unscaledTime;
             _snapNext = true;
-            Line("{\"k\":\"head\",\"screen\":[" + Screen.width + "," + Screen.height + "],\"unity\":" + Q(Application.unityVersion)
+            Line("{\"k\":\"head\",\"game\":" + Q(Game()) + ",\"screen\":[" + Screen.width + "," + Screen.height + "],\"unity\":" + Q(Application.unityVersion)
                  + ",\"version\":" + Q(Application.version) + ",\"targetFps\":" + Application.targetFrameRate
                  + ",\"vsync\":" + QualitySettings.vSyncCount + ",\"fixedDt\":" + F(Time.fixedDeltaTime, 5)
                  + ",\"started\":" + Q(DateTime.Now.ToString("o", Inv)) + "}");
@@ -148,6 +260,7 @@ namespace AnimLogger
 
         internal void End(string why)
         {
+            if (why == "game closed") BurstEnd(why);
             if (_w == null) return;
             try
             {

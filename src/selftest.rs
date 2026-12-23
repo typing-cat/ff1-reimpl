@@ -278,10 +278,15 @@ impl Driver for Tour {
             }
             // Two directions can be held at once: `hold up+right 60`.
             "trace" => (self.trace, self.hold) = (true, (a(1).split('+').map(Self::button).sum(), n(2) as u64)),
-            "set" => match a(1) {
-                "fast" => g.settings.fast = n(2) != 0,
-                _ => g.settings.run = n(2) != 0,
-            },
+            "set" => {
+                match a(1) {
+                    "fast" => g.settings.fast = n(2) != 0,
+                    "bgm" => g.settings.bgm = n(2),
+                    "se" => g.settings.se = n(2),
+                    _ => g.settings.run = n(2) != 0,
+                }
+                g.volumes();
+            }
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
             "where" => println!("at {},{} facing {} on map {}, ride {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.steps),
             "ride" => g.s.ride = n(1),
@@ -312,6 +317,8 @@ impl Driver for Tour {
             "flag" => {
                 g.probe.insert(if a(1) == "shop" { "go_shop" } else if a(1) == "fight" { "go_fight" } else if a(1) == "boss" { "go_boss" } else { "go_map" }, n(2) * 1000 + n(3));
             }
+            // Plays a scene: `scene MAP ENTRANCE AIR SCRIPT` (AIR 1: seen from the air).
+            "scene" => g.jump = Some((n(1), n(2), n(3) == 1, a(4).to_string())),
             // Plays a battle effect: number, and who does it to whom (0-4).
             "effect" => {
                 g.probe.insert("show_fx", n(1) * 10 + n(2));
