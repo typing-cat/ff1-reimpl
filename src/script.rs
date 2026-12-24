@@ -953,8 +953,14 @@ impl Game {
                     }
                     let forced = op.s[0].clone();
                     let title = std::mem::take(&mut self.f.title);
+                    // The fifth number keeps the party on its chocobo (FFV:
+                    // Bartz rides Boko into the meteor site).
+                    let keep = i[4] == 1 && self.s.ride == 5;
                     self.s.ride = 1;
                     self.enter_map(i[0], i[1]);
+                    if keep {
+                        self.s.ride = 5;
+                    }
                     if self.f.title.is_none() {
                         self.f.title = title;
                     }
@@ -1139,6 +1145,14 @@ impl Game {
                     self.load_vehicles();
                 }
                 "SetVehicle" => self.s.set_vehicle = op.i[0],
+                // The chocobo is left behind for good ("Boko, wait here").
+                "LoseVehicle" if op.i[0] == self.s.mount && self.s.mount > 0 => {
+                    self.s.mount = 0;
+                    self.s.chocobo = None;
+                    if self.s.ride == 5 {
+                        self.s.ride = 1;
+                    }
+                }
                 // Party members climb into the same machine (FFVI: Biggs
                 // and Wedge in their Magitek armor beside Terra).
                 "RideVehicleNPC" => {
@@ -1247,6 +1261,14 @@ impl Game {
         }
         if name.starts_with("乗り物から降りる") {
             self.s.armor = 0;
+            if self.s.ride == 5 {
+                self.s.ride = 1;
+                // The rider steps out on foot again (FFV hides him while
+                // Boko stands in his place, then makes him jump off).
+                if let Some(e) = self.f.ent(-1001) {
+                    (e.alpha, e.alpha_to) = (1.0, 1.0);
+                }
+            }
         }
         // "Get on the vehicle: chocobo" (FFV, Bartz on Boko at the start).
         if name.starts_with("乗り物に乗る") && name.contains("チョコボ") && self.s.chocobo.is_some() {

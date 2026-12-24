@@ -13,8 +13,8 @@ This file tracks the owner's big request of 2026-12-23. Each item has a GitHub i
 - [x] #7 King Tycoon walks backwards in the opening — a finished pose (his nod) now gives way to walking the way he goes
 - [x] #8 Galuf's and Bartz's figures missing in their opening scenes — figures with no picture of their own wear the leading hero's (Bartz); a scene's several entity groups now add up (Galuf came with the first of two)
 - [x] #9 Meteor animation broken — the looping meteor effect no longer holds the scene 5 s in black; effect parts well behind their camera aren't drawn (the fiery rock flies past it, the small one falls away); the view flies over the world for the flight tasks' times (turns not shown). Narrow blue bands remain at the sides of the sky (it is 256 units wide, the original stretches it to the screen)
-- [ ] #10 No way into the meteor (blocks the story)
-- [ ] #11 Missing Bartz figure breaks the arrival at the meteor on the chocobo
+- [x] #10 No way into the meteor (blocks the story) — the chocobo now uses the chocobo's own collision and only fires chocobo events, so Boko walks onto the meteor trail and into the crater
+- [x] #11 Missing Bartz figure breaks the arrival at the meteor on the chocobo — Bartz keeps riding Boko into the crater, then hops off and Boko waits (on the world map the original also shows Boko alone)
 
 ## FFVI
 - [x] #12 Feature: skip button for long cutscenes: while a scene may be skipped, a "Skip" sign shows. The pause button (or menu) asks the original's "Skip the scene?". Targets come from the game's SetEventSkipMode (FFVI prologue → march → Narshe); FFV's opening skips to Bartz on the world map.

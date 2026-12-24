@@ -452,6 +452,7 @@ impl Game {
         let ids: Vec<i32> = o.iter().map(|o| o.i("entity_id")).collect();
         self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
         self.add_ents(&o);
+        self.s.events.retain(|n| n != name);
         self.s.events.push(name.to_string());
         // Event layers can bring their own triggers with them.
         for o in o.iter().filter(|o| o.kind() == 1) {
@@ -705,7 +706,7 @@ impl Game {
         let (cx, cy) = (cx + (self.lo.w - lo.zone_w()) / 2, cy + (self.lo.h - lo.h) / 2);
         let Some(e) = self.f.men.first().filter(|e| e.alpha > 0.0) else { return };
         let (x, y) = (e.x * 16.0 - cx as f32, e.y * 16.0 - cy as f32);
-        if self.s.ride != 1 && self.s.at.map == 1 {
+        if self.s.ride != 1 && (self.s.at.map == 1 || self.s.ride == 5) {
             self.draw_ride(lo, e, x, y);
         } else {
             self.draw_ent(lo, e, x, y, O);
@@ -1048,7 +1049,7 @@ impl Game {
                 continue;
             }
             let o = Opt { alpha: (e.alpha * 256.0) as u32, ..O };
-            if man && e.id == LEADER && self.s.ride != 1 && m.id == 1 {
+            if man && e.id == LEADER && self.s.ride != 1 && (m.id == 1 || self.s.ride == 5) {
                 self.draw_ride(lo, e, x, y);
                 continue;
             }
@@ -1241,7 +1242,10 @@ impl Game {
                 // never where a ship or the party alone couldn't land.
                 5 => {
                     let group = self.d.i("transportation", self.s.mount, "transportation_group_id");
-                    if free(1) && self.d.i("transportation_group", group, &type_col(t)) == 1 && !self.someone_at(nx, ny, -1) {
+                    // Edges shut to walkers alone stay open to it (FFV's
+                    // meteor lets Boko onto its trail, not Bartz on foot).
+                    let open = !m.blocked_for(nx, ny, 1) && !self.gate_closed(from, (nx, ny), 5, dir);
+                    if open && self.d.i("transportation_group", group, &type_col(t)) == 1 && !self.someone_at(nx, ny, -1) {
                         Step::Go
                     } else {
                         Step::No
@@ -1294,6 +1298,8 @@ impl Game {
     }
     /// Castle sides and the canal: edges closed to some ways of travel.
     fn gate_closed(&self, from: (i32, i32), to: (i32, i32), ride: i32, dir: usize) -> bool {
+        // The map's lists name the chocobo by its own number (FFV's Boko is 3).
+        let ride = if ride == 5 && self.s.mount > 0 { self.s.mount } else { ride };
         let shut = |x: i32, y: i32, side: usize| {
             self.f.ents.iter().any(|e| {
                 e.obj.kind() == 19
@@ -1617,7 +1623,17 @@ impl Game {
             // An event on a door's tile goes first: it takes the party
             // through itself (FFIV's Cecil's door leads to his room with the
             // offer to rest, sc_e_0005_2).
-            if let Some(o) = here.iter().find(|o| o.kind() == 2 && (o.layer == layer || !many)) {
+            // Some events wait for one way of travel: FFV's "Boko, wait here"
+            // only for the chocobo (an empty list means any).
+            let mount = self.s.mount;
+            let ride = self.s.ride;
+            let fits = |o: &Obj| {
+                let ids = o.s("target_transportation_ids");
+                let ids = ids.trim();
+                let has = |n: i32| ids.split(',').any(|s| s.trim().parse() == Ok(n));
+                ids.is_empty() || if ride == 5 { has(mount) } else if ride == 1 { has(1) } else { true }
+            };
+            if let Some(o) = here.iter().find(|o| o.kind() == 2 && (o.layer == layer || !many) && fits(o)) {
                 let name = self.d.s("script", o.i("script_id"), "script_name").to_string();
                 if !name.is_empty() && name != "None" {
                     return self.run_script(&name, map);
