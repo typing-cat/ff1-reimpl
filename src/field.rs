@@ -437,7 +437,10 @@ impl Game {
     /// Swaps the story people standing on this map.
     pub fn set_events(&mut self, name: &str) {
         let m = self.map();
-        let old: Vec<String> = std::mem::take(&mut self.s.events);
+        // A scene setting several groups keeps them all (FFV's Galuf comes
+        // with the first of two); its first one clears those from before.
+        let old: Vec<String> = if self.events_run.is_empty() { std::mem::take(&mut self.s.events) } else { vec![] };
+        self.events_run.push(name.to_string());
         for n in old {
             let ids: Vec<i32> = read_objs(&m.dir.join(format!("{}.json", n.to_lowercase()))).iter().map(|o| o.i("entity_id")).collect();
             self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
@@ -483,6 +486,11 @@ impl Game {
             match o.kind() {
                 5 | 6 | 7 | 10 | 11 | 17 => {
                     self.dress(&mut e, o.i("asset_id"));
+                    if o.kind() == 6 && o.i("asset_id") == 0 && o.i("entity_id") > 0 {
+                        // No picture of its own: the hero who leads (FFV's
+                        // Bartz by the campfire, FFVI's fallen Terra).
+                        e.sheet = self.leader_sheet(0);
+                    }
                     e.solid = o.i("collision") != 0 || matches!(o.kind(), 6 | 17);
                     e.idle = self.rng.range(0, 100) as f32 / 40.0;
                     e.over = o.i("front") != 0;

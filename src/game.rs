@@ -89,6 +89,8 @@ pub struct Game {
     pub skip_to: Option<(i32, i32, String)>,
     pub skipping: bool,
     asking_skip: bool,
+    /// Event groups this scene has set so far: later ones add to them.
+    pub events_run: Vec<String>,
     /// More than one game is ready, so the title screen can go back to the choice.
     pub other_games: bool,
 }
@@ -140,6 +142,7 @@ impl Game {
             skip_to: None,
             skipping: false,
             asking_skip: false,
+            events_run: vec![],
             other_games: false,
         };
         g.volumes();

@@ -513,6 +513,7 @@ impl Game {
             if std::env::var_os("FF1_TRACE").is_some() {
                 eprintln!("script {n}");
             }
+            self.events_run.clear();
             // FFV's opening (Tycoon, Galuf and Lenna, the meteor) has no skip
             // mark of its own; it may be skipped to Bartz on the world map
             // (sc_e_0001_9), as its scenes set nothing the story needs.
