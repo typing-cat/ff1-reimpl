@@ -19,7 +19,15 @@ fn bundle_dir(game: &Path) -> Option<PathBuf> {
 /// Whether a game's own files and the shared ones are both current.
 pub fn is_ready(out: &Path) -> bool {
     let shared = out.parent().map(|p| p.join("shared")).unwrap_or_default();
-    [out, &shared].iter().all(|d| std::fs::read_to_string(d.join("format.txt")).is_ok_and(|s| s.trim() == FORMAT))
+    [out, &shared].iter().all(|d| std::fs::read_to_string(d.join("format.txt")).is_ok_and(|s| s.trim() == FORMAT)) && has_backdrops(out, &shared)
+}
+/// Whether the game's battle backdrops reached the shared folder (an earlier
+/// copy of FFIV stopped before its monsters and backdrops; copying again
+/// fills in only what is missing).
+fn has_backdrops(out: &Path, shared: &Path) -> bool {
+    let Some(n) = out.file_name().and_then(|f| f.to_str()).and_then(|f| f.strip_prefix("ff")) else { return true };
+    let want = format!("bg_ff{n}_");
+    std::fs::read_dir(shared.join("monster")).is_ok_and(|mut r| r.any(|e| e.is_ok_and(|e| e.file_name().to_string_lossy().starts_with(&want))))
 }
 
 pub fn write_png(path: &Path, im: &Image) -> Result<(), String> {

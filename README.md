@@ -18,10 +18,27 @@ screen returns to that choice.
 
 What works in each game so far: FINAL FANTASY I is complete. FINAL FANTASY II
 to VI start a new game with their own heroes and play their story scenes,
-maps, events, people, music, sounds and fights on the shared engine; the
-systems only they have (FFII's growth by use and keywords, FFIII and FFV's
-jobs, FFIV–VI's active-time battles, FFVI's espers) are still being built.
-See `MECHANICS.md`.
+maps, events, people, music, sounds and fights on the shared engine:
+
+- FFII: the opening battle, Altair and the rebels' hideout, naming.
+- FFIII: the Altar Cave start, naming, battles.
+- FFIV: the Red Wings opening, Castle Baron with Cecil's room (resting there
+  moves the story on), the guards and the jail.
+- FFV: the opening with the meteor, King Tycoon and the wind drake. Bartz rides
+  Boko to the meteor and goes into the crater.
+- FFVI: the prologue, the march on Narshe and the town. Terra, Biggs and Wedge
+  keep to the street in their Magitek armor and meet each guard ambush, then
+  fight from the armor with its Magitek attacks. FFVI's damage, magic and
+  hit rules are its own.
+
+The systems only some games have (FFII's growth by use and keywords, FFIII
+and FFV's jobs, FFIV–VI's active-time battles, FFVI's espers) are still being
+built. See `MECHANICS.md`. Requests in progress are tracked in `REQUESTS.md`.
+
+Long story scenes can be skipped where the original allows it (FFV's opening,
+FFVI's prologue and march on Narshe). While a "Skip" sign shows, press the
+pause button (X on the keyboard, R2 on a pad) or Menu to be asked "Skip the
+scene?".
 
 ## Running it
 
@@ -70,7 +87,7 @@ Downloads: `ff1-aarch64` (ARM64 Linux handhelds), `ff1-x86_64` (Linux PCs),
 | Mini-map on/off | Space | Select |
 | Switch party member | 2 and 3 | L1 / R1 |
 | Scroll a page | Z and X | L2 / R2 |
-| Pause menu (while walking) | X | R2 |
+| Pause menu (while walking); skip a scene | X | R2 |
 | Walk/run by default | F1 | in Configuration |
 | Walking speed, normal or fast | - | in Configuration |
 | Encounters on/off | F3 | in Configuration |
@@ -99,14 +116,19 @@ one links against glibc 2.17 or newer.
 ## Checking it
 
 - `FF1_TOUR=<file> ff1` plays back a list of button presses and saves pictures
-  of the screens on the way (see `Tour` in `src/selftest.rs`).
+  of the screens on the way (see `Tour` in `src/selftest.rs`). `until walk`
+  presses OK through the story and the naming screens until the party can
+  walk; `where` prints the map, place, vehicle and layer; `flag fight N 0`
+  starts monster party N's battle.
+- `FF1_TRACE=1` prints the story scripts as they run, any script order the
+  rebuild doesn't handle yet, and each fight.
 - `ff1 --screenshot shot.png` starts the game, runs about two seconds and
   saves a picture.
 - `--play N` with these picks the game (FFI when left out).
 - `ff1 --list <bundle file>` lists what is inside one of the games' bundles.
-- `ff1 --self-test result.json` plays by itself without a window: starts a
-  new game, walks, fights a battle and checks the menu shows the real
-  numbers.
+- `ff1 --play N --self-test result.json` plays by itself: starts a new game,
+  gets through the opening and naming, walks, fights a battle and checks the
+  menu shows the real numbers. It never saves. All six games pass.
 
 - `tools/anim-logger/` is a BepInEx plugin for the *original* game. It logs,
   frame by frame, where every sprite and menu picture is drawn and how

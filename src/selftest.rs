@@ -186,7 +186,9 @@ impl Driver for Test {
                 if !self.moved.passed && at != start && self.walk_frames > 2 {
                     self.moved = Step { passed: true, detail: format!("holding a direction moved the party from {},{} to {},{} on map {}", start.1, start.2, at.1, at.2, at.0) };
                 }
-                if self.act.passed {
+                // A scene's own battle (FFII's Black Knights) may come before
+                // any walking: walk until the party has moved all the same.
+                if self.act.passed && (self.moved.passed || self.walk_frames > 3000) {
                     if self.menu_open == 0 {
                         Self::press(g, pad::MENU);
                         self.menu_open = self.n;
@@ -206,6 +208,11 @@ impl Driver for Test {
                         pad::LEFT
                     };
                     g.p.held |= d;
+                    // Monsters leave a chocobo alone (FFV starts on Boko): get off.
+                    if g.s.ride == 5 && self.moved.passed && self.walk_frames % 60 == 0 {
+                        g.p.held &= !d;
+                        Self::press(g, pad::OK);
+                    }
                     if self.walk_frames > 20_000 {
                         self.act.detail = "no battle started while walking".into();
                         self.write();

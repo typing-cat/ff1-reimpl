@@ -23,7 +23,13 @@ This file tracks the owner's big request of 2026-12-23. Each item has a GitHub i
 - [x] #15 Narshe Magitek battles: armors, Biggs and Wedge missing; enemies always crit — the party now fights from its Magitek armour (the original's armour picture with each rider seated in it) with the original's Magitek and Items orders (Terra all eight attacks, the soldiers four); the Guard's "Critical" no longer knocks anyone out (FFI's rule for effect 23 had been used for every game); FFVI uses its own damage formulas; Narshe's World of Ruin monsters no longer attack before the world falls (NonEncountArea)
 
 ## All games
-- [ ] #16 Full pass through all six games with the self-tester for other bugs
-- [ ] #17 Update README.md
+- [x] #16 Full pass through all six games with the self-tester for other bugs. Each game was played from its start with tours (walking, menus, a battle; screenshots), and with the self-test. Found and fixed:
+  - FFIV battles were black (no backdrop, monsters or Cecil): an earlier copy had stopped before FFIV's monsters and backdrops. A game now only counts as copied when its battle backdrops are there, so the copy step fills in what is missing (a few seconds).
+  - FFV: Bartz now gets off Boko when a scene asks (the dismount showed nobody). Riding the chocobo uses its own walls and events.
+  - FFVI: LoseVehicle gives up the Magitek armor.
+  - Self-test: it now gets through FFII/FFIII naming, keeps walking when a scene's battle came first (FFII, FFIII, FFIV) and gets off FFV's chocobo to meet monsters. All six games pass all three steps (move, act, hud).
+  - Checked and found to be as the original: Narshe's side plaza at rows 41–43 is open to the armor (the original's own walls), with Terra's head showing over the roof. The results window counts EXP down into "Next Level in". FFV's colour wash tints the map only.
+  - Still open: FFVI's AddAirshipUpDownMoveTask and ReadyBGM aren't handled (no visible effect found). FFV's meteor sky has narrow side bands.
+- [x] #17 Update README.md: what each game has now, skipping scenes, Magitek battles, the self-test and tours.
 
 ## Notes
