@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-pub const FORMAT: &str = "7";
+pub const FORMAT: &str = "8";
 
 /// The first installed game found, for `--game`-less extraction of one game.
 pub fn find_game() -> Option<PathBuf> {

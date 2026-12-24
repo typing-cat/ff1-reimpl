@@ -240,7 +240,9 @@ fn start_move(g: &mut Game, who: i32, dx: f32, dy: f32, secs: f32, anim: &str) -
     e.mv = Some(mv);
     if !anim.is_empty() {
         e.set_anim(anim, -1, 0.0);
-    } else if !e.forced || e.anim.starts_with("Walk") || e.anim == "Default" {
+    } else if !e.forced || e.anim.starts_with("Walk") || e.anim == "Default" || e.repeat >= 0 || e.cue.is_some() {
+        // A pose that has played out (FFV's king nodding) gives way to
+        // walking the way he goes; only looping ones carry on.
         e.forced = false;
         e.dir = if dx.abs() > dy.abs() { if dx > 0.0 { 1 } else { 3 } } else if dy > 0.0 { 2 } else { 0 };
     }
@@ -419,6 +421,11 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
             let name = if op.s[0].is_empty() && !e.fx.is_empty() { "fx" } else { op.s[0].as_str() };
             let repeat = if play { i[1] } else { 0 };
             face_or_play(e, name, if play { repeat.max(-1) } else { 0 }, if play { r[0] } else { 0.0 });
+            if !play && e.forced && e.anim == name.trim() {
+                // Cued: held on the numbered picture (FFV's drake sleeps on
+                // Body 7 and wakes on Body 0; 'Default' 1 is the standing one).
+                e.cue = Some(r[0].max(0.0) as usize);
+            }
             if e.film.is_some() {
                 e.show = None;
                 e.forced = true;

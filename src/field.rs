@@ -75,6 +75,8 @@ pub struct Ent {
     pub pace: f32,
     pub repeat: i32,
     pub cycle: f32,
+    /// Held on one picture of its animation (CueAnim's number).
+    pub cue: Option<usize>,
     pub mv: Option<Mv>,
     pub alpha: f32,
     pub alpha_to: f32,
@@ -108,6 +110,7 @@ impl Ent {
             pace: 1.0,
             repeat: 0,
             cycle: 0.0,
+            cue: None,
             mv: None,
             alpha: 1.0,
             alpha_to: 1.0,
@@ -169,6 +172,14 @@ impl Ent {
         self.t = 0.0;
         self.repeat = repeat;
         self.cycle = cycle;
+        self.cue = None;
+    }
+    /// The picture of an animation showing now.
+    pub fn pick<'a>(&self, a: &'a crate::map::Anim, t: f32) -> &'a crate::map::Frame {
+        match self.cue {
+            Some(k) if self.forced && !a.frames.is_empty() => &a.frames[k.min(a.frames.len() - 1)],
+            _ => a.frame(t, if self.forced { self.repeat } else { -1 }),
+        }
     }
     pub fn anim_secs(&self) -> f32 {
         if self.cycle > 0.0 {
@@ -779,7 +790,7 @@ impl Game {
             }
             let key = if e.forced && s.anims.contains_key(&e.anim) { e.anim.as_str() } else { e.facing() };
             let Some(a) = s.anims.get(key).or_else(|| s.anims.get("Default")).or_else(|| s.anims.values().next()) else { continue };
-            let f = a.frame(e.t, if e.forced { e.repeat } else { -1 });
+            let f = e.pick(a, e.t);
             let (rx, ry, rw, rh) = f.rect;
             let (fw, fh) = ((rw as f32 * size).round() as i32, (rh as f32 * size).round() as i32);
             let lift = if flies { crate::bird::FLIGHT * k * low } else { 0.0 };
@@ -992,9 +1003,23 @@ impl Game {
         let m = self.f.map.as_ref().unwrap();
         // Effects in rooms one can't see into stay below the roof.
         let hidden = |e: &Ent| e.layer == 0 && self.f.roof >= 1.0;
-        let mut v: Vec<(&Ent, bool)> = self.f.ents.iter().map(|e| (e, false)).chain(self.f.men.iter().rev().map(|e| (e, true))).filter(|(e, _)| e.alpha > 0.0 && !e.on_screen() && if e.over && !(e.film.is_some() && hidden(e)) { layer == 9 } else { e.layer == layer && layer != 9 }).collect();
-        v.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
-        for (e, man) in v {
+        let v: Vec<(&Ent, bool)> = self.f.ents.iter().map(|e| (e, false)).chain(self.f.men.iter().rev().map(|e| (e, true))).filter(|(e, _)| e.alpha > 0.0 && !e.on_screen() && if e.over && !(e.film.is_some() && hidden(e)) { layer == 9 } else { e.layer == layer && layer != 9 }).collect();
+        // On the same row, later pieces of one figure go below earlier ones
+        // (FFV's wind drake: head over body over shadow).
+        // Pieces of one figure (effects sharing a picture, side by side)
+        // sort together, half a row behind the highest piece: FFV's king
+        // climbs onto the wind drake's back and rides it in front.
+        let piece = |e: &Ent| e.obj.kind() == 10 && e.sheet.is_some();
+        let row = |e: &Ent, man: bool| {
+            if man || !piece(e) {
+                return e.y;
+            }
+            let id = e.obj.i("asset_id");
+            v.iter().filter(|(o, m)| !m && piece(o) && o.obj.i("asset_id") == id && (o.x - e.x).abs() < 1.0 && (o.y - e.y).abs() <= 2.0).map(|(o, _)| o.y).fold(e.y, f32::min) - 0.5
+        };
+        let mut v: Vec<(usize, f32, (&Ent, bool))> = v.iter().enumerate().map(|(i, &(e, m))| (i, row(e, m), (e, m))).collect();
+        v.sort_by(|(i, ya, a), (j, yb, b)| ya.total_cmp(yb).then(a.1.cmp(&b.1)).then(if a.1 { i.cmp(j) } else { j.cmp(i) }));
+        for (_, _, (e, man)) in v {
             if !man && parked(m, e) {
                 continue;
             }
@@ -1143,7 +1168,7 @@ impl Game {
             &a.frames[if first { 0 } else { 1 }]
         } else {
             let t = if man && e.mv.is_none() && !e.forced { 0.0 } else { e.t * speed };
-            a.frame(t, if e.forced { e.repeat } else { -1 })
+            e.pick(a, t)
         };
         if man && self.s.armor > 0 && self.armor_sheet().is_some() {
             // In Magitek armor: the machine, then the rider 14 dots up with

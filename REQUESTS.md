@@ -9,8 +9,8 @@ This file tracks the owner's big request of 2026-12-23. Each item has a GitHub i
 - [x] #5 Prisoners in Baron's jail can't be talked to: their walking areas come with the jail's entity set; talking reaches through the bars from the relay area.
 
 ## FFV
-- [ ] #6 Dragon in the opening drawn wrong (missing head, black marks)
-- [ ] #7 King Tycoon walks backwards in the opening
+- [x] #6 Dragon in the opening drawn wrong (missing head, black marks) — pictures are now cut along each sprite's own outline (neighbours in the packed sheet bled in as black marks); scene poses hold the numbered frame; the drake's head, body and shadow draw in the right order
+- [x] #7 King Tycoon walks backwards in the opening — a finished pose (his nod) now gives way to walking the way he goes
 - [ ] #8 Galuf's and Bartz's figures missing in their opening scenes
 - [ ] #9 Meteor animation broken
 - [ ] #10 No way into the meteor (blocks the story)
