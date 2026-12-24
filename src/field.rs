@@ -233,6 +233,10 @@ pub struct Field {
     pub area_vars: [i32; 32],
     /// A countdown some scenes run: seconds left and the script to play at zero.
     pub timer: Option<(f32, String)>,
+    /// The countdown runs unseen (FFVI's short ones, SetTimer i0 1).
+    pub timer_hidden: bool,
+    /// The countdown holds still ("pause the timer", during scenes).
+    pub timer_held: bool,
     pub picked: i32,
     pub blanks: Blanks,
     pub title: Option<(String, f32)>,
@@ -246,6 +250,9 @@ pub struct Field {
     pub encounters_wait: bool,
     pub church: Option<usize>,
     pub jobs: Vec<crate::script::Job>,
+    /// People walking the map's set routes (AssignMoveRoute), round and
+    /// round or once; they never hold a scene up.
+    pub routes: Vec<(crate::script::Job, bool)>,
     pub cam_mv: Option<Mv>,
     pub jobs_cam_moving: bool,
     /// Flights queued for the view from the air (FFV's meteor): seconds and
@@ -283,6 +290,8 @@ pub struct Field {
     pub staff: Option<(Vec<Vec<(String, u32)>>, f32)>,
     /// The map drawn in sepia (ScreenEffect 1).
     pub sepia: bool,
+    /// Everything in grey (FFVI's monochrome filter: memories and dreams).
+    pub mono: bool,
     /// How many times faster the darkening and flickers of an attack in the
     /// sepia memory play, and its waits; 0 or 1 is the usual pace.
     pub brisk: f32,
@@ -383,7 +392,10 @@ impl Game {
         let fade = self.f.fade;
         let blanks = std::mem::take(&mut self.f.blanks);
         let walked = if new { 0 } else { self.f.walked };
-        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, ..Field::default() };
+        // A countdown goes on from map to map (FFVI's escapes from the Opera
+        // House rafters, the Floating Continent and Kefka's Tower).
+        let (timer, timer_hidden, timer_held) = (self.f.timer.take(), self.f.timer_hidden, self.f.timer_held);
+        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
         self.roll_steps();
         self.load_vehicles();
@@ -526,7 +538,7 @@ impl Game {
         if self.screen == "walk" && !self.f.event && self.f.fade.1 <= 0.0 {
             self.hud();
         }
-        if let Some((t, _)) = self.f.timer {
+        if let Some((t, _)) = self.f.timer.as_ref().filter(|_| !self.f.timer_hidden) {
             let s = t.max(0.0) as i32;
             let txt = format!("{:02}:{:02}", s / 60, s % 60);
             self.hi.window(crate::game::W - 120, 12, 108, 36);
@@ -958,6 +970,9 @@ impl Game {
         for e in self.f.ents.iter().filter(|e| e.on_screen()) {
             self.draw_ent(&mut lo, e, mid.0, mid.1, O);
         }
+        if self.f.mono {
+            crate::gfx::grey(&mut lo);
+        }
         self.lo = lo;
     }
     /// Two sheets of blown sand pass over the picture at different speeds.
@@ -1201,7 +1216,7 @@ impl Game {
         } else {
             draw_frame(lo, s, f, x, y, o);
         }
-        if man && self.s.party.get((LEADER - e.id) as usize).is_some_and(|c| c.cond.contains(&STONE)) {
+        if man && self.s.party.get((LEADER - e.id) as usize).is_some_and(|c| c.cond.contains(&STONE())) {
             draw_frame(lo, s, f, x, y, Opt { tint: (0xff808080, 200), ..o });
         }
     }
@@ -1385,7 +1400,7 @@ impl Game {
                 }
             }
             // A scene's countdown: at zero its script plays.
-            if let Some((t, s)) = self.f.timer.as_mut() {
+            if let Some((t, s)) = self.f.timer.as_mut().filter(|_| !self.f.timer_held) {
                 *t -= self.dt;
                 if *t <= 0.0 {
                     let s = s.clone();
@@ -1606,7 +1621,7 @@ impl Game {
         if self.s.ride != 3 {
             let mut hurt = false;
             for c in &mut self.s.party {
-                if c.cond.contains(&POISON) && c.hp > 1 {
+                if c.cond.contains(&POISON()) && c.hp > 1 {
                     c.hp -= 1;
                     hurt = true;
                 }

@@ -50932,3 +50932,63 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
 - `wp_ff6_th04_c00_assets_all_078f1a2a80dff0408e84b70057c8e7b9.bundle`
   - 1 pictures (wp_ff6_th04_c00)
   - pictures (shared)
+
+- `fa_ff6_p001_assets_all_1827d924f42c8645dedc14e08364529f.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P001/Default_00.png
+
+- `fa_ff6_p002_assets_all_7aa36c82aba43e58d4d8a05243c26a73.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P002/Default_00.png
+
+- `fa_ff6_p003_assets_all_b703977eee928c3482adda7abdca9508.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P003/Default_00.png
+
+- `fa_ff6_p004_assets_all_a0153c2a9828fe95a0da4ed9ea74d565.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P004/Default_00.png
+
+- `fa_ff6_p005_assets_all_84caa11d3bb3d526084a34962eec9113.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P005/Default_00.png
+
+- `fa_ff6_p006_assets_all_3b64a666da3dfe230865bc5b8d5da818.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P006/Default_00.png
+
+- `fa_ff6_p007_assets_all_981e36a52df66395ace306246e59cc7d.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P007/Default_00.png
+
+- `fa_ff6_p008_assets_all_b62e99671e1662591d13b290fa0fca6f.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P008/Default_00.png
+
+- `fa_ff6_p009_assets_all_3b8c20f8de39e56b823b47936bf46b31.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P009/Default_00.png
+
+- `fa_ff6_p010_assets_all_00b20f026be79fffcfe405fc0ec3544a.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P010/Default_00.png
+
+- `fa_ff6_p011_assets_all_863690db557aadf49605aefb76952091.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P011/Default_00.png
+
+- `fa_ff6_p012_assets_all_c0d6bc3fe555dbba076c2edd03f4c1cf.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P012/Default_00.png
+
+- `fa_ff6_p013_assets_all_30dcc5a85c2da9ff7845edac2a466b14.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P013/Default_00.png
+
+- `fa_ff6_p014_assets_all_ba220cf23d6451f90c669ac50681d3db.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P014/Default_00.png
+
+- `fa_ff6_p015_assets_all_6ee528b41df35ea0a1b26ccaa23fc588.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P015/Default_00.png
+
+- `fa_ff6_p016_assets_all_9dd12f2caaa69e45f953c92d2f1c604c.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P016/Default_00.png
+
+- `fa_ff6_p017_assets_all_b6ebb63e6cab1943f2b71d52c32b3de3.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P017/Default_00.png
+
+- `fa_ff6_p019_assets_all_587c2b185e901c20ed253897503ef2a7.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P019/Default_00.png
+
+- `fa_ff6_p020_assets_all_00e401499aef2e13a341744a5d36a7f9.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P020/Default_00.png
+
+- `fa_ff6_p021_assets_all_1e999ac292f9756c0a6dcc0b25d6bdc1.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P021/Default_00.png

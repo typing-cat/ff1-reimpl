@@ -29,11 +29,17 @@ maps, events, people, music, sounds and fights on the shared engine:
 - FFVI: the prologue, the march on Narshe and the town. Terra, Biggs and Wedge
   keep to the street in their Magitek armor and meet each guard ambush, then
   fight from the armor with its Magitek attacks. FFVI's damage, magic and
-  hit rules are its own.
+  hit rules are its own. Battles run on active time with the original's
+  gauges. Each hero has their own commands (Locke's Steal, Cyan's Bushido …).
+  Heroes are named as they join, and at most four travel together, picked on
+  the "Please form one party." screen. Townsfolk walk their routes, shops
+  opened by scenes work (Edgar leading halves Figaro's prices), and countdowns
+  carry on from map to map. `docs/ff6/` describes the original FFVI in full and
+  what ours still lacks.
 
 The systems only some games have (FFII's growth by use and keywords, FFIII
-and FFV's jobs, FFIV–VI's active-time battles, FFVI's espers) are still being
-built. See `MECHANICS.md`. Requests in progress are tracked in `REQUESTS.md`.
+and FFV's jobs, FFIV and FFV's active-time battles, FFVI's espers) are still
+being built. See `MECHANICS.md`. Requests in progress are tracked in `REQUESTS.md`.
 
 Long story scenes can be skipped where the original allows it (FFV's opening,
 FFVI's prologue and march on Narshe). While a "Skip" sign shows, press the

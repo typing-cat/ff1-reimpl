@@ -4,14 +4,59 @@ use crate::rng::Rng;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
-pub const KO: i32 = 4;
-pub const SILENCE: i32 = 5;
-pub const SLEEP: i32 = 6;
-pub const PARALYSIS: i32 = 7;
-pub const DARK: i32 = 8;
-pub const POISON: i32 = 9;
-pub const STONE: i32 = 10;
-pub const CONFUSE: i32 = 11;
+/// The lasting conditions by their row in each game's `condition` table.
+/// FFI numbers them from 4 (KO 4, Silence 5 … Confuse 11); FFII to FFVI
+/// from 5 (KO 5, Silence 6, Sleep 7, Paralysis 8, Darkness 9, Poison 10,
+/// Petrify 11, Confuse 12), so the numbers follow the game that is loaded.
+static COND_SHIFT: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+pub fn set_condition_numbers(game: u8) {
+    COND_SHIFT.store(if game == 1 { 0 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+}
+fn cond_no(ff1: i32) -> i32 {
+    ff1 + COND_SHIFT.load(std::sync::atomic::Ordering::Relaxed)
+}
+/// Which of the eight a condition row is, as one of the `Cond` names.
+pub fn cond_kind(c: i32) -> Option<Cond> {
+    use Cond::*;
+    Some(match c - COND_SHIFT.load(std::sync::atomic::Ordering::Relaxed) {
+        4 => Ko,
+        5 => Silence,
+        6 => Sleep,
+        7 => Paralysis,
+        8 => Dark,
+        9 => Poison,
+        10 => Stone,
+        11 => Confuse,
+        _ => return None,
+    })
+}
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Cond {
+    Ko,
+    Silence,
+    Sleep,
+    Paralysis,
+    Dark,
+    Poison,
+    Stone,
+    Confuse,
+}
+#[allow(non_snake_case)]
+pub fn KO() -> i32 { cond_no(4) }
+#[allow(non_snake_case)]
+pub fn SILENCE() -> i32 { cond_no(5) }
+#[allow(non_snake_case)]
+pub fn SLEEP() -> i32 { cond_no(6) }
+#[allow(non_snake_case)]
+pub fn PARALYSIS() -> i32 { cond_no(7) }
+#[allow(non_snake_case)]
+pub fn DARK() -> i32 { cond_no(8) }
+#[allow(non_snake_case)]
+pub fn POISON() -> i32 { cond_no(9) }
+#[allow(non_snake_case)]
+pub fn STONE() -> i32 { cond_no(10) }
+#[allow(non_snake_case)]
+pub fn CONFUSE() -> i32 { cond_no(11) }
 
 #[derive(Clone, Serialize, Deserialize, Default, PartialEq, Debug)]
 #[serde(default)]
@@ -52,6 +97,11 @@ pub struct Char {
     /// FFIV: which of the five places this member stands in, once the
     /// player has set the order (none: the middle places, in turn).
     pub slot: Option<u8>,
+    /// FFVI: the magicite held (the esper's number, 1 Ramuh … 27 Raiden; 0
+    /// none).
+    pub esper: i32,
+    /// FFVI: how far each spell is learnt from magicite, out of 100.
+    pub learning: std::collections::BTreeMap<i32, i32>,
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -210,7 +260,7 @@ impl Char {
         crate::data::strip(d.msg(d.s("character_status", cid, "mes_id_name")))
     }
     pub fn alive(&self) -> bool {
-        self.hp > 0 && !self.cond.contains(&KO) && !self.cond.contains(&STONE)
+        self.hp > 0 && !self.cond.contains(&KO()) && !self.cond.contains(&STONE())
     }
     pub fn heal(&mut self, n: i32) {
         if self.hp > 0 {
@@ -218,7 +268,7 @@ impl Char {
         }
     }
     pub fn revive(&mut self, hp: i32) {
-        self.cond.remove(&KO);
+        self.cond.remove(&KO());
         self.hp = hp.clamp(1, self.mhp);
     }
     /// Knights and ninjas hold at most 4 charges, everybody else 9.
@@ -418,7 +468,53 @@ impl Char {
         self.luck = (self.luck + t.i(row, "luck")).min(99);
         self.acc = (self.acc + t.i(row, "accuracy_rate")).min(255);
         self.meva = (self.meva + t.i(row, "magic_evasion_rate")).min(255);
+        if d.game == 6 {
+            self.esper_bonus(old_h, old_m);
+        }
         self.learn_by_level(d);
+    }
+    /// FFVI's magicite bonus at a level-up, for the esper held.  The
+    /// original keeps the table in its code (`MagicStoneData.GetBonusBaseValue`);
+    /// these are the SNES game's, which the remaster's texts (MSG_MAG_INF_138
+    /// to 167) match in kind.
+    fn esper_bonus(&mut self, old_h: i32, old_m: i32) {
+        let Some(b) = esper_bonus(self.esper) else { return };
+        let (gh, gm) = (self.mhp - old_h, self.mmp - old_m);
+        match b {
+            Bonus::Hp(p) => self.mhp = (self.mhp + gh * p / 100).min(9999),
+            Bonus::Mp(p) => self.mmp = (self.mmp + gm * p / 100).min(999),
+            Bonus::Str(n) => self.str_ = (self.str_ + n).min(128),
+            Bonus::Spd(n) => self.agi = (self.agi + n).min(128),
+            Bonus::Sta(n) => self.vit = (self.vit + n).min(128),
+            Bonus::Mag(n) => self.magic = (self.magic + n).min(128),
+        }
+        self.hp = self.hp.min(self.mhp);
+        self.mp = self.mp.min(self.mmp);
+    }
+    /// FFVI: learning from the magicite held after a won fight; the spells
+    /// newly learnt.  Each spell gains AP × its rate (`learning`, kind 2),
+    /// and is known at 100.
+    pub fn learn_from_esper(&mut self, d: &Data, ap: i32) -> Vec<i32> {
+        if self.esper == 0 || ap <= 0 {
+            return vec![];
+        }
+        let stone = esper_content(d, self.esper);
+        let t = d.t("learning");
+        let mut got = vec![];
+        for r in t.ids.iter().copied().filter(|&r| t.i(r, "type_id") == 2 && t.i(r, "value1") == stone) {
+            let ab = d.i("content", t.i(r, "content_id"), "type_value");
+            if self.known.contains(&ab) {
+                continue;
+            }
+            let v = self.learning.entry(ab).or_insert(0);
+            *v = (*v + ap * t.i(r, "value2")).min(100);
+            if *v >= 100 {
+                self.learning.remove(&ab);
+                self.known.push(ab);
+                got.push(ab);
+            }
+        }
+        got
     }
     fn level_up(&mut self, d: &Data, rng: &mut Rng) {
         self.lv += 1;
@@ -544,6 +640,11 @@ pub struct State {
     pub svars: Vec<i32>,
     /// Members who have left for now; they come back as they were.
     pub reserve: Vec<Char>,
+    /// FFVI: who has gone their own way (left by the story); the rest of
+    /// the reserve waits to be chosen when a party is formed.
+    pub away: BTreeSet<i32>,
+    /// FFVI: the magicite owned, by esper number.
+    pub espers: BTreeSet<i32>,
     pub gil: i32,
     pub items: Vec<(i32, i32)>,
     pub flags: BTreeSet<(u8, i32)>,
@@ -581,6 +682,8 @@ impl State {
             corps: vec![],
             svars: vec![],
             reserve: Vec::new(),
+            away: BTreeSet::new(),
+            espers: BTreeSet::new(),
             gil: d.init("INIT_GIL").0,
             items: Vec::new(),
             flags: BTreeSet::new(),
@@ -604,6 +707,7 @@ impl State {
     }
     /// Someone joins: as they were when they left, or fresh from the table.
     pub fn join(&mut self, d: &Data, cid: i32) {
+        self.away.remove(&cid);
         if self.party.iter().any(|c| c.cid == cid) {
             return;
         }
@@ -611,10 +715,17 @@ impl State {
             Some(k) => self.reserve.remove(k),
             None => Char::from_status(d, cid, &Char::default_name(d, cid)),
         };
+        // FFVI's party is four at most; whoever else joins waits to be
+        // chosen when a party is formed.
+        if d.game == 6 && self.party.len() >= 4 {
+            self.reserve.push(c);
+            return;
+        }
         self.party.push(c);
     }
     /// Someone leaves the party for now.
     pub fn leave(&mut self, cid: i32) {
+        self.away.insert(cid);
         if let Some(k) = self.party.iter().position(|c| c.cid == cid) {
             if self.party.len() > 1 {
                 let c = self.party.remove(k);
@@ -711,4 +822,60 @@ impl State {
             }
         }
     }
+}
+
+/// A magicite's level-up bonus (FFVI).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Bonus {
+    Hp(i32),
+    Mp(i32),
+    Str(i32),
+    Spd(i32),
+    Sta(i32),
+    Mag(i32),
+}
+
+/// FFVI: each esper's level-up bonus, by its number (1 Ramuh … 27 Raiden).
+/// From the SNES game (estimated for the remaster; see `esper_bonus` above).
+pub fn esper_bonus(esper: i32) -> Option<Bonus> {
+    use Bonus::*;
+    Some(match esper {
+        1 => Sta(1),   // Ramuh
+        3 => Hp(10),   // Siren
+        4 => Mag(1),   // Cait Sith
+        5 => Str(1),   // Ifrit
+        8 => Mag(1),   // Maduin
+        9 => Hp(10),   // Catoblepas
+        10 => Mp(10),  // Phantom
+        12 => Str(2),  // Bismarck
+        13 => Sta(2),  // Golem
+        14 => Mag(2),  // Zona Seeker
+        15 => Mp(10),  // Seraph
+        16 => Spd(1),  // Quetzalli
+        17 => Mp(10),  // Fenrir
+        18 => Mag(2),  // Valigarmanda
+        19 => Hp(30),  // Midgardsormr
+        20 => Sta(2),  // Lakshmi
+        22 => Mp(30),  // Phoenix
+        23 => Spd(1),  // Odin
+        24 => Hp(50),  // Bahamut
+        25 => Str(2),  // Ragnarok
+        26 => Mp(50),  // Crusader
+        27 => Spd(2),  // Raiden
+        _ => return None,
+    })
+}
+
+/// FFVI: the content row of an esper's magicite (type 9, value = its number).
+pub fn esper_content(d: &Data, esper: i32) -> i32 {
+    let t = d.t("content");
+    t.ids.iter().copied().find(|&c| t.i(c, "type_id") == 9 && t.i(c, "type_value") == esper).unwrap_or(0)
+}
+
+/// FFVI: the esper's summon, an ability of group 2 named as the magicite is.
+pub fn esper_summon(d: &Data, esper: i32) -> i32 {
+    let stone = esper_content(d, esper);
+    let name = d.s("content", stone, "mes_id_name").to_string();
+    let t = d.t("content");
+    t.ids.iter().copied().find(|&c| t.i(c, "type_id") == 4 && t.s(c, "mes_id_name") == name && d.i("ability", t.i(c, "type_value"), "ability_group_id") == 2).map_or(0, |c| t.i(c, "type_value"))
 }

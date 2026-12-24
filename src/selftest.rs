@@ -116,8 +116,9 @@ impl Test {
                 true
             }
             "name" => {
+                // Done, with the name offered (FFVI names heroes in its story).
                 if n % 6 == 0 {
-                    Self::press(g, pad::BACK);
+                    Self::press(g, if g.d.game == 6 { pad::MENU } else { pad::BACK });
                 }
                 true
             }
@@ -337,6 +338,24 @@ impl Driver for Tour {
             // FFVI's Magitek armour (0 none), and someone joining the party
             // by character number, to try a fight with them.
             "armor" => g.s.armor = n(1),
+            // Only the leader fights on (the others wait in reserve).
+            "solo" => {
+                let rest: Vec<_> = g.s.party.drain(1..).collect();
+                g.s.reserve.extend(rest);
+            }
+            // The leader made hard to fell, to watch a fight's scripts play out.
+            "strong" => {
+                if let Some(c) = g.s.party.first_mut() {
+                    (c.mhp, c.hp, c.vit) = (9999, 9999, 200);
+                }
+            }
+            // FFVI: owns magicite N and gives it to the leader.
+            "esper" => {
+                g.s.espers.insert(n(1));
+                if let Some(c) = g.s.party.first_mut() {
+                    c.esper = n(1);
+                }
+            }
             "join" => {
                 let (s, d) = (&mut g.s, &g.d);
                 s.join(d, n(1));

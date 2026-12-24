@@ -74,10 +74,13 @@ pub enum Kind {
     Weapon(i32),
     Armor(i32),
     Ability(i32),
+    /// FFVI's magicite (type 9), by esper number.
+    Esper(i32),
 }
 
 impl Data {
     pub fn load(root: &Path, lang: &str, game: u8) -> Result<Data, String> {
+        crate::rules::set_condition_numbers(game);
         let mut tables = HashMap::new();
         let dir = root.join("master");
         for e in std::fs::read_dir(&dir).map_err(|e| format!("{}: {e}", dir.display()))?.flatten() {
@@ -148,8 +151,17 @@ impl Data {
         let names: Vec<(i32, String)> = t.ids.iter().filter_map(|&c| ja.get(t.s(c, "mes_id_name")).filter(|n| !n.is_empty()).map(|n| (c, n.clone()))).collect();
         let t = d.t("character_default_name");
         let mut tags: HashMap<String, i32> = HashMap::new();
+        let mut names = names;
         for &i in &t.ids {
             tags.entry(format!("({})", t.s(i, "tag_name"))).or_insert(t.i(i, "character_id"));
+            // FFVI names Terra "??????" until she is named; scripts call her by
+            // her default name (ティナ).
+            if let Some(n) = ja.get(t.s(i, "mes_id_name")).filter(|n| !n.is_empty() && !n.contains('?')) {
+                let cid = t.i(i, "character_id");
+                if !names.iter().any(|(c, m)| *c == cid && m == n) {
+                    names.push((cid, n.clone()));
+                }
+            }
         }
         d.ja_names = names;
         d.name_tags = tags;
@@ -206,6 +218,7 @@ impl Data {
             3 => Kind::Armor(v),
             4 => Kind::Ability(v),
             5 => Kind::Gil,
+            9 => Kind::Esper(v),
             _ => Kind::None,
         }
     }
@@ -224,7 +237,13 @@ impl Data {
         t.ids.iter().copied().find(|&i| t.i(i, "type_id") == 4 && t.i(i, "type_value") == ability).unwrap_or(0)
     }
     pub fn ability_name(&self, ability: i32) -> String {
-        strip(self.name(self.content_of_ability(ability)))
+        let c = self.content_of_ability(ability);
+        // FFVI names a summon's attack in battle (Ramuh: "Judgment Bolt").
+        let b = self.s("content", c, "mes_id_battle");
+        if self.game == 6 && !b.is_empty() && b != "None" {
+            return strip(self.msg(b));
+        }
+        strip(self.name(c))
     }
     pub fn price(&self, content: i32) -> i32 {
         match self.kind(content) {
@@ -373,4 +392,12 @@ pub fn icon_of(s: &str) -> (Option<&str>, &str) {
 }
 pub fn strip(s: &str) -> String {
     icon_of(s).1.to_string()
+}
+
+/// The row a content id stands for in its own table (item, weapon …).
+pub fn kind_value(k: Kind) -> i32 {
+    match k {
+        Kind::Item(v) | Kind::Weapon(v) | Kind::Armor(v) | Kind::Ability(v) | Kind::Esper(v) => v,
+        Kind::Gil | Kind::None => 0,
+    }
 }

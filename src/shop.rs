@@ -35,9 +35,12 @@ impl Game {
     pub fn shop(&mut self, group: i32, hello: &str, bye: &str) {
         self.screen = "shop";
         let t = self.d.t("product");
-        let goods: Vec<i32> = t.ids.iter().filter(|&&i| t.i(i, "group_id") == group).map(|&i| t.i(i, "content_id")).collect();
+        // Each with its price: the thing's own plus the shop's change to it
+        // (FFVI's Figaro sells at half price while Edgar leads).
+        let goods: Vec<(i32, i32)> = t.ids.iter().filter(|&&i| t.i(i, "group_id") == group).map(|&i| (t.i(i, "content_id"), t.i(i, "coefficient"))).collect();
+        let goods: Vec<(i32, i32)> = goods.into_iter().map(|(c, k)| (c, (self.d.price(c) + k).max(1))).collect();
         let title = strip(self.d.msg(self.d.s("product_group", group, "mes_id_name")));
-        let spells = goods.iter().any(|&c| matches!(self.d.kind(c), Kind::Ability(_)));
+        let spells = goods.iter().any(|&(c, _)| matches!(self.d.kind(c), Kind::Ability(_)));
         if !hello.is_empty() && hello != "None" {
             self.say_key(hello);
         }
@@ -52,7 +55,7 @@ impl Game {
         loop {
             // The list already shows what the command under the hand is about.
             v.selling = v.cmds[v.cmd].0 == Cmd::Sell;
-            v.rows = if v.selling { self.own_things() } else { goods.iter().map(|&c| (c, self.d.price(c))).collect() };
+            v.rows = if v.selling { self.own_things() } else { goods.clone() };
             (v.at, v.top) = (None, 0);
             self.draw_shop(&v, false, false);
             self.bar_ok(&[]);

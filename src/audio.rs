@@ -108,11 +108,15 @@ pub struct Mixer {
     pub paused: bool,
     pub vol_bgm: f32,
     pub vol_se: f32,
+    /// Samples of the current tune heard so far (scenes timed to the music).
+    pub played: u64,
+    /// Sounds with this tag hold still (PauseEnvSe).
+    pub hold: Option<i32>,
 }
 
 impl Mixer {
     pub fn new(rate: u32) -> Mixer {
-        Mixer { rate, voices: vec![], music: None, music_id: 0, old: None, gain: 1.0, target: 1.0, rate_g: 0.0, stop_at_zero: false, paused: false, vol_bgm: 0.5 * crate::game::BGM_FULL, vol_se: 0.5 * crate::game::SE_FULL }
+        Mixer { rate, voices: vec![], music: None, music_id: 0, old: None, gain: 1.0, target: 1.0, rate_g: 0.0, stop_at_zero: false, paused: false, vol_bgm: 0.5 * crate::game::BGM_FULL, vol_se: 0.5 * crate::game::SE_FULL, played: 0, hold: None }
     }
     pub fn play(&mut self, clip: Arc<Clip>, id: i32, tag: i32, looped: bool) {
         let step = ((clip.rate as u64) << 16) / self.rate as u64;
@@ -135,6 +139,7 @@ impl Mixer {
     pub fn start_music(&mut self, src: Option<Box<dyn Source>>, id: i32, fade: f32) {
         self.music = src;
         self.music_id = id;
+        self.played = 0;
         self.paused = false;
         self.stop_at_zero = false;
         self.gain = if fade > 0.0 { 0.0 } else { 1.0 };
@@ -175,6 +180,9 @@ impl Mixer {
                 }
             }
             if !self.paused {
+                if self.music_id != 0 {
+                    self.played += 1;
+                }
                 if let Some(m) = &mut self.music {
                     match m.next() {
                         Some((a, b)) => {
@@ -187,6 +195,9 @@ impl Mixer {
                 }
             }
             for v in self.voices.iter_mut() {
+                if Some(v.tag) == self.hold {
+                    continue;
+                }
                 if let (true, Some((a, e))) = (v.looped, v.clip.lp) {
                     if (v.pos >> 16) as usize >= e {
                         v.pos = (a as u64) << 16 | (v.pos & 0xffff);

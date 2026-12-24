@@ -106,6 +106,193 @@ impl Game {
             }
         }
     }
+    /// FFVI's party forming ("Please form one party."): everyone with the
+    /// party or waiting (not those who have gone their own way) is listed;
+    /// OK takes or puts back a hero, up to four, and Menu is done once
+    /// someone is chosen.  The chosen walk on in the order they were taken.
+    pub fn party_select(&mut self) {
+        let keep = self.screen;
+        self.screen = "formation";
+        let away = self.s.away.clone();
+        let mut all: Vec<crate::rules::Char> = std::mem::take(&mut self.s.party);
+        all.append(&mut self.s.reserve);
+        let (mut here, gone): (Vec<_>, Vec<_>) = all.into_iter().partition(|c| !away.contains(&c.cid));
+        here.sort_by_key(|c| c.cid);
+        if here.is_empty() {
+            self.s.reserve = gone;
+            self.s.party = self.s.reserve.drain(..1.min(self.s.reserve.len())).collect();
+            self.screen = keep;
+            return;
+        }
+        let mut chosen: Vec<usize> = Vec::new();
+        let mut sel = 0usize;
+        let title = crate::data::strip(self.d.msg("MSG_SYSTEM_326"));
+        loop {
+            self.backdrop();
+            self.hi.window(8, 8, W - 16, 40);
+            self.hi.text(24, 18, &title, WHITE);
+            self.hi.window(8, 56, W - 16, 376);
+            for (k, c) in here.iter().enumerate() {
+                let (x, y) = (40 + (k % 2) as i32 * 296, 68 + (k / 2) as i32 * 52);
+                let n = chosen.iter().position(|&j| j == k);
+                if !self.face(c.cid, x, y, 44) {
+                    self.hi.fill(x, y, 44, 44, 0xff202040);
+                }
+                let col = if n.is_some() { YELLOW } else { WHITE };
+                self.hi.text(x + 54, y + 4, &c.name, col);
+                self.hi.text(x + 54, y + 24, &format!("Lv{}  {}/{}", c.lv, c.hp, c.mhp), if n.is_some() { YELLOW } else { GREY });
+                if let Some(n) = n {
+                    self.hi.text(x + 240, y + 12, &(n + 1).to_string(), YELLOW);
+                }
+            }
+            let (x, y) = (40 + (sel % 2) as i32 * 296, 68 + (sel / 2) as i32 * 52);
+            self.hand(x - 6, y + 22, false);
+            let mut b = vec![(Key::Ok, self.t(184)), (Key::Back, self.t(2))];
+            if !chosen.is_empty() {
+                b.insert(0, (Key::Menu, self.t(185)));
+            }
+            self.bar(&b);
+            self.end_frame();
+            let n = here.len().max(1);
+            let nav = self.nav();
+            let moved = if nav & pad::UP != 0 {
+                (sel + 2 * n - 2) % n
+            } else if nav & pad::DOWN != 0 {
+                (sel + 2) % n
+            } else if nav & (pad::LEFT | pad::RIGHT) != 0 {
+                (sel ^ 1).min(n - 1)
+            } else {
+                sel
+            };
+            if moved != sel {
+                sel = moved;
+                self.move_sound();
+            }
+            if self.hit(pad::OK) {
+                if let Some(p) = chosen.iter().position(|&j| j == sel) {
+                    chosen.remove(p);
+                    self.back_sound();
+                } else if chosen.len() < 4 {
+                    chosen.push(sel);
+                    self.ok_sound();
+                }
+            }
+            if self.hit(pad::BACK) && !chosen.is_empty() {
+                chosen.pop();
+                self.back_sound();
+            }
+            if self.hit(pad::MENU) && !chosen.is_empty() {
+                self.ok_sound();
+                break;
+            }
+        }
+        let mut rest: Vec<Option<crate::rules::Char>> = here.into_iter().map(Some).collect();
+        self.s.party = chosen.iter().filter_map(|&k| rest[k].take()).collect();
+        self.s.reserve = rest.into_iter().flatten().chain(gone).collect();
+        self.screen = keep;
+    }
+    /// FFVI's magicite: every esper owned, who holds it, what it teaches
+    /// (with this member's progress) and its level-up bonus.  OK gives it to
+    /// the member (taking it from whoever held it) or takes it back.
+    fn magicite(&mut self, w: usize) {
+        let keep = self.screen;
+        self.screen = "magicite";
+        let list: Vec<i32> = self.s.espers.iter().copied().collect();
+        let mut sel = list.iter().position(|&e| e == self.s.party[w].esper).unwrap_or(0);
+        let mut top = 0usize;
+        const PER: usize = 10;
+        let bonus_msg = |b: crate::rules::Bonus| -> i32 {
+            use crate::rules::Bonus::*;
+            match b {
+                Hp(10) => 138,
+                Hp(30) => 139,
+                Hp(_) => 140,
+                Mp(10) => 141,
+                Mp(30) => 142,
+                Mp(_) => 143,
+                Str(1) => 144,
+                Str(_) => 145,
+                Spd(1) => 146,
+                Spd(_) => 166,
+                Sta(1) => 147,
+                Sta(_) => 148,
+                Mag(1) => 149,
+                Mag(_) => 150,
+            }
+        };
+        loop {
+            self.backdrop();
+            self.left_column(MAGIC, true);
+            self.member_head(w);
+            self.hi.window(RX, 48, RW, 308);
+            let n = list.len();
+            if n == 0 {
+                self.hi.text_c(RX + RW / 2, 190, self.d.sys(60), GREY);
+            }
+            sel = sel.min(n.saturating_sub(1));
+            top = top.min(sel).max((sel + 1).saturating_sub(PER));
+            for (k, &e) in list.iter().enumerate().skip(top).take(PER) {
+                let y = 60 + (k - top) as i32 * 29;
+                let holder = self.s.party.iter().chain(&self.s.reserve).find(|c| c.esper == e).map(|c| c.name.clone());
+                let mine = self.s.party[w].esper == e;
+                let col = if k == sel { YELLOW } else if holder.is_some() && !mine { GREY } else { WHITE };
+                let name = self.d.plain_name(crate::rules::esper_content(&self.d, e));
+                self.hi.text(RX + 40, y, &name, col);
+                if let Some(h) = holder {
+                    self.hi.text_r(RX + RW - 24, y, &h, if mine { CYAN } else { GREY });
+                }
+                if k == sel {
+                    self.hand(RX + 36, y, false);
+                }
+            }
+            self.scroll_marks(RX, 48, RW, 308, top, PER, n);
+            // What it teaches, with this member's progress, then its bonus.
+            let mut t = String::new();
+            if let Some(&e) = list.get(sel) {
+                let stone = crate::rules::esper_content(&self.d, e);
+                let lt = self.d.t("learning");
+                let c = &self.s.party[w];
+                let mut parts = vec![];
+                for r in lt.ids.iter().copied().filter(|&r| lt.i(r, "type_id") == 2 && lt.i(r, "value1") == stone) {
+                    let ab = self.d.i("content", lt.i(r, "content_id"), "type_value");
+                    let p = if c.known.contains(&ab) { 100 } else { c.learning.get(&ab).copied().unwrap_or(0) };
+                    parts.push(format!("{} ×{} {}%", self.d.plain_name(lt.i(r, "content_id")), lt.i(r, "value2"), p));
+                }
+                t = parts.join("  ");
+                if let Some(b) = crate::rules::esper_bonus(e) {
+                    t = format!("{t}\n{}: {}", crate::data::strip(self.d.msg("MSG_SYSTEM_443")), crate::data::strip(self.d.msg(&format!("MSG_MAG_INF_{}", bonus_msg(b)))));
+                }
+            }
+            self.info_box(&t);
+            self.bar_ok(&[]);
+            self.end_frame();
+            let nav = self.nav();
+            if n > 0 && nav & (pad::UP | pad::DOWN) != 0 {
+                self.move_sound();
+                sel = if nav & pad::UP != 0 { (sel + n - 1) % n } else { (sel + 1) % n };
+            }
+            if self.hit(pad::BACK) {
+                self.back_sound();
+                break;
+            }
+            if self.hit(pad::OK) {
+                let Some(&e) = list.get(sel) else {
+                    self.no_sound();
+                    continue;
+                };
+                self.ok_sound();
+                if self.s.party[w].esper == e {
+                    self.s.party[w].esper = 0;
+                } else {
+                    for c in self.s.party.iter_mut().chain(self.s.reserve.iter_mut()).filter(|c| c.esper == e) {
+                        c.esper = 0;
+                    }
+                    self.s.party[w].esper = e;
+                }
+            }
+        }
+        self.screen = keep;
+    }
     /// The hand moves over the party while command `cmd` waits.
     pub fn pick_member(&mut self, cmd: usize, start: Option<usize>) -> Option<usize> {
         let mut sel = start.unwrap_or(0);
@@ -494,7 +681,7 @@ impl Game {
                         }
                     }
                     1 => {
-                        if c.hp > 0 && !c.cond.contains(&STONE) && c.hp < c.mhp {
+                        if c.hp > 0 && !c.cond.contains(&STONE()) && c.hp < c.mhp {
                             let n = if f[1] == 1 { power } else { crate::battle::heal_amount(&mut self.rng, int, power, f[3], c.luck) };
                             c.hp = (c.hp + n).min(c.mhp);
                             any = true;
@@ -502,11 +689,11 @@ impl Game {
                     }
                     11 => {
                         if c.cond.remove(&f[1]) {
-                            if f[1] == KO {
+                            if f[1] == KO() {
                                 c.hp = 1;
                             }
                             any = true;
-                        } else if f[1] == KO {
+                        } else if f[1] == KO() {
                             break;
                         }
                     }
@@ -605,7 +792,7 @@ impl Game {
             };
             let Some((s, l)) = pick else { continue };
             let fg = self.d.i("ability", s, "menu_function_group_id");
-            if fg == 0 || c.charges[l] == 0 || c.cond.contains(&SILENCE) {
+            if fg == 0 || c.charges[l] == 0 || c.cond.contains(&SILENCE()) {
                 // Unused spells can be forgotten to make room.
                 let q = self.d.sys(64).to_string();
                 if fg == 0 && self.ask_over(&q, false) {
@@ -1188,10 +1375,25 @@ impl Game {
             self.scroll_marks(RX, 84, RW, 272, top, PER, n.div_ceil(COLS));
             let t = spells.get(sel).map_or(String::new(), |&a| self.d.info(self.d.content_of_ability(a)).to_string());
             self.info_box(&t);
-            self.bar_ok(&[]);
+            // FFVI: the magicite this member holds, and the key to change it.
+            let six = self.d.game == 6;
+            if six {
+                let held = if c.esper > 0 { self.d.plain_name(crate::rules::esper_content(&self.d, c.esper)) } else { "-".to_string() };
+                let label = crate::data::strip(self.d.msg("MSG_SYSTEM_207"));
+                self.hi.text(bx + 60, 66, &label, CYAN);
+                self.hi.text(bx + 150, 66, &held, WHITE);
+                self.bar_ok(&[(Key::X, label)]);
+            } else {
+                self.bar_ok(&[]);
+            }
             self.end_frame();
             if let Some(m) = self.turn_member(w) {
                 w = m;
+                continue;
+            }
+            if six && self.hit(pad::AUTO) {
+                self.ok_sound();
+                self.magicite(w);
                 continue;
             }
             let nav = self.nav();
@@ -1219,7 +1421,7 @@ impl Game {
                 };
                 let fg = self.d.i("ability", a, "menu_function_group_id");
                 let cost = self.d.i("ability", a, "use_value");
-                if fg == 0 || c.mp < cost || c.cond.contains(&SILENCE) {
+                if fg == 0 || c.mp < cost || c.cond.contains(&SILENCE()) {
                     self.no_sound();
                     continue;
                 }

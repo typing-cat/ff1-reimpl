@@ -95,6 +95,12 @@ pub struct Game {
     /// (the script's Msg second number; FFVI's Narshe guards stand above
     /// Terra, under where the window would be).
     pub msg_at: i32,
+    /// How the last fight ended, as FFVI's scripts read it (戦闘結果取得):
+    /// 1 won, 2 lost, 3 fled.
+    pub battle_result: i32,
+    /// When the current tune began, on the game's clock (scenes timed to
+    /// the music keep their pace with no sound device).
+    pub music_began: f32,
     /// More than one game is ready, so the title screen can go back to the choice.
     pub other_games: bool,
 }
@@ -148,6 +154,8 @@ impl Game {
             asking_skip: false,
             events_run: vec![],
             msg_at: 0,
+            battle_result: 0,
+            music_began: 0.0,
             other_games: false,
         };
         g.volumes();
@@ -285,6 +293,7 @@ impl Game {
             .or_else(|| audio::game_track(&self.dirs.data, &self.d.track_name(bgm), rate, looped))
             .or_else(|| audio::tune(track, rate, looped));
         m.lock().unwrap().start_music(src, bgm, fade);
+        self.music_began = self.time;
     }
 
     // ---- text and windows ---------------------------------------------

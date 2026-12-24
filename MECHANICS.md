@@ -727,3 +727,26 @@ start-at offset (r[1], 72.8 s in the advertising demo).
   - The ground repeats past the 32×32 map. Above the horizon, the skybox picture `nalshe_op` scrolls slowly. The haze is `bird_view_fogtex_nalshe_op`, thinning within a few rows.
   - The snow effect (ef_ff6_e_014) is stretched over the screen. The SysCall holds until the walkers' 117 s Lerps end.
   - The staff names (`op_staff_ja.txt` from the end_roll bundle, English despite its name) show one card at a time, centred near the top of the original's view: role in cyan, name in white, both bold. The first card comes 10.8 s after the fade-in begins, then a new card every 4.8 s, each fading in and out over 0.6 s (timed on the original's shots).
+
+## FFVI's active-time battle, commands and Steal (2026-12-24)
+
+- **Gauges.** Each hero fills at (speed + 20)/411 of a gauge per second, × 1, 1.5 or 2 by battle speed. This was measured on the original: Locke, speed 40, refills in about 6.85 s after his action ends. Monsters fill the same way.
+- **Wait mode.** Time stops in submenus and target choice, and flows on the main command list.
+- **Start.** A first strike starts full, a back attack empty. Otherwise the start is random, 0–60 % (not measured).
+- **Gauge art.** `ui_common_atbgauge01` (frame), `02` (fill), `03` (full).
+- **End of round.** Poison and other end-of-round rules come every 6 s.
+- **Commands.** Each hero's come from `character_status.command_id1-6`. `release_type` 3 means only in Magitek armor or Trance; 5 means hidden there. Unfinished commands are greyed out (issue #32).
+- **Steal.** The chance is level + 50 − the target's level, out of 100 (128 or more always works). The rare item (`steal_content_id1`) comes 1 time in 8, otherwise the common one (`id2`). A monster can be robbed once, and Mug attacks first. These are the SNES rules.
+- **Monster AI.** Each StartTable…EndTable is one turn, and the turns come in order. Conditions are taken as not met (issue #34).
+- **Shops.** The price is the item's own plus the product row's `coefficient`.
+
+See `docs/ff6/BATTLE.md`.
+
+## FFVI's espers, monster scripts and conditions (2026-12-24, second pass)
+
+- **Condition numbers.** FFII–FFVI number the lasting conditions from 5 (KO 5, Silence 6, Sleep 7, Paralysis 8, Darkness 9, Poison 10, Petrify 11, Confuse 12). FFI numbers them from 4. The rebuild's names (`rules::KO()` …) follow the loaded game.
+- **Magic AP** is `monster_party.get_value`. Each spell an esper teaches moves `learning.value2` × AP percent toward 100, and is known at 100. Checked: 1 AP with Ramuh gives Thunder 10 %, Thundara 2 %, Poison 5 %.
+- **Summons**: once per hero per battle (SNES rule, estimated). They are named by the content's `mes_id_battle`. The level-up bonus follows the SNES list (estimated).
+- **Monster scripts** run as a jump program (docs/ff6/BATTLE.md). 696 is "do nothing". Several Act lines in a table take turns (estimated).
+- **Throw and Jump** hit at 1.5 × (estimated). 1000 Needles is 1000 × power. Traveler is steps ÷ power. Gil Toss costs level × 30 per foe and does twice that (estimated).
+

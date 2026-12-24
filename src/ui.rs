@@ -743,11 +743,11 @@ impl Game {
         }
     }
     pub fn ailments(&self, c: &crate::rules::Char) -> String {
-        use crate::rules::{KO, POISON, STONE};
-        let v: Vec<String> = c.cond.iter().filter_map(|&k| match k {
-            KO => Some(self.t(39)),
-            STONE => Some(self.t(33)),
-            POISON => Some(self.t(34)),
+        use crate::rules::{cond_kind, Cond};
+        let v: Vec<String> = c.cond.iter().filter_map(|&k| match cond_kind(k)? {
+            Cond::Ko => Some(self.t(39)),
+            Cond::Stone => Some(self.t(33)),
+            Cond::Poison => Some(self.t(34)),
             _ => None,
         }).collect();
         v.join(" ")

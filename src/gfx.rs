@@ -610,6 +610,14 @@ pub fn wrap(s: &str, w: i32) -> Vec<String> {
     out
 }
 
+/// Grey by brightness (FFVI's monochrome filter, モノクロフィルター).
+pub fn grey(img: &mut Img) {
+    for p in img.px.iter_mut() {
+        let l = ((*p >> 16 & 255) * 77 + (*p >> 8 & 255) * 150 + (*p & 255) * 29) >> 8;
+        *p = (*p & 0xff000000) | l << 16 | l << 8 | l;
+    }
+}
+
 /// Sepia as FFIV's memory scenes show it (ScreenEffect 1), read off the
 /// original's screenshots: a colour's brightness L (0-255) becomes
 /// 0.795 L + 45.3, which then takes the tint the original shows at that
