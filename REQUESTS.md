@@ -19,7 +19,7 @@ This file tracks the owner's big request of 2026-12-23. Each item has a GitHub i
 ## FFVI
 - [x] #12 Feature: skip button for long cutscenes: while a scene may be skipped, a "Skip" sign shows. The pause button (or menu) asks the original's "Skip the scene?". Targets come from the game's SetEventSkipMode (FFVI prologue → march → Narshe); FFV's opening skips to Bartz on the world map.
 - [x] #13 Terra's head stays at the bottom edge when the party walks out: in a scene, whoever stops past the original's 180-row view is out of sight again.
-- [ ] #14 Narshe missing several scripted battles with guards
+- [x] #14 Narshe missing several scripted battles with guards — the Magitek armor now keeps to Narshe's lane (the scene's wall objects work in towns and dungeons too), so it passes over every ambush; scene messages go where the script asks (top/middle/bottom), so the guards above Terra aren't hidden behind the window
 - [ ] #15 Narshe Magitek battles: armor and riders missing; enemies always land critical hits (check monster stats)
 
 ## All games

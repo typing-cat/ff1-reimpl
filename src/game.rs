@@ -91,6 +91,10 @@ pub struct Game {
     asking_skip: bool,
     /// Event groups this scene has set so far: later ones add to them.
     pub events_run: Vec<String>,
+    /// Where scene messages go: 0 the top, 1 the middle, 2 the bottom
+    /// (the script's Msg second number; FFVI's Narshe guards stand above
+    /// Terra, under where the window would be).
+    pub msg_at: i32,
     /// More than one game is ready, so the title screen can go back to the choice.
     pub other_games: bool,
 }
@@ -143,6 +147,7 @@ impl Game {
             skipping: false,
             asking_skip: false,
             events_run: vec![],
+            msg_at: 0,
             other_games: false,
         };
         g.volumes();
@@ -369,9 +374,27 @@ impl Game {
     }
     /// A message in its window, or bare (FFVI's narration, style 3): the same
     /// place, no window, each line centred, white on a dark edge.
+    /// The top of the message window for the place asked.
+    pub fn msg_y(&self) -> i32 {
+        match self.msg_at {
+            1 => (H - MSG_H) / 2,
+            2 => H - MSG_Y - MSG_H - 18,
+            _ => MSG_Y,
+        }
+    }
+    /// Where a list of choices goes: under a window at the top, over one
+    /// lower down.
+    pub fn choice_y(&self, n: usize) -> i32 {
+        if self.msg_at == 0 {
+            MSG_Y + MSG_H + 6
+        } else {
+            self.msg_y() - 6 - (n as i32 * 26 + 24)
+        }
+    }
     pub fn draw_message_as(&mut self, who: Option<&str>, lines: &[String], shown: usize, bare: bool) {
+        let my = self.msg_y();
         if bare {
-            let mut y = MSG_Y + 19;
+            let mut y = my + 19;
             let mut left = shown;
             for l in lines {
                 let l = l.trim_start_matches('\u{1}');
@@ -386,8 +409,8 @@ impl Game {
             }
             return;
         }
-        self.hi.window_a(MSG_X, MSG_Y, MSG_W, MSG_H, MSG_ALPHA);
-        let mut y = MSG_Y + 19;
+        self.hi.window_a(MSG_X, my, MSG_W, MSG_H, MSG_ALPHA);
+        let mut y = my + 19;
         let mut left = shown;
         for l in lines {
             let centred = l.starts_with('\u{1}');
@@ -407,8 +430,8 @@ impl Game {
         if let Some(w) = who.map(|w| self.fill_text(w)).filter(|w| !w.trim().is_empty()) {
             let w = w.trim_matches(|c| c == '(' || c == ')' || c == '<' || c == '>');
             let tw = gfx::text_w(w) + 24;
-            self.hi.name_tab(MSG_X + 10, MSG_Y - 8, tw, 22);
-            self.hi.text(MSG_X + 22, MSG_Y - 5, w, gfx::WHITE);
+            self.hi.name_tab(MSG_X + 10, my - 8, tw, 22);
+            self.hi.text(MSG_X + 22, my - 5, w, gfx::WHITE);
         }
     }
     /// Shows a message and waits for the button on every page.
@@ -424,7 +447,7 @@ impl Game {
                 self.field_frame();
                 self.draw_message_as(who, &p, shown as usize, bare);
                 if !bare && shown as usize >= total && (self.time * 3.0) as i32 % 2 == 0 {
-                    self.hi.text(MSG_X + MSG_W - 26, MSG_Y + MSG_H - 26, "v", gfx::WHITE);
+                    self.hi.text(MSG_X + MSG_W - 26, self.msg_y() + MSG_H - 26, "v", gfx::WHITE);
                 }
                 self.end_frame();
                 if self.skipping {
@@ -460,6 +483,7 @@ impl Game {
             return;
         }
         self.asking_skip = true;
+        let at = std::mem::take(&mut self.msg_at);
         let q = self.d.msg(&format!("MSG_SYSTEM_{}", n + 1)).to_string();
         let items = vec![self.d.sys(3).to_string(), self.d.sys(4).to_string()];
         self.end_frame();
@@ -468,6 +492,7 @@ impl Game {
             g.draw_message(None, &[q.clone()], usize::MAX);
         });
         self.asking_skip = false;
+        self.msg_at = at;
         if pick == Some(0) {
             self.skipping = true;
         }
@@ -516,7 +541,8 @@ impl Game {
     pub fn yes_no(&mut self) -> bool {
         let items = vec![self.d.sys(3).to_string(), self.d.sys(4).to_string()];
         let page = self.f.last_page.take();
-        let r = self.choose(MSG_X + MSG_W - 130, MSG_Y + MSG_H + 6, 130, &items, 0, &mut |g| {
+        let y = self.choice_y(items.len());
+        let r = self.choose(MSG_X + MSG_W - 130, y, 130, &items, 0, &mut |g| {
             g.field_frame();
             if let Some((w, l)) = &page {
                 g.draw_message(w.as_deref(), l, 999);

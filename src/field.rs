@@ -1291,10 +1291,34 @@ impl Game {
                 }
             };
         }
-        if m.step_blocked(from.0, from.1, dir, self.man().layer) || self.someone_at(nx, ny, -1) {
+        if m.step_blocked(from.0, from.1, dir, self.man().layer) || self.someone_at(nx, ny, -1) || self.edge_shut(from, (nx, ny), dir) {
             return Step::No;
         }
         Step::Go
+    }
+    /// Walls a scene adds in towns and dungeons (object kind 19): FFVI's
+    /// Magitek armor keeps to Narshe's lane, over the guards' ambushes
+    /// (ev_e_0003, "魔導アーマー時コリジョン"); fires and fallen walls close
+    /// ways.  Kinds 0 and 1 close the whole tile, the others the sides
+    /// `edge` names; a list of ways of travel limits whom they stop (none:
+    /// everyone).
+    fn edge_shut(&self, from: (i32, i32), to: (i32, i32), dir: usize) -> bool {
+        let layer = self.man().layer;
+        let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
+        let ride = if self.s.armor > 0 { self.s.armor } else if self.s.ride == 5 && self.s.mount > 0 { self.s.mount } else { 1 };
+        // A whole closed tile only keeps people out; one standing on it
+        // (put there by a scene) can still leave.
+        let shut = |x: i32, y: i32, side: usize, whole: bool| {
+            self.f.ents.iter().any(|e| {
+                let t = e.obj.i("collision_type") as u8;
+                e.obj.kind() == 19
+                    && (e.obj.layer == layer || !many)
+                    && e.obj.covers(x, y)
+                    && blocks_ride(e.obj.s("target_transportation_ids"), ride)
+                    && if t <= 1 { whole } else { crate::map::edge(t, side) }
+            })
+        };
+        shut(to.0, to.1, (dir + 2) % 4, true) || shut(from.0, from.1, dir, false)
     }
     /// Castle sides and the canal: edges closed to some ways of travel.
     fn gate_closed(&self, from: (i32, i32), to: (i32, i32), ride: i32, dir: usize) -> bool {

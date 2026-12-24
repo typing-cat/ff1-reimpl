@@ -542,6 +542,7 @@ impl Game {
     /// Puts camera and party back in order when a scene is over.
     fn after_script(&mut self) {
         self.f.event = false;
+        self.msg_at = 0;
         self.f.bird = false;
         self.f.cam = None;
         self.f.cam_mv = None;
@@ -788,6 +789,7 @@ impl Game {
                         // the scene goes on, until MsgClose; above 0 it closes by
                         // itself after that many seconds.
                         let bare = i[0] == 3;
+                        self.msg_at = i[1].clamp(0, 2);
                         if r[0] < 0.0 {
                             let page = self.pages(&t).into_iter().next().unwrap_or_default();
                             self.f.open_msg = Some((w, page, bare, 0.0));
