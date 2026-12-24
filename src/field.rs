@@ -1755,6 +1755,13 @@ impl Game {
         if !self.settings.encounters || self.f.need <= 0 || self.s.ride == 3 || self.s.ride == 5 {
             return Flow::Go;
         }
+        // Areas a scene keeps free of battles (object kind 23,
+        // "NonEncountArea": FFVI's Narshe before the world falls, whose
+        // own encounters are the World of Ruin's).
+        let (x, y) = (self.s.at.x, self.s.at.y);
+        if self.f.ents.iter().any(|e| e.obj.kind() == 23 && e.obj.covers(x, y)) {
+            return Flow::Go;
+        }
         let map = self.s.at.map;
         let m = self.map();
         let (set, sub, bg) = if map == 1 {

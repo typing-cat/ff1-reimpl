@@ -161,8 +161,12 @@ impl Driver for Test {
                 } else {
                     // Back and forth over the plain until monsters come.
                     // First a few steps south, away from the town gate, then side to side.
+                    // Where south leads nowhere (FFVI's Narshe sends the
+                    // party back up), north instead, until it has moved.
                     let d = if self.walk_frames < 80 {
                         pad::DOWN
+                    } else if !self.moved.passed || self.walk_frames < 400 && start.2 > at.2 {
+                        pad::UP
                     } else if ((self.walk_frames - 80) / 90) % 2 == 0 {
                         pad::RIGHT
                     } else {

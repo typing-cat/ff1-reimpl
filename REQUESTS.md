@@ -20,7 +20,7 @@ This file tracks the owner's big request of 2026-12-23. Each item has a GitHub i
 - [x] #12 Feature: skip button for long cutscenes: while a scene may be skipped, a "Skip" sign shows. The pause button (or menu) asks the original's "Skip the scene?". Targets come from the game's SetEventSkipMode (FFVI prologue → march → Narshe); FFV's opening skips to Bartz on the world map.
 - [x] #13 Terra's head stays at the bottom edge when the party walks out: in a scene, whoever stops past the original's 180-row view is out of sight again.
 - [x] #14 Narshe missing several scripted battles with guards — the Magitek armor now keeps to Narshe's lane (the scene's wall objects work in towns and dungeons too), so it passes over every ambush; scene messages go where the script asks (top/middle/bottom), so the guards above Terra aren't hidden behind the window
-- [ ] #15 Narshe Magitek battles: armor and riders missing; enemies always land critical hits (check monster stats)
+- [x] #15 Narshe Magitek battles: armors, Biggs and Wedge missing; enemies always crit — the party now fights from its Magitek armour (the original's armour picture with each rider seated in it) with the original's Magitek and Items orders (Terra all eight attacks, the soldiers four); the Guard's "Critical" no longer knocks anyone out (FFI's rule for effect 23 had been used for every game); FFVI uses its own damage formulas; Narshe's World of Ruin monsters no longer attack before the world falls (NonEncountArea)
 
 ## All games
 - [ ] #16 Full pass through all six games with the self-tester for other bugs
