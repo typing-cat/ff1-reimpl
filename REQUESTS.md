@@ -1,0 +1,29 @@
+# Open requests from the owner
+
+This file tracks the owner's big request of 2026-12-23. Each item has a GitHub issue in typing-cat/ff1-reimpl, which is closed when the item is fixed. Each item is ticked here with a short note of what was done.
+
+## FFIV
+- [x] #2 Cecil's room title shows the name code instead of Cecil's name: map titles, the menu's location line and save slots fill in hero name tags.
+- [x] #3 No offer to rest in Cecil's room (blocks the story): an event on a door's tile now goes before the door (sc_e_0005_2 takes Cecil in with "Rest?").
+- [x] #4 Baron guard outside the treasure room steps back when talked to: only people who walk about by themselves give way when leaned on.
+- [x] #5 Prisoners in Baron's jail can't be talked to: their walking areas come with the jail's entity set; talking reaches through the bars from the relay area.
+
+## FFV
+- [ ] #6 Dragon in the opening drawn wrong (missing head, black marks)
+- [ ] #7 King Tycoon walks backwards in the opening
+- [ ] #8 Galuf's and Bartz's figures missing in their opening scenes
+- [ ] #9 Meteor animation broken
+- [ ] #10 No way into the meteor (blocks the story)
+- [ ] #11 Missing Bartz figure breaks the arrival at the meteor on the chocobo
+
+## FFVI
+- [ ] #12 Feature: skip button for long cutscenes (FFVI prologue, march on Narshe, FFV opening)
+- [ ] #13 Terra's head stays at the bottom edge when the party walks out
+- [ ] #14 Narshe missing several scripted battles with guards
+- [ ] #15 Narshe Magitek battles: armor and riders missing; enemies always land critical hits (check monster stats)
+
+## All games
+- [ ] #16 Full pass through all six games with the self-tester for other bugs
+- [ ] #17 Update README.md
+
+## Notes

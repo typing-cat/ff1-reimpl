@@ -58,7 +58,7 @@ impl Game {
         if k.is_empty() || k == "None" {
             String::new()
         } else {
-            self.d.msg(&k).to_string()
+            self.fill_text(self.d.msg(&k))
         }
     }
     /// The list of saves.  Saving returns `None`; loading returns the state picked.

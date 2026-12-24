@@ -728,7 +728,7 @@ impl Game {
         // The place's own part follows: "Altar Cave – B3" (originals).
         let k = self.d.s("map", self.s.at.map, "map_title").to_string();
         if !area.is_empty() && !k.is_empty() && k != "None" {
-            let part = crate::data::strip(self.d.msg(&k));
+            let part = crate::data::strip(&self.fill_text(self.d.msg(&k)));
             if !part.is_empty() && !part.starts_with("MSG_") && part != area {
                 area = format!("{area} – {part}");
             }

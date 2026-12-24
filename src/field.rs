@@ -584,7 +584,9 @@ impl Game {
             let d = self.rng.range(0, 3) as usize;
             let e = &self.f.ents[i];
             let (x, y, layer, area) = (e.tx() + DX[d], e.ty() + DY[d], e.layer, e.obj.i("link_object_id"));
-            let inside = m.objs.iter().filter(|o| o.kind() == 13 && o.i("object_id") == area).any(|o| o.covers(x, y));
+            // Their area is on the map, or among the scene's own objects
+            // (FFIV's prisoners in Baron's cells, set with the jail's entities).
+            let inside = m.objs.iter().chain(self.f.ents.iter().map(|e| &e.obj)).filter(|o| o.kind() == 13 && o.i("object_id") == area).any(|o| o.covers(x, y));
             self.f.ents[i].dir = d as u8;
             if inside && !m.wall(x, y, layer) && !self.someone_at(x, y, i as i32) && !self.f.men[0].at(x, y) && !m.objs.iter().any(|o| matches!(o.kind(), 3 | 4 | 8 | 2) && o.covers(x, y)) {
                 // A tile in 16 frames, as the townspeople of the anim logs walk.
@@ -680,6 +682,8 @@ impl Game {
         self.paint_field();
         self.lo.double_to(&mut self.hi);
         if let Some((t, at)) = self.f.title.clone() {
+            // Titles can name a hero by tag ("(CECIL)'s Quarters").
+            let t = self.fill_text(&t);
             let w = gfx::text_w(&t) + 60;
             if at > 0.2 {
                 self.hi.window((gw() - w) / 2, 40, w, 42);
@@ -1291,6 +1295,14 @@ impl Game {
                 self.field_frame();
                 self.end_frame();
             }
+            // A scene asked for by a self-test plays now.
+            if self.jump.is_some() {
+                let map = self.s.at.map;
+                match self.run_script("", map) {
+                    Flow::Go => continue,
+                    f => return f,
+                }
+            }
             // A scene's countdown: at zero its script plays.
             if let Some((t, s)) = self.f.timer.as_mut() {
                 *t -= self.dt;
@@ -1486,9 +1498,11 @@ impl Game {
         }
         r
     }
-    /// People in the way step aside when leaned on.
+    /// People in the way step aside when leaned on; only those who walk
+    /// about by themselves (FFIV's guard at Baron's treasure room stays put).
     fn push_aside(&mut self, x: i32, y: i32, dir: usize) {
-        let Some(i) = self.f.ents.iter().position(|e| e.solid && e.at(x, y) && e.obj.kind() == 6 && e.obj.i("pushed") != 0 && e.mv.is_none()) else { return };
+        let walks = |e: &Ent| e.obj.i("move_type") != 0 && e.obj.i("move_interval_id") != 0;
+        let Some(i) = self.f.ents.iter().position(|e| e.solid && e.at(x, y) && e.obj.kind() == 6 && e.obj.i("pushed") != 0 && walks(e) && e.mv.is_none()) else { return };
         self.f.ents[i].push += self.dt;
         if self.f.ents[i].push < 0.5 {
             return;
@@ -1549,14 +1563,17 @@ impl Game {
                     _ => {}
                 }
             }
-            if let Some((m, p, e)) = go {
-                return self.travel(m, p, e);
-            }
+            // An event on a door's tile goes first: it takes the party
+            // through itself (FFIV's Cecil's door leads to his room with the
+            // offer to rest, sc_e_0005_2).
             if let Some(o) = here.iter().find(|o| o.kind() == 2 && (o.layer == layer || !many)) {
                 let name = self.d.s("script", o.i("script_id"), "script_name").to_string();
                 if !name.is_empty() && name != "None" {
                     return self.run_script(&name, map);
                 }
+            }
+            if let Some((m, p, e)) = go {
+                return self.travel(m, p, e);
             }
             if self.map().hurts(x, y) {
                 self.se(5);
@@ -1714,9 +1731,15 @@ impl Game {
         let dir = self.man().dir as usize;
         let layer = self.man().layer;
         let (mut x, mut y) = (self.s.at.x + DX[dir], self.s.at.y + DY[dir]);
-        // Talking across a counter.
-        for _ in 0..2 {
-            if self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.obj.covers(x, y)) && !self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16) {
+        // Talking across a counter, or through bars: from inside a relay
+        // area, or facing one, the words reach past what is in between
+        // (FFIV's Baron jail: the relay covers the corridor, the prisoners
+        // stand a row beyond the bars).
+        let relay = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.obj.covers(x, y)) || self.map().objs.iter().any(|o| o.kind() == 16 && o.covers(x, y));
+        let someone = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16);
+        let from_relay = relay(self.s.at.x, self.s.at.y);
+        for k in 0..2 {
+            if (relay(x, y) || from_relay && k == 0) && !someone(x, y) {
                 x += DX[dir];
                 y += DY[dir];
             }
