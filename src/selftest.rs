@@ -81,6 +81,49 @@ impl Test {
         g.p.hit |= b;
         g.p.held |= b;
     }
+    /// Through the naming screens: a suggested name for everyone, then
+    /// "Done". True while on one of them.
+    pub fn naming(g: &mut Game, n: u64) -> bool {
+        match g.screen {
+            // FFII and FFIII's naming: a suggested name, Done, and OK for
+            // the note that asks for the names still missing.
+            "party" if !g.probe.contains_key("party_next") => {
+                match n % 36 {
+                    0 => Self::press(g, pad::AUTO),
+                    12 => Self::press(g, pad::MENU),
+                    24 => Self::press(g, pad::OK),
+                    _ => {}
+                }
+                true
+            }
+            "party" => {
+                if n % 12 == 0 {
+                    let at = g.probe.get("party_sel").copied().unwrap_or(0);
+                    match g.probe.get("party_next").copied().unwrap_or(-1) {
+                        -1 if at == 8 => Self::press(g, pad::OK),
+                        -1 => Self::press(g, pad::MENU),
+                        to if to == at => Self::press(g, pad::AUTO),
+                        to if to / 4 != at / 4 || at % 2 == 1 => Self::press(g, pad::DOWN),
+                        _ => Self::press(g, pad::RIGHT),
+                    }
+                }
+                true
+            }
+            "confirm" => {
+                if n % 12 == 0 {
+                    Self::press(g, if g.probe.get("yes") == Some(&1) { pad::OK } else { pad::LEFT });
+                }
+                true
+            }
+            "name" => {
+                if n % 6 == 0 {
+                    Self::press(g, pad::BACK);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
 }
 impl Driver for Test {
     fn no_saves(&self) -> bool {
@@ -108,21 +151,11 @@ impl Driver for Test {
             self.write();
             return false;
         }
+        if Self::naming(g, self.n) {
+            return true;
+        }
         match screen {
             "title" if self.n % 30 == 0 => Self::press(g, pad::OK),
-            "party" if self.n % 12 == 0 => {
-                // Take a suggested name for everyone, then "Done".
-                let at = g.probe.get("party_sel").copied().unwrap_or(0);
-                match g.probe.get("party_next").copied().unwrap_or(-1) {
-                    -1 if at == 8 => Self::press(g, pad::OK),
-                    -1 => Self::press(g, pad::MENU),
-                    to if to == at => Self::press(g, pad::AUTO),
-                    to if to / 4 != at / 4 || at % 2 == 1 => Self::press(g, pad::DOWN),
-                    _ => Self::press(g, pad::RIGHT),
-                }
-            }
-            "confirm" if self.n % 12 == 0 => Self::press(g, if g.probe.get("yes") == Some(&1) { pad::OK } else { pad::LEFT }),
-            "name" if self.n % 6 == 0 => Self::press(g, pad::BACK),
             "battle" => {
                 // For looking at a fight frame by frame: FF1_SHOTS=<folder>.
                 if let Some(dir) = std::env::var_os("FF1_SHOTS") {
@@ -292,7 +325,7 @@ impl Driver for Tour {
                 g.volumes();
             }
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
-            "where" => println!("at {},{} facing {} on map {}, ride {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.steps),
+            "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps),
             "ride" => g.s.ride = n(1),
             // Marks a step of the story as done (a scenario flag).
             "story" => {
@@ -301,7 +334,8 @@ impl Driver for Tour {
             // Presses confirm now and then until a screen comes up.
             "until" => {
                 if g.screen != a(1) {
-                    if a(2) != "quiet" && self.left % 15 == 0 {
+                    // Naming goes the self-test's way: suggested names, Done.
+                    if a(2) != "quiet" && !Test::naming(g, g.frame as u64) && self.left % 15 == 0 {
                         Test::press(g, pad::OK);
                     }
                     self.orders.push_front(o);

@@ -1155,6 +1155,13 @@ impl Game {
                         self.s.ride = 1;
                     }
                 }
+                // The machine the party walks in is given up (FFVI's opening
+                // gives it up and takes it again at Narshe's gate).
+                "LoseVehicle" => {
+                    if op.i[0] == self.s.armor {
+                        self.s.armor = 0;
+                    }
+                }
                 // Party members climb into the same machine (FFVI: Biggs
                 // and Wedge in their Magitek armor beside Terra).
                 "RideVehicleNPC" => {
