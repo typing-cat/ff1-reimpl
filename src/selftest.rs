@@ -116,8 +116,9 @@ impl Test {
                 true
             }
             "name" => {
+                // Done, with the name offered (FFVI names heroes in its story).
                 if n % 6 == 0 {
-                    Self::press(g, pad::BACK);
+                    Self::press(g, if g.d.game == 6 { pad::MENU } else { pad::BACK });
                 }
                 true
             }
@@ -334,6 +335,52 @@ impl Driver for Tour {
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
             "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps),
             "ride" => g.s.ride = n(1),
+            // FFVI's Magitek armour (0 none), and someone joining the party
+            // by character number, to try a fight with them.
+            "armor" => g.s.armor = n(1),
+            // Only the leader fights on (the others wait in reserve).
+            "solo" => {
+                let rest: Vec<_> = g.s.party.drain(1..).collect();
+                g.s.reserve.extend(rest);
+            }
+            // FFVI: forms N parties (the screens are then answered by the tour).
+            "parties" => {
+                g.probe.insert("go_parties", n(1));
+            }
+            "slots" => println!("slot {} of {:?}", g.s.slot, g.s.slots.iter().map(|s| (s.0.clone(), s.1.map(|p| (p.map, p.x, p.y)))).collect::<Vec<_>>()),
+            // The leader made hard to fell, to watch a fight's scripts play out.
+            "strong" => {
+                if let Some(c) = g.s.party.first_mut() {
+                    (c.mhp, c.hp, c.vit) = (9999, 9999, 200);
+                }
+            }
+            // FFVI: owns magicite N and gives it to the leader.
+            "esper" => {
+                g.s.espers.insert(n(1));
+                if let Some(c) = g.s.party.first_mut() {
+                    c.esper = n(1);
+                }
+            }
+            // FFVI: the leader wears relic N (armor id) in the first relic
+            // place; learns ability N; monster N counts as beaten (Rage).
+            "relic" => {
+                let t = g.d.t("content");
+                let id = t.ids.iter().copied().find(|&i| t.i(i, "type_id") == 3 && t.i(i, "type_value") == n(1)).unwrap_or(0);
+                if let Some(c) = g.s.party.first_mut() {
+                    c.gear[4] = id;
+                }
+            }
+            "learn" => {
+                let who = if a(2).is_empty() { 0 } else { n(2) as usize };
+                if let Some(c) = g.s.party.get_mut(who) {
+                    c.known.push(n(1));
+                }
+            }
+            "beaten" => *g.s.kills.entry(n(1)).or_insert(0) += 1,
+            "join" => {
+                let (s, d) = (&mut g.s, &g.d);
+                s.join(d, n(1));
+            }
             // Marks a step of the story as done (a scenario flag).
             "story" => {
                 g.s.flags.insert((1, n(1)));

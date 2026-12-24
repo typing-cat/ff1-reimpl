@@ -218,8 +218,24 @@ fn keep_credits(x: &mut Ex) -> Result<(), String> {
     let old = std::fs::read_to_string(x.out.join("credits.txt")).unwrap_or_default();
     let mark = "\n- `";
     let mut all: BTreeMap<String, String> = BTreeMap::new();
+    // Files from the same bundle are joined: a later step adds to what an
+    // earlier one took from it (the staff roll beside the opening's names).
     for l in old.split(mark).skip(1).chain(x.credit_list().split(mark).skip(1)) {
-        all.insert(l.split('`').next().unwrap_or("").to_string(), l.to_string());
+        let key = l.split('`').next().unwrap_or("").to_string();
+        match all.get_mut(&key) {
+            Some(had) => {
+                let mut lines: Vec<String> = had.trim_end().lines().map(str::to_string).collect();
+                for n in l.trim_end().lines().skip(1) {
+                    if !lines.iter().any(|h| h == n) {
+                        lines.push(n.to_string());
+                    }
+                }
+                *had = lines.join("\n") + "\n";
+            }
+            None => {
+                all.insert(key, l.to_string());
+            }
+        }
     }
     let c: String = all.values().map(|l| format!("{mark}{l}")).collect();
     x.save("credits.txt", c.as_bytes())
@@ -299,6 +315,35 @@ pub fn run_faces(game: &Path, gamedata: &Path) -> Result<(), String> {
     let mut x = begin(n, &dir, gamedata, &out)?;
     faces(&mut x)?;
     keep_credits(&mut x)
+}
+/// Whether the ending's staff roll texts have been copied.
+pub fn roll_ready(out: &Path) -> bool {
+    out.join("message/roll/done.txt").exists()
+}
+pub fn run_roll(game: &Path, gamedata: &Path) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let mut x = begin(n, &dir, gamedata, &out)?;
+    roll(&mut x)?;
+    keep_credits(&mut x)
+}
+/// The ending's staff roll: the names (stuff_ja.txt, in English whatever its
+/// name says) and the pages that list them in order (01_..., 02_...).
+fn roll(x: &mut Ex) -> Result<(), String> {
+    let mut n = 0;
+    if x.names.contains_key("end_roll") {
+        let r = x.texts("end_roll", &|p| {
+            let b = p.rsplit('/').next().unwrap_or(p);
+            let numbered = b.len() > 3 && b.as_bytes()[..2].iter().all(u8::is_ascii_digit) && b.as_bytes()[2] == b'_';
+            (b == "stuff_ja.txt" || numbered && b.ends_with(".txt")).then(|| format!("message/roll/{}", b.to_lowercase()))
+        });
+        match r {
+            Ok(k) => n = k,
+            Err(e) => x.warn.push(format!("staff roll: {e}")),
+        }
+    }
+    x.save("message/roll/done.txt", format!("{n}\n").as_bytes())
 }
 /// The faces the menus show beside each member (FFIV: `fa_ff4_p001` is the
 /// first character of `character_status`), with their pig, toad and mini forms.

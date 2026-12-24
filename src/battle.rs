@@ -70,10 +70,41 @@ pub struct Unit {
     /// FFVI's own numbers (its formulas, `six_physical` and `six_magic`):
     /// vigor, battle power, magic power, magic defence, evasion and hit rate.
     pub six: Six,
+    /// FFVI: its things were stolen already (a monster has them only once).
+    pub robbed: bool,
+    /// FFVI: its battle script's own numbers (VariableAssign, ValueCalc).
+    pub ai_vars: [i32; 16],
+    /// FFVI: for each table of its script, which of its lines comes next.
+    pub ai_rot: Vec<(usize, usize)>,
+    /// FFVI: whether it has had a turn yet (FirstAttackAct).
+    pub ai_acted: bool,
+    /// FFVI: when its timed moves were last made (IsTimerJump counts from
+    /// here; TimerAttackAct starts it again), its mode (ModeSet,
+    /// ModeCount), how long its lines' words stay up (ExecMsg, seconds) and
+    /// the words it says after its next move (AttackAfterMes).
+    pub ai_timer: f32,
+    pub ai_mode: i32,
+    pub ai_msg_secs: f32,
+    pub ai_after: Vec<String>,
+    pub ai_after_said: bool,
 }
 
 #[derive(Clone, Copy, Default)]
 pub struct Six {
+    /// FFVI relics: percent more physical and magic damage (Gigas Glove,
+    /// Hero's Ring, Earring), a second weapon's power (Genji Glove), four
+    /// blows at half (Master's Scroll), a two-handed grip (Gauntlet), sure
+    /// hits (Sniper Eye).
+    pub phys_up: i32,
+    pub mag_up: i32,
+    pub bp2: i32,
+    pub four: bool,
+    pub grip: bool,
+    pub sure: bool,
+    /// FFVI rows: in the back row (half the harm given and taken by blows,
+    /// unless the weapon reaches: `weapon.back_flag`).
+    pub back: bool,
+    pub reach: bool,
     pub vig: i32,
     pub bp: i32,
     pub mag: i32,
@@ -84,13 +115,13 @@ pub struct Six {
 
 impl Unit {
     pub fn up(&self) -> bool {
-        !self.gone && self.hp > 0 && !self.has(KO) && !self.has(STONE)
+        !self.gone && self.hp > 0 && !self.has(KO()) && !self.has(STONE())
     }
     pub fn has(&self, c: i32) -> bool {
         self.cond.iter().any(|k| k.0 == c)
     }
     pub fn can_act(&self) -> bool {
-        self.up() && !self.has(SLEEP) && !self.has(PARALYSIS)
+        self.up() && !self.has(SLEEP()) && !self.has(PARALYSIS())
     }
     /// Sum of a lasting battle bonus.
     pub fn bonus(&self, d: &Data, what: i32) -> i32 {
@@ -173,11 +204,11 @@ pub fn physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
     let mut hit = 205;
     let mut eva = t.evasion(d);
     let mut atk = a.attack(d);
-    if a.has(DARK) {
+    if a.has(DARK()) {
         hit -= 40;
         eva += 40;
     }
-    if t.has(DARK) {
+    if t.has(DARK()) {
         hit += 40;
         eva -= 40;
     }
@@ -185,7 +216,7 @@ pub fn physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
         hit += 40;
         atk += 4;
     }
-    if t.has(SLEEP) || t.has(PARALYSIS) {
+    if t.has(SLEEP()) || t.has(PARALYSIS()) {
         atk = atk * 5 / 4;
     } else {
         hit += a.accuracy(d) - eva.max(0);
@@ -233,18 +264,31 @@ pub fn physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
 fn six_physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit {
     let mut out = Hit { dmg: 0, hits: 0, crit: false, added: false };
     let block = (255 - t.six.eva * 2 + 1).clamp(1, 255);
-    let sure = t.has(SLEEP) || t.has(PARALYSIS);
+    let sure = t.has(SLEEP()) || t.has(PARALYSIS()) || a.six.sure;
     if !sure && a.six.hit.max(1) * block / 256 <= rng.range(0, 99) {
         return out;
     }
     let lv = a.lv.max(1);
+    let blow = |bp: i32| {
+        let atk = bp + (a.six.vig * 2).min(255);
+        bp + lv * lv * atk / 256 * 3 / 2
+    };
     let mut dmg = if a.hero.is_some() {
-        let atk = a.six.bp + (a.six.vig * 2).min(255);
-        a.six.bp + lv * lv * atk / 256 * 3 / 2
+        let mut dmg = blow(a.six.bp);
+        if a.six.bp2 > 0 {
+            dmg += blow(a.six.bp2);
+        }
+        if a.six.grip {
+            dmg = dmg * 3 / 2;
+        }
+        if a.six.four {
+            dmg *= 2;
+        }
+        dmg * (100 + a.six.phys_up) / 100
     } else {
         lv * lv * (a.six.bp * 4 + rng.range(56, 63)) / 256
     };
-    if a.has(DARK) {
+    if a.has(DARK()) {
         dmg /= 2;
     }
     if rng.range(0, 31) == 0 {
@@ -256,8 +300,12 @@ fn six_physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
     if t.defending {
         dmg = (dmg / 2).max(1);
     }
+    // Rows: a blow from the back row, or at someone in it, does half.
+    if a.six.back && !a.six.reach || t.six.back {
+        dmg = (dmg / 2).max(1);
+    }
     out.dmg = dmg.clamp(1, 9999);
-    out.hits = 1;
+    out.hits = if a.six.four { 4 } else { 1 + i32::from(a.six.bp2 > 0) };
     if a.adds > 0 && !t.safe.contains(&a.adds) && !t.has(a.adds) {
         out.added = rng.range(0, 200) <= (100 - t.st.meva).max(1);
     }
@@ -269,6 +317,7 @@ fn six_physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
 fn six_magic(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit, ab: i32, power: i32, harm: bool) -> i32 {
     let mag = if a.hero.is_some() { a.six.mag } else { a.six.mag * 3 / 2 };
     let mut dmg = power * 4 + a.lv.max(1) * mag * power / 32;
+    dmg = dmg * (100 + a.six.mag_up) / 100;
     dmg = dmg * rng.range(224, 255) / 256 + 1;
     if harm {
         let el = d.i("ability", ab, "attribute_id");
@@ -286,6 +335,8 @@ fn six_magic(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit, ab: i32, p
 fn wide(d: &Data, range: i32) -> i32 {
     match range {
         16 | 9 if d.game == 6 => 4,
+        // A plain blow's range and the Bushido and Blitz techniques': one foe.
+        7 | 13 if d.game == 6 => 3,
         r => r,
     }
 }
@@ -328,7 +379,7 @@ pub fn heal_amount(rng: &mut crate::rng::Rng, int: i32, power: i32, rank: i32, l
 }
 /// Whether a spell's condition takes hold.
 pub fn afflicts(d: &Data, rng: &mut crate::rng::Rng, t: &Unit, ab: i32, cond: i32) -> bool {
-    if t.safe.contains(&cond) || (t.boss && cond == KO && d.i("ability", ab, "invalid_boss") != 0) {
+    if t.safe.contains(&cond) || (t.boss && cond == KO() && d.i("ability", ab, "invalid_boss") != 0) {
         return false;
     }
     let el = d.i("ability", ab, "attribute_id");
@@ -355,6 +406,16 @@ pub enum Act {
     /// Ability, target, charge level used (-1 none), item spent (content id).
     Cast { ab: i32, target: usize, level: i32 },
     Item { content: i32, target: usize },
+    /// FFVI's Steal (Locke), and Mug: a blow and a steal at once.
+    Steal { target: usize, mug: bool },
+    /// FFVI's Tools (Edgar): a machine from the bag, kept after use.
+    Tool { content: i32, target: usize },
+    /// FFVI's Throw (Shadow): a weapon or scroll from the bag, used up.
+    Throw { content: i32, target: usize },
+    /// FFVI's Jump: a blow from above, half again as strong.
+    Jump(usize),
+    /// FFVI's Sketch (Relm): one of the drawn monster's own moves.
+    Sketch(usize),
 }
 
 struct Pop {
@@ -492,6 +553,15 @@ pub struct Battle {
     last: Vec<Act>,
     mem: Vec<usize>,
     spoils: bool,
+    /// FFVI: the last order a hero gave (for Gogo's Mimic).
+    last_hero: Option<Act>,
+    /// What tours see as the screen: "battle", or "command" and "spells"
+    /// while a hero is given orders.
+    screen: &'static str,
+    /// The formation (`monster_party` row) being fought.
+    formation: i32,
+    /// FFVI: heroes who have called their esper this fight (once each).
+    summoned: Vec<usize>,
     /// What each member was told to do this round, for the party window.
     said: Vec<String>,
     /// "2 HITS" beside whoever was struck.
@@ -503,6 +573,65 @@ pub struct Battle {
     veil: Option<(fx::Show, bool)>,
     /// How large and how clear the backdrop is meanwhile.
     back: (f32, f32),
+    /// FFVI's time gauges, one for each in the fight (0 empty, 1 full),
+    /// empty while the fight is fought in rounds.
+    atb: Vec<f32>,
+    /// Seconds of fighting so far (FFVI's IsTimerJump).
+    clock: f32,
+    /// FFVI: a desperation attack has been used this battle.
+    desperate: bool,
+    /// FFVI: when each fighter's given order may be carried out.
+    cast_at: Vec<f32>,
+    /// FFVI: how the fight opened (1 normal … 5 first strike).
+    opening: u8,
+    /// Further moves a monster makes in the same turn (FFVI's LoopAct).
+    extra: std::collections::VecDeque<(usize, Act)>,
+    /// FFVI: a move made right after a hero's own (Dualcast's second
+    /// spell, a controlled monster's move): whose turn, who moves, what.
+    twin: Vec<(usize, usize, Act)>,
+    /// FFVI: heroes fighting by themselves (Rage, Dance) and the ability
+    /// group their moves come from.
+    auto: Vec<(usize, i32)>,
+}
+
+/// What a hero did to a monster, as FFVI's battle scripts ask about it.
+#[derive(Clone, Copy, Debug)]
+pub struct Struck {
+    /// Who did it (usize::MAX: nobody).
+    by: usize,
+    /// The kind of command: 4 Fight, 9 an esper, 1 magic, 2 an item, a
+    /// tool or a throw (4 and 9 are named by the scripts' labels; 1 and 2
+    /// are estimated).
+    kind: i32,
+    ab: i32,
+    item: i32,
+    physical: bool,
+    damaged: bool,
+    /// The element of what struck (attribute id: 1 fire, 2 ice, 3
+    /// lightning, 4 earth, 5 water, 6 poison, 7 holy, 8 wind), 0 none.
+    el: i32,
+}
+impl Default for Struck {
+    fn default() -> Struck {
+        Struck { by: usize::MAX, kind: 0, ab: 0, item: 0, physical: false, damaged: false, el: 0 }
+    }
+}
+#[derive(Clone, Copy, Debug)]
+enum Ev {
+    Turn,
+    Hit(Struck),
+    Death,
+}
+/// The scripts' comparisons: ≦ ≧ ＝ ≠ ＜ ＞.
+fn compare(a: i32, op: &str, b: i32) -> bool {
+    match op {
+        "≦" | "<=" => a <= b,
+        "≧" | ">=" => a >= b,
+        "≠" | "!=" => a != b,
+        "＜" | "<" => a < b,
+        "＞" | ">" => a > b,
+        _ => a == b,
+    }
 }
 
 fn monster_unit(d: &Data, id: i32) -> Unit {
@@ -515,7 +644,7 @@ fn monster_unit(d: &Data, id: i32) -> Unit {
         mhp: g("hp"),
         lv: g("lv"),
         st: Stats { atk: g("attack"), acc: g("accuracy_rate"), hits: g("attack_count").max(1), def: g("defense"), eva: g("evasion_rate"), meva: g("magic_evasion_rate"), crit: g("critical_rate") },
-        six: Six { vig: 0, bp: g("attack"), mag: g("ability_attack"), mdef: g("ability_defense"), eva: g("evasion_rate"), hit: g("accuracy_rate") },
+        six: Six { vig: 0, bp: g("attack"), mag: g("ability_attack"), mdef: g("ability_defense"), eva: g("evasion_rate"), hit: g("accuracy_rate"), ..Six::default() },
         int: g("intelligence"),
         luck: g("luck"),
         agi: g("agility"),
@@ -559,13 +688,20 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
     if d.game == 6 {
         // Battle power and hit rate from the weapon (bare hands: the
         // member's own), defences and evasion from the armour.
-        let mut six = Six { vig: c.str_, mag: c.magic, eva: c.eva, bp: d.i("character_status", c.cid, "attack"), hit: 180, mdef: 0 };
+        let mut six = Six { vig: c.str_, mag: c.magic, eva: c.eva, bp: d.i("character_status", c.cid, "attack"), hit: 180, mdef: 0, ..Six::default() };
         let mut def = 0;
+        let mut weapons = 0;
         for g in c.gear {
             match d.kind(g) {
                 Kind::Weapon(w) => {
+                    weapons += 1;
+                    if weapons == 2 {
+                        six.bp2 = d.i("weapon", w, "attack");
+                        continue;
+                    }
                     six.bp = d.i("weapon", w, "attack");
                     six.hit = d.i("weapon", w, "accuracy_rate").max(1);
+                    six.reach = d.i("weapon", w, "back_flag") == 1;
                 }
                 Kind::Armor(a) => {
                     def += d.i("armor", a, "defense");
@@ -576,7 +712,33 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
             }
         }
         u.st.def = def;
+        // Relics (rules::relic; the amounts follow the SNES game, estimated).
+        use crate::rules::relic::*;
+        let earrings = c.wears(d, EARRING) as i32;
+        six.mag_up = earrings * 25 + c.wears(d, HEROS_RING) as i32 * 25;
+        six.phys_up = c.wears(d, GIGAS_GLOVE) as i32 * 25 + c.wears(d, HEROS_RING) as i32 * 25;
+        if c.wears(d, HYPER_WRIST) > 0 {
+            six.vig = six.vig * 3 / 2;
+        }
+        six.four = c.relic_fn(d, MASTERS_SCROLL);
+        six.grip = c.relic_fn(d, GAUNTLET) && weapons == 1 && c.gear[1] == 0;
+        six.sure = c.wears(d, SNIPER_EYE) > 0;
+        six.back = c.back;
         u.six = six;
+        if c.relic_fn(d, HP_HALF_MORE) {
+            u.mhp = (u.mhp * 3 / 2).min(9999);
+        }
+        // Lasting conditions the relics put on (`wear_condition_group_id`:
+        // Protect Ring, Hermes Sandals' Haste, Angel Wings' Float …).
+        for &g in &c.gear {
+            if let Kind::Armor(a) = d.kind(g) {
+                for k in d.cond_group(d.i("armor", a, "wear_condition_group_id")) {
+                    if !u.has(k) {
+                        u.cond.push((k, 0));
+                    }
+                }
+            }
+        }
     }
     u
 }
@@ -610,9 +772,9 @@ impl Game {
             if let Some(i) = u.hero {
                 let c = &mut self.s.party[i];
                 c.hp = u.hp.clamp(0, c.mhp);
-                c.cond = u.cond.iter().map(|k| k.0).filter(|k| matches!(*k, KO | SILENCE | DARK | POISON | STONE)).filter(|&k| k != SILENCE && k != DARK || false).collect();
-                if c.hp == 0 && !c.cond.contains(&STONE) {
-                    c.cond.insert(KO);
+                c.cond = u.cond.iter().map(|k| k.0).filter(|k| [KO(), SILENCE(), DARK(), POISON(), STONE()].contains(k)).filter(|&k| k != SILENCE() && k != DARK() || false).collect();
+                if c.hp == 0 && !c.cond.contains(&STONE()) {
+                    c.cond.insert(KO());
                 }
             }
         }
@@ -622,7 +784,7 @@ impl Game {
             // Black Knights).
             let full = self.d.game == 2;
             for c in &mut self.s.party {
-                c.cond.remove(&KO);
+                c.cond.remove(&KO());
                 c.hp = if full { c.mhp } else { c.hp.max(1) };
                 if full {
                     c.mp = c.mmp;
@@ -681,6 +843,12 @@ const NO_FANFARE_NO_RESULT: i32 = 10;
 
 /// `Act::Cast` level for a spell paid with MP rather than a charge.
 const MP_CAST: i32 = -2;
+/// FFVI: a command's own technique, free (Bushido, Blitz, Dance, Rage, Pray).
+const CMD_CAST: i32 = -5;
+/// FFVI: seconds for Cyan's gauge to climb a level, and for Setzer's reels
+/// to turn a symbol (estimated).
+const BUSHIDO_STEP: f32 = 0.5;
+const SLOT_STEP: f32 = 0.09;
 /// `Act::Cast` level for FFVI's Magitek: free, and not stopped by silence.
 const TEK_CAST: i32 = -3;
 /// FFVI's Magitek (ability group 7): the first three beams and Healing
@@ -751,7 +919,8 @@ impl Battle {
         let mut sheets = Vec::new();
         for (i, c) in g.s.party.iter().enumerate() {
             let mut u = hero_unit(d, c, i);
-            u.x = 246 + i as i32 * 8;
+            // FFVI's back row stands a step further from the foes.
+            u.x = 246 + i as i32 * 8 + if d.game == 6 && c.back { 12 } else { 0 };
             u.y = 86 + i as i32 * 24;
             (u.w, u.h) = (24, 30);
             units.push(u);
@@ -790,6 +959,17 @@ impl Battle {
             last: vec![Act::Nothing; n],
             mem: vec![0; n],
             spoils: false,
+            last_hero: None,
+            screen: "battle",
+            formation: party,
+            summoned: Vec::new(),
+            clock: 0.0,
+            desperate: false,
+            cast_at: Vec::new(),
+            opening: 1,
+            extra: Default::default(),
+            twin: Vec::new(),
+            auto: Vec::new(),
             flags: Vec::new(),
             keep_music: false,
             death_at: (-1.0, 0),
@@ -799,6 +979,7 @@ impl Battle {
             speed: 1.0,
             veil: None,
             back: (1.0, 1.0),
+            atb: Vec::new(),
         }
     }
     pub fn heroes(&self) -> impl Iterator<Item = usize> + '_ {
@@ -819,7 +1000,7 @@ impl Battle {
 
     // ---- picture --------------------------------------------------------
     pub fn draw(&mut self, g: &mut Game) {
-        g.screen = "battle";
+        g.screen = self.screen;
         g.probe.insert("foe_hp", self.foes().map(|i| self.units[i].hp.max(0)).sum());
         let lo = &mut g.lo;
         // Everyone stands in the middle 320 columns; on a wider screen only
@@ -905,13 +1086,13 @@ impl Battle {
                 }
                 lo.blit(dyed.as_ref().unwrap_or(p), x, u.y - p.h);
             } else if let Some(s) = self.sheets.get(u.hero.unwrap()).and_then(|s| s.as_ref()) {
-                let pose = if u.has(KO) || u.hp == 0 {
+                let pose = if u.has(KO()) || u.hp == 0 {
                     "Down_00"
                 } else if u.blink > 0.0 {
                     "Damage_00"
                 } else if u.pose != "Default_00" {
                     u.pose
-                } else if u.has(STONE) || u.has(SLEEP) || u.has(PARALYSIS) || u.has(POISON) || u.hp * 4 <= u.mhp {
+                } else if u.has(STONE()) || u.has(SLEEP()) || u.has(PARALYSIS()) || u.has(POISON()) || u.hp * 4 <= u.mhp {
                     "Dying_00"
                 } else if u.defending {
                     "Ready_00"
@@ -923,7 +1104,7 @@ impl Battle {
                 // mines: 13 rows of Terra above the machine's top; the rider
                 // 16 dots up, the machine from the side, facing the foes).
                 let pose = match &self.mech {
-                    Some(_) if u.has(KO) || u.hp == 0 => if s.rects.contains_key("RideL_01") { "RideL_01" } else { "Dying_00" },
+                    Some(_) if u.has(KO()) || u.hp == 0 => if s.rects.contains_key("RideL_01") { "RideL_01" } else { "Dying_00" },
                     Some(_) if s.rects.contains_key("RideL_00") && matches!(pose, "Default_00" | "Dying_00" | "Ready_00") => "RideL_00",
                     _ => pose,
                 };
@@ -1042,6 +1223,13 @@ impl Battle {
             g.hi.window((W - w) / 2, 8, w, 40);
             g.hi.text_c(W / 2, 21, &self.banner, WHITE);
         }
+        // The scene's countdown, where the field shows it.
+        if let Some((t, _)) = g.f.timer.as_ref().filter(|_| g.d.game == 6 && !g.f.timer_hidden) {
+            let s = t.max(0.0) as i32;
+            let txt = format!("{:02}:{:02}", s / 60, s % 60);
+            g.hi.window(W - 120, 12, 108, 36);
+            g.hi.text_c(W - 66, 22, &txt, WHITE);
+        }
         self.panel(g);
     }
     fn paint_layer(show: Option<&fx::Show>, scene: &mut fx::Scene, sheet: &mut Vec<u32>, layer: usize, lo: &mut Img) {
@@ -1077,7 +1265,7 @@ impl Battle {
             self.units[(v / 1000) as usize].cond = vec![(v % 1000, 9)];
         }
         let mut want: Vec<(usize, i32)> = vec![];
-        for (i, u) in self.units.iter().enumerate().filter(|(_, u)| u.up() || (u.hero.is_some() && u.has(STONE))) {
+        for (i, u) in self.units.iter().enumerate().filter(|(_, u)| u.up() || (u.hero.is_some() && u.has(STONE()))) {
             // One sign at a time, the one that came last.
             if let Some(id) = u.cond.iter().rev().map(|c| g.d.i("condition", c.0, "battle_effect_asset_id")).find(|id| *id > 0) {
                 want.push((i, id));
@@ -1136,7 +1324,7 @@ impl Battle {
             let u = &self.units[i];
             let k = u.hero.unwrap();
             let yy = row(k as i32);
-            let c = if u.hp == 0 || u.has(STONE) {
+            let c = if u.hp == 0 || u.has(STONE()) {
                 RED
             } else if u.hp * 4 <= u.mhp {
                 YELLOW
@@ -1144,19 +1332,48 @@ impl Battle {
                 WHITE
             };
             g.hi.text(PARTY_X + 14, yy, &u.name, if self.active == Some(i) { YELLOW } else if u.hp == 0 { RED } else { WHITE });
+            if !self.atb.is_empty() {
+                // FFVI (the original, Figaro's desert): name, HP / max, MP,
+                // then the time gauge, silver while filling and gold when full.
+                // Four figures (9999) move the slash and the HP left.
+                let max = u.mhp.to_string();
+                let slash = (PARTY_X + 154).min(PARTY_X + 204 - gfx::text_w(&max) - gfx::text_w("/") - 1);
+                g.hi.text_r(slash - 4, yy, &u.hp.to_string(), c);
+                g.hi.text(slash, yy, "/", WHITE);
+                g.hi.text_r(PARTY_X + 204, yy, &max, WHITE);
+                // Only those with Magic among their commands show MP (the
+                // original: Terra's, not Locke's).
+                let casts = |ch: &crate::rules::Char| (1..=6).any(|n| matches!(g.d.i("character_status", ch.cid, &format!("command_id{n}")), 7 | 31));
+                if let Some(ch) = g.s.party.get(k).filter(|ch| ch.mmp > 0 && casts(ch)) {
+                    g.hi.text_r(PARTY_X + 250, yy, &ch.mp.to_string(), WHITE);
+                }
+                let (gx, gy, gw, gh) = (PARTY_X + 262, yy + 1, 72, 14);
+                if let Some(f) = g.art("ui_common_atbgauge01", gw, gh) {
+                    g.hi.blit(&f, gx, gy);
+                }
+                let full = self.atb.get(i).copied().unwrap_or(0.0);
+                let (fw, fh) = (gw - 8, gh - 8);
+                let pic = if full >= 1.0 { "ui_common_atbgauge03" } else { "ui_common_atbgauge02" };
+                if let Some(p) = g.art(pic, fw, fh) {
+                    let w = (fw as f32 * full.clamp(0.0, 1.0)).round() as i32;
+                    if w > 0 {
+                        g.hi.part(&p, 0, 0, w, fh, gx + 4, gy + 4, O);
+                    }
+                }
+                continue;
+            }
             g.hi.text_r(PARTY_X + 176, yy, &u.hp.to_string(), c);
             g.hi.text(PARTY_X + 180, yy, "/", WHITE);
             g.hi.text_r(PARTY_X + 234, yy, &u.mhp.to_string(), WHITE);
-            let mark = u.cond.iter().find_map(|&(c, _)| Some(match c {
-                KO => 39,
-                STONE => 33,
-                POISON => 34,
-                DARK => 35,
-                PARALYSIS => 36,
-                SLEEP => 37,
-                SILENCE => 38,
-                CONFUSE => 336,
-                _ => return None,
+            let mark = u.cond.iter().find_map(|&(c, _)| Some(match cond_kind(c)? {
+                Cond::Ko => 39,
+                Cond::Stone => 33,
+                Cond::Poison => 34,
+                Cond::Dark => 35,
+                Cond::Paralysis => 36,
+                Cond::Sleep => 37,
+                Cond::Silence => 38,
+                Cond::Confuse => 336,
             }));
             let (t, c) = match mark {
                 Some(m) => (g.d.sys(m).to_string(), YELLOW),
@@ -1295,22 +1512,86 @@ impl Battle {
         let running = g.settings.run && g.s.at.map != 1;
         let (mut first, mut ambushed) = (false, false);
         if !scripted {
-            let w = match (high, running) {
+            let mut w = match (high, running) {
                 (false, _) => [90, 5, 5],
                 (true, true) => [85, 10, 5],
                 (true, false) => [75, 20, 5],
             };
+            // FFVI's Alarm Earring stops ambushes; the Gale Hairpin doubles
+            // first strikes (estimated).
+            let wears = |r: i32| g.s.party.iter().any(|c| c.wears(&g.d, r) > 0);
+            if wears(crate::rules::relic::ALARM_EARRING) {
+                w[2] = 0;
+            }
+            if wears(crate::rules::relic::GALE_HAIRPIN) {
+                w[1] *= 2;
+            }
             match g.rng.weighted(&w) {
                 1 => first = true,
                 2 => ambushed = true,
                 _ => {}
             }
         }
+        // FFVI: the formation's `battle_pattern1-6` say which openings it
+        // allows (1 normal, 2 back attack, 3 surrounded, 4 side attack, 5 a
+        // first strike); a formation that allows only one always opens so.
+        let mut said = None;
+        if g.d.game == 6 && !scripted {
+            let allowed: Vec<bool> = (1..=6).map(|k| g.d.i("monster_party", self.formation, &format!("battle_pattern{k}")) == 1).collect();
+            let wears = |r: i32| g.s.party.iter().any(|c| c.wears(&g.d, r) > 0);
+            let only = allowed.iter().filter(|&&a| a).count() == 1;
+            let pick = if only {
+                allowed.iter().position(|&a| a).unwrap_or(0) + 1
+            } else {
+                // Rates as the SNES game's, estimated: back and surrounded
+                // 1 in 16 between them, side 1 in 32, first strike 1 in 16.
+                let w = [
+                    240,
+                    if allowed[1] && !wears(crate::rules::relic::ALARM_EARRING) { 8 } else { 0 },
+                    if allowed[2] && !wears(crate::rules::relic::ALARM_EARRING) { 8 } else { 0 },
+                    if allowed[3] { 8 } else { 0 },
+                    if allowed[4] { if wears(crate::rules::relic::GALE_HAIRPIN) { 32 } else { 16 } } else { 0 },
+                ];
+                g.rng.weighted(&w) + 1
+            };
+            (first, ambushed) = (matches!(pick, 4 | 5), matches!(pick, 2 | 3));
+            self.opening = pick as u8;
+            if std::env::var_os("FF1_TOUR").is_some() {
+                eprintln!("tour: opening {pick} (allowed {allowed:?})");
+            }
+            // "Back attack!", "Surrounded!", "Side attack!", "Preemptive strike!".
+            said = match pick {
+                2 => Some(36),
+                3 => Some(38),
+                4 => Some(37),
+                5 => Some(35),
+                _ => None,
+            };
+            // A back attack turns the rows about.
+            if pick == 2 {
+                for u in self.units.iter_mut().filter(|u| u.hero.is_some()) {
+                    u.six.back = !u.six.back;
+                }
+            }
+            // Surrounded or from the side, rows don't count.
+            if matches!(pick, 3 | 4) {
+                for u in self.units.iter_mut() {
+                    u.six.back = false;
+                }
+            }
+        }
         self.pause(g, 0.15);
-        if first || ambushed {
+        if let Some(n) = said {
+            self.banner = g.d.msg(&format!("MSG_SYSTEM_{n:03}")).to_string();
+            self.pause(g, 1.1);
+            self.banner.clear();
+        } else if first || ambushed {
             self.banner = g.d.sys(if first { 20 } else { 21 }).to_string();
             self.pause(g, 1.1);
             self.banner.clear();
+        }
+        if g.d.game == 6 {
+            return self.run_atb(g, no_escape, first, ambushed);
         }
         loop {
             self.round += 1;
@@ -1359,6 +1640,601 @@ impl Battle {
             }
             if let Some(o) = self.end_of_round(g) {
                 return o;
+            }
+        }
+    }
+    /// FFVI's active-time battle.  Everyone's gauge fills with their speed;
+    /// a full monster acts, a full hero is asked for orders, and orders are
+    /// carried out in the order given.  Measured in the original (Locke,
+    /// speed 40, on Figaro's desert): a gauge refills in 6.85 s, steadily,
+    /// from the end of the hero's action, so it fills at (speed + 20) / 411
+    /// a second.  Time stands still while a hero chooses (the original
+    /// stops it only in the lists and the pointing, not on the first
+    /// command list: see docs/ff6/AUDIT.md).  Holding both shoulder buttons
+    /// runs away, as in the original.
+    fn run_atb(&mut self, g: &mut Game, no_escape: bool, first: bool, ambushed: bool) -> Outcome {
+        let n = self.units.len();
+        self.atb = (0..n)
+            .map(|i| match (self.units[i].hero.is_some(), first, ambushed) {
+                (true, true, _) | (false, _, true) => 1.0,
+                (true, _, true) | (false, true, _) => 0.0,
+                _ => g.rng.range(0, 60) as f32 / 100.0,
+            })
+            .collect();
+        let mut queue: std::collections::VecDeque<(usize, Act)> = std::collections::VecDeque::new();
+        // Heroes whose gauge is full, waiting to be given orders.
+        let mut ready: Vec<usize> = Vec::new();
+        let mut since_tick = 0.0f32;
+        let mut held = 0.0f32;
+        loop {
+            // The first order given whose casting time is over is carried out.
+            let due = queue.iter().position(|q| self.clock >= self.cast_at.get(q.0).copied().unwrap_or(0.0));
+            if let Some((i, act)) = due.and_then(|k| queue.remove(k)) {
+                if self.units[i].can_act() {
+                    let act = if self.units[i].hero.is_none() { self.foe_choice(g, i) } else { act };
+                    self.units[i].defending = act == Act::Defend;
+                    let before: Vec<(i32, Vec<(i32, i32)>, bool)> = self.units.iter().map(|u| (u.hp, u.cond.clone(), u.up())).collect();
+                    if let Some(o) = self.act(g, i, act, no_escape) {
+                        return o;
+                    }
+                    // FFVI: Dualcast's second spell, a controlled monster's move.
+                    while let Some(p) = self.twin.iter().position(|t| t.0 == i) {
+                        let (_, who, a) = self.twin.remove(p);
+                        if self.units[who].up() && !self.foes_up().is_empty() {
+                            if let Some(o) = self.act(g, who, a, no_escape) {
+                                return o;
+                            }
+                        }
+                    }
+                    // FFVI: the rest of a monster's LoopAct, then whatever
+                    // the struck monsters' scripts answer with.
+                    while let Some((k, a)) = self.extra.pop_front() {
+                        if self.units[k].can_act() && !self.heroes_up().is_empty() {
+                            if let Some(o) = self.act(g, k, a, no_escape) {
+                                return o;
+                            }
+                        }
+                    }
+                    if g.d.game == 6 && self.units[i].hero.is_some() {
+                        if let Some(o) = self.six_react(g, i, act, &before, no_escape) {
+                            return o;
+                        }
+                    }
+                    // FFVI: what a monster says after its move (AttackAfterMes:
+                    // Vargas's taunts), once.
+                    if g.d.game == 6 && self.units[i].hero.is_none() && !self.units[i].ai_after.is_empty() {
+                        let secs = if self.units[i].ai_msg_secs > 0.0 { self.units[i].ai_msg_secs } else { 1.5 };
+                        self.units[i].ai_after_said = true;
+                        for w in std::mem::take(&mut self.units[i].ai_after) {
+                            if g.d.has_msg(&w) {
+                                self.banner = crate::data::strip(g.d.msg(&w));
+                                self.wait(g, secs);
+                            }
+                        }
+                        self.banner.clear();
+                    }
+                    if let Some(o) = self.over(g) {
+                        return o;
+                    }
+                }
+                self.atb[i] = 0.0;
+                if let Some(h) = self.units[i].hero {
+                    self.said[h].clear();
+                }
+                continue;
+            }
+            // Running away: both shoulder buttons held for a second.
+            if !no_escape && g.held(pad::PGUP) && g.held(pad::PGDN) {
+                held += g.dt;
+                if held > 1.0 {
+                    held = 0.0;
+                    if let Some(&h) = self.heroes_up().first() {
+                        if let Some(o) = self.act(g, h, Act::Flee, no_escape) {
+                            return o;
+                        }
+                    }
+                }
+            } else {
+                held = 0.0;
+            }
+            // A hero with a full gauge is asked what to do.
+            ready.retain(|&i| self.units[i].can_act() && !queue.iter().any(|q| q.0 == i));
+            if let Some(&i) = ready.first() {
+                let k = self.units[i].hero.unwrap();
+                let auto = self.auto.iter().find(|a| a.0 == i).map(|a| a.1);
+                let act = if self.units[i].has(CONFUSE()) {
+                    Some(Act::Attack(i))
+                } else if let Some(grp) = auto {
+                    Some(self.auto_move(g, i, grp))
+                } else if g.auto_battle {
+                    Some(self.repeat(g, k))
+                } else {
+                    self.ask(g, k, false)
+                };
+                self.active = None;
+                match act {
+                    Some(a) => {
+                        ready.remove(0);
+                        self.last[k] = a;
+                        self.said[k] = self.word(g, a);
+                        // FFVI's casting time (`ability.ability_wait`: Attack
+                        // 3, spells 5, Bushido 7 to 17; 0.1 s each, estimated).
+                        let wait = match a {
+                            Act::Attack(_) => g.d.i("ability", 1, "ability_wait"),
+                            Act::Cast { ab, .. } => g.d.i("ability", ab, "ability_wait"),
+                            _ => 0,
+                        };
+                        if self.cast_at.len() < n {
+                            self.cast_at.resize(n, 0.0);
+                        }
+                        self.cast_at[i] = self.clock + wait as f32 * 0.1;
+                        queue.push_back((i, a));
+                        continue;
+                    }
+                    // Back hands the turn to the next one waiting.
+                    None if ready.len() > 1 => ready.rotate_left(1),
+                    None => {}
+                }
+            }
+            // Time passes.
+            self.draw(g);
+            g.end_frame();
+            let pace = if g.auto_battle { 2.0 } else { [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize] };
+            let dt = g.dt * pace;
+            for i in 0..n {
+                let u = &self.units[i];
+                if !u.can_act() || u.away || queue.iter().any(|q| q.0 == i) || ready.contains(&i) {
+                    continue;
+                }
+                let rate = (u.agi.clamp(0, 255) + 20) as f32 / 411.0;
+                self.atb[i] = (self.atb[i] + dt * rate).min(1.0);
+                if self.atb[i] >= 1.0 {
+                    if u.hero.is_some() {
+                        ready.push(i);
+                    } else {
+                        queue.push_back((i, Act::Nothing));
+                    }
+                }
+            }
+            // Poison, regeneration and waking up go by time, as rounds would.
+            since_tick += dt;
+            self.clock += dt;
+            // FFVI: a scene's countdown keeps running through the fight; at
+            // zero the fight ends and the field plays the countdown's script.
+            if g.d.game == 6 && !g.f.timer_held {
+                if let Some((t, _)) = g.f.timer.as_mut() {
+                    *t -= dt;
+                    if *t <= 0.0 {
+                        *t = 0.0;
+                        return Outcome::Fled;
+                    }
+                }
+            }
+            if since_tick >= 6.0 {
+                since_tick = 0.0;
+                self.round += 1;
+                if let Some(o) = self.end_of_round(g) {
+                    return o;
+                }
+            }
+        }
+    }
+    /// FFVI's Steal: attacker's level + 50 - target's level against 0-99
+    /// (128 or more always works); then the rare thing (the first) one time
+    /// in eight, otherwise the common one (the second).  After that the
+    /// monster has nothing more.  Mug strikes first.
+    fn steal(&mut self, g: &mut Game, i: usize, t: usize, mug: bool) {
+        if mug {
+            self.attack(g, i, t);
+            if !self.units[t].up() {
+                return;
+            }
+        } else {
+            self.step_out(g, i, true);
+        }
+        let m = self.units[t].monster;
+        let (rare, common) = if self.units[t].robbed { (0, 0) } else { (g.d.i("monster", m, "steal_content_id1"), g.d.i("monster", m, "steal_content_id2")) };
+        let text = if rare <= 0 && common <= 0 {
+            g.d.msg("MSG_SYSTEM_002").to_string()
+        } else {
+            let mut chance = self.units[i].lv + 50 - self.units[t].lv;
+            // FFVI's Thief's Bracer doubles it (SNES rule, estimated).
+            if self.units[i].hero.is_some_and(|h| g.s.party[h].wears(&g.d, crate::rules::relic::THIEFS_BRACER) > 0) {
+                chance *= 2;
+            }
+            let got = if chance >= 128 || g.rng.range(0, 99) < chance { if g.rng.range(0, 7) == 0 { rare } else { common } } else { 0 };
+            if got > 0 && g.s.give(got, 1) {
+                self.units[t].robbed = true;
+                g.d.msg("MSG_SYSTEM_004").replace("(ITEM_N)", &g.d.plain_name(got))
+            } else {
+                g.d.msg("MSG_SYSTEM_003").to_string()
+            }
+        };
+        self.banner = text;
+        self.pause(g, 1.0);
+        self.banner.clear();
+        if !mug {
+            self.step_out(g, i, false);
+        }
+    }
+    /// A hero's FFVI commands (`character_status.command_id1-6`), each with
+    /// its name and whether it can be chosen.  `command.release_type` 3
+    /// shows one only in a state (53: riding Magitek armour, 56: Trance),
+    /// 5 hides one in the states named; in the armour only Magitek and
+    /// Items are offered (the original, Narshe).
+    fn six_commands(&self, g: &Game, k: usize) -> Vec<(i32, String, bool)> {
+        let c = &g.s.party[k];
+        let me = &self.units[self.hero_at(k)];
+        let states: Vec<i32> = if self.mech.is_some() { vec![53] } else { vec![] };
+        let mut out = Vec::new();
+        for n in 1..=6 {
+            let id = g.d.i("character_status", c.cid, &format!("command_id{n}"));
+            if id <= 0 {
+                continue;
+            }
+            // Relics that change a command (function 61: Dragoon Boots make
+            // Attack Jump, Brigand's Glove Steal Mug, Soul of Thamasa Magic
+            // Dualcast …).
+            let id = c.gear.iter().filter_map(|&gc| match g.d.kind(gc) {
+                Kind::Armor(a) => g.d.functions(g.d.i("armor", a, "wear_function_group_id")).into_iter().find(|f| f[0] == 61 && f[1] == id).map(|f| f[2]),
+                _ => None,
+            }).next().unwrap_or(id);
+            let (rt, v1, v2) = (g.d.i("command", id, "release_type"), g.d.i("command", id, "release_value1"), g.d.i("command", id, "release_value2"));
+            let shown = match rt {
+                3 => states.contains(&v1),
+                5 => !states.contains(&v1) && !(v2 > 0 && states.contains(&v2)),
+                _ => true,
+            } && (self.mech.is_none() || matches!(id, 3 | 26));
+            if !shown {
+                continue;
+            }
+            let group = g.d.i("command", id, "ability_group_id");
+            let usable = match id {
+                1 | 2 | 3 | 5 | 10 | 11 | 19 | 26 | 27 | 29 => true,
+                23 => g.s.kills.keys().any(|&m| g.d.i("monster", m, "rage_ability_random_group_id") > 0),
+                7 | 31 => (c.known.iter().any(|&a| g.d.i("ability", a, "ability_group_id") == 1) || self.summon_of(g, k) > 0) && !me.has(SILENCE()),
+                12 | 15 | 17 | 22 => c.known.iter().any(|&a| g.d.i("ability", a, "ability_group_id") == group),
+                13 => !self.throwables(g).is_empty(),
+                14 => !self.tools(g).is_empty(),
+                21 => g.s.gil > 0,
+                25 => self.last_hero.is_some(),
+                8 | 9 | 16 | 18 | 20 | 28 | 30 => true,
+                _ => false,
+            };
+            out.push((id, g.d.msg(g.d.s("command", id, "mes_id_name")).to_string(), usable));
+        }
+        out
+    }
+    /// FFVI: what Shadow can throw (weapons and scrolls marked throwable).
+    fn throwables(&self, g: &Game) -> Vec<(i32, i32)> {
+        let d = &g.d;
+        g.s.items.iter().filter(|i| match d.kind(i.0) {
+            Kind::Weapon(w) => d.i("weapon", w, "throw_flag") == 1,
+            Kind::Item(v) => d.i("item", v, "throw_flag") == 1,
+            _ => false,
+        }).copied().collect()
+    }
+    /// FFVI: Edgar's machines in the bag (`item.machine_flag`).
+    fn tools(&self, g: &Game) -> Vec<(i32, i32)> {
+        let d = &g.d;
+        g.s.items.iter().filter(|i| matches!(d.kind(i.0), Kind::Item(v) if d.i("item", v, "machine_flag") == 1)).copied().collect()
+    }
+    /// A list of things from the bag (Throw, Tools); the one chosen.
+    fn pick_from_bag(&mut self, g: &mut Game, list: &[(i32, i32)]) -> Option<i32> {
+        if list.is_empty() {
+            g.no_sound();
+            return None;
+        }
+        let mut sel = 0usize;
+        loop {
+            self.draw(g);
+            g.hi.window(20, 60, 600, 272);
+            let top = (sel / 2).saturating_sub(7);
+            for (n, it) in list.iter().enumerate().skip(top * 2).take(16) {
+                let (x, y) = (70 + (n % 2) as i32 * 285, 78 + ((n / 2) - top) as i32 * 27);
+                let name = g.d.name(it.0).to_string();
+                g.label(x, y, &name, WHITE);
+                g.hi.text_r(x + 236, y, &it.1.to_string(), WHITE);
+            }
+            g.finger(66 + (sel % 2) as i32 * 285, 78 + ((sel / 2) - top) as i32 * 27);
+            let t = g.d.info(list[sel].0).to_string();
+            g.hi.text(40, 304, &t, YELLOW);
+            g.end_frame();
+            let nav = g.nav();
+            let was = sel;
+            if nav & pad::UP != 0 && sel >= 2 {
+                sel -= 2;
+            }
+            if nav & pad::DOWN != 0 && sel + 2 < list.len() {
+                sel += 2;
+            }
+            if nav & (pad::LEFT | pad::RIGHT) != 0 && (sel ^ 1) < list.len() {
+                sel ^= 1;
+            }
+            if was != sel {
+                g.move_sound();
+            }
+            if g.hit(pad::BACK) {
+                g.back_sound();
+                return None;
+            }
+            if g.hit(pad::OK) {
+                g.ok_sound();
+                return Some(list[sel].0);
+            }
+        }
+    }
+    /// FFVI: the summon of the esper member `k` holds, if not yet called
+    /// this fight.
+    fn summon_of(&self, g: &Game, k: usize) -> i32 {
+        let c = &g.s.party[k];
+        if c.esper == 0 || self.summoned.contains(&k) {
+            return 0;
+        }
+        crate::rules::esper_summon(&g.d, c.esper)
+    }
+    /// FFVI: a move from an ability group by its rates (Rage, Dance), at a
+    /// foe, or at the hero for moves on one's own side.
+    fn auto_move(&mut self, g: &mut Game, i: usize, grp: i32) -> Act {
+        let t = g.d.t("ability_random_group");
+        let rows: Vec<i32> = t.ids.iter().copied().filter(|&r| t.i(r, "group_id") == grp).collect();
+        let foes = self.foes_up();
+        let foe = if foes.is_empty() { i } else { foes[g.rng.range(0, foes.len() as i32 - 1) as usize] };
+        if rows.is_empty() {
+            return Act::Attack(foe);
+        }
+        let w: Vec<i32> = rows.iter().map(|&r| t.i(r, "invocation_rate").max(1)).collect();
+        let ab = t.i(rows[g.rng.weighted(&w)], "ability_id");
+        if ab <= 1 {
+            return Act::Attack(foe);
+        }
+        let mine = matches!(wide(&g.d, g.d.i("ability", ab, "battle_renge_id")), 1 | 2 | 5);
+        Act::Cast { ab, target: if mine { i } else { foe }, level: CMD_CAST }
+    }
+    /// A plain list of names, two to a row; the one chosen.
+    fn pick_names(&mut self, g: &mut Game, names: &[String]) -> Option<usize> {
+        if names.is_empty() {
+            g.no_sound();
+            return None;
+        }
+        let mut sel = 0usize;
+        loop {
+            self.draw(g);
+            g.hi.window(20, 60, 600, 272);
+            let top = (sel / 2).saturating_sub(8);
+            for (n, name) in names.iter().enumerate().skip(top * 2).take(18) {
+                let (x, y) = (70 + (n % 2) as i32 * 285, 78 + ((n / 2) - top) as i32 * 27);
+                g.label(x, y, name, WHITE);
+            }
+            g.finger(66 + (sel % 2) as i32 * 285, 78 + ((sel / 2) - top) as i32 * 27);
+            g.end_frame();
+            let nav = g.nav();
+            let was = sel;
+            if nav & pad::UP != 0 && sel >= 2 {
+                sel -= 2;
+            }
+            if nav & pad::DOWN != 0 && sel + 2 < names.len() {
+                sel += 2;
+            }
+            if nav & (pad::LEFT | pad::RIGHT) != 0 && (sel ^ 1) < names.len() {
+                sel ^= 1;
+            }
+            if was != sel {
+                g.move_sound();
+            }
+            if g.hit(pad::BACK) {
+                g.back_sound();
+                return None;
+            }
+            if g.hit(pad::OK) {
+                g.ok_sound();
+                return Some(sel);
+            }
+        }
+    }
+    /// Cyan's gauge: it climbs through the techniques he knows; OK picks the
+    /// one it has reached.
+    fn bushido_gauge(&mut self, g: &mut Game, techs: &[i32]) -> Option<i32> {
+        if techs.is_empty() {
+            g.no_sound();
+            return None;
+        }
+        let mut t = 0.0f32;
+        loop {
+            let lv = ((t / BUSHIDO_STEP) as usize).min(techs.len() - 1);
+            self.draw(g);
+            g.hi.window(120, 60, 400, 96);
+            for n in 0..techs.len() {
+                let c = if n <= lv { YELLOW } else { 0xff404040 };
+                g.hi.fill(140 + n as i32 * 45, 80, 40, 16, c);
+            }
+            let name = g.d.ability_name(techs[lv]);
+            g.hi.text_c(320, 112, &name, WHITE);
+            g.end_frame();
+            t += g.dt;
+            if g.hit(pad::BACK) {
+                g.back_sound();
+                return None;
+            }
+            if g.hit(pad::OK) {
+                g.ok_sound();
+                return Some(techs[lv]);
+            }
+        }
+    }
+    /// Setzer's reels: each turns until OK stops it.  Three alike: 7s
+    /// Joker's Death, chocobos Chocobo Stampede, airships Dive Bomb, bars
+    /// Prismatic Flash, diamonds Mysidian Rabbit; otherwise nothing.  The
+    /// symbols and their wins are our reading; the original's reel
+    /// pictures and weights are in its code.
+    fn slot_reels(&mut self, g: &mut Game) -> Option<i32> {
+        const SYMBOLS: [&str; 5] = ["7", "BAR", "CHOCOBO", "AIRSHIP", "DIAMOND"];
+        const WINS: [i32; 5] = [215, 213, 211, 212, 210];
+        let mut stopped: Vec<usize> = Vec::new();
+        let mut t = 0.0f32;
+        loop {
+            let spin = (t / SLOT_STEP) as usize;
+            self.draw(g);
+            g.hi.window(110, 60, 420, 90);
+            for r in 0..3 {
+                let s = stopped.get(r).copied().unwrap_or((spin + r * 2) % SYMBOLS.len());
+                g.hi.window(130 + r as i32 * 132, 78, 120, 54);
+                g.hi.text_c(190 + r as i32 * 132, 96, SYMBOLS[s], if r < stopped.len() { YELLOW } else { WHITE });
+            }
+            g.end_frame();
+            t += g.dt;
+            if stopped.is_empty() && g.hit(pad::BACK) {
+                g.back_sound();
+                return None;
+            }
+            if g.hit(pad::OK) {
+                g.ok_sound();
+                stopped.push((spin + stopped.len() * 2) % SYMBOLS.len());
+                if stopped.len() == 3 {
+                    self.pause(g, 0.4);
+                    return Some(if stopped.iter().all(|&s| s == stopped[0]) { WINS[stopped[0]] } else { 0 });
+                }
+            }
+        }
+    }
+    /// What a chosen FFVI command asks for next.
+    fn six_order(&mut self, g: &mut Game, k: usize, id: i32) -> Option<Act> {
+        let me = self.hero_at(k);
+        match id {
+            // Row: the hero steps to the other row at once; Defend guards.
+            5 => {
+                let u = &mut self.units[me];
+                u.six.back = !u.six.back;
+                u.x += if u.six.back { 12 } else { -12 };
+                g.s.party[k].back = u.six.back;
+                Some(Act::Nothing)
+            }
+            2 => Some(Act::Defend),
+            1 => self.pick_target(g, 3, None).map(Act::Attack),
+            3 => self.pick_item(g, k),
+            10 | 11 => self.pick_target(g, 3, None).map(|t| Act::Steal { target: t, mug: id == 11 }),
+            26 => self.pick_tek(g, k),
+            7 => self.pick_mp_spell(g, k),
+            // Dualcast: two spells, one after the other in the same turn.
+            31 => {
+                let first = self.pick_mp_spell(g, k)?;
+                let second = self.pick_mp_spell(g, k)?;
+                self.twin.retain(|t| t.0 != me);
+                self.twin.push((me, me, second));
+                Some(first)
+            }
+            // Possess: the hero and a monster (not a boss) are both gone.
+            29 => self.pick_target(g, 3, None).map(|t| Act::Cast { ab: g.d.i("command", 29, "ability_id"), target: t, level: CMD_CAST }),
+            // Control: a monster (not a boss) is won over (70%, estimated)
+            // and makes one of its own moves (its `command_group`) at whom
+            // the player points, right after.  Ours controls it for that one
+            // move; the original keeps it until the hero is hurt.
+            19 => {
+                let t = self.pick_target(g, 3, None)?;
+                let ty = g.d.i("monster", self.units[t].monster, "command_group_type");
+                let cg = g.d.t("command_group");
+                let moves: Vec<i32> = cg.ids.iter().filter(|&&r| cg.i(r, "group_type") == ty).map(|&r| g.d.i("command", cg.i(r, "command_id"), "ability_id")).filter(|&a| a > 0).collect();
+                let won = !self.units[t].boss && !moves.is_empty() && g.rng.range(0, 99) < 70;
+                if !won {
+                    self.banner = g.d.sys(17).to_string();
+                    self.pause(g, 0.8);
+                    self.banner.clear();
+                    return Some(Act::Nothing);
+                }
+                let names: Vec<String> = moves.iter().map(|&a| if a == 1 { g.d.msg(g.d.s("command", 1, "mes_id_name")).to_string() } else { g.d.ability_name(a) }).collect();
+                let pick = self.pick_names(g, &names)?;
+                let ab = moves[pick];
+                let range = wide(&g.d, g.d.i("ability", ab, "battle_renge_id"));
+                let at = if matches!(range, 1 | 2) { self.pick_target(g, 1, Some(me))? } else { self.pick_target(g, 3, None)? };
+                let a = if ab == 1 { Act::Attack(at) } else { Act::Cast { ab, target: at, level: CMD_CAST } };
+                self.twin.push((me, t, a));
+                Some(Act::Nothing)
+            }
+            // Rage: Gau takes up a beaten monster's ways and fights alone
+            // with its moves (`rage_ability_random_group_id`) to the end of
+            // the fight.  The original learns rages by Leap on the Veldt;
+            // ours offers the monsters already beaten.
+            23 => {
+                let mut list: Vec<i32> = g.s.kills.keys().copied().filter(|&m| g.d.i("monster", m, "rage_ability_random_group_id") > 0 && g.d.i("monster", m, "boss") == 0).collect();
+                list.sort();
+                list.dedup_by_key(|m| g.d.s("monster", *m, "mes_id_name").to_string());
+                let names: Vec<String> = list.iter().map(|&m| crate::data::strip(g.d.msg(g.d.s("monster", m, "mes_id_name")))).collect();
+                let pick = self.pick_names(g, &names)?;
+                let grp = g.d.i("monster", list[pick], "rage_ability_random_group_id");
+                self.auto.retain(|a| a.0 != me);
+                self.auto.push((me, grp));
+                Some(self.auto_move(g, me, grp))
+            }
+            // Dance: Mog dances on by himself, each turn a step of the
+            // dance chosen (ability_random_group 1-8 for dances 164-171).
+            22 => {
+                let list: Vec<i32> = g.s.party[k].known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == 6).collect();
+                let names: Vec<String> = list.iter().map(|&a| g.d.ability_name(a)).collect();
+                let pick = self.pick_names(g, &names)?;
+                let grp = list[pick] - 163;
+                self.auto.retain(|a| a.0 != me);
+                self.auto.push((me, grp));
+                Some(self.auto_move(g, me, grp))
+            }
+            // Bushido: the gauge fills, a level each half second (estimated),
+            // up to the highest technique Cyan knows; OK lets it go.
+            12 => {
+                let mut list: Vec<i32> = g.s.party[k].known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == 3).collect();
+                list.sort_by_key(|&a| g.d.i("ability", a, "ability_wait"));
+                let ab = self.bushido_gauge(g, &list)?;
+                let r = wide(&g.d, g.d.i("ability", ab, "battle_renge_id"));
+                let t = if matches!(r, 3 | 7) { self.pick_target(g, 3, None)? } else { self.foes_up().first().copied().unwrap_or(me) };
+                Some(Act::Cast { ab, target: t, level: CMD_CAST })
+            }
+            13 => {
+                let list = self.throwables(g);
+                let c = self.pick_from_bag(g, &list)?;
+                self.pick_target(g, 3, None).map(|t| Act::Throw { content: c, target: t })
+            }
+            14 => {
+                let list = self.tools(g);
+                let c = self.pick_from_bag(g, &list)?;
+                let r = match g.d.kind(c) {
+                    Kind::Item(v) => wide(&g.d, g.d.i("item", v, "battle_renge_id")),
+                    _ => 3,
+                };
+                self.pick_target(g, r, Some(me)).map(|t| Act::Tool { content: c, target: t })
+            }
+            18 => self.pick_target(g, 3, None).map(Act::Sketch),
+            30 => self.pick_target(g, 3, None).map(Act::Jump),
+            // Slot: three reels, each stopped with OK; three alike win.
+            20 => {
+                let ab = self.slot_reels(g)?;
+                if ab == 0 {
+                    return Some(Act::Nothing);
+                }
+                let t = self.foes_up().first().copied().unwrap_or(me);
+                Some(Act::Cast { ab, target: t, level: CMD_CAST })
+            }
+            // Mimic (Gogo): the last order any hero gave, again.
+            25 => self.last_hero,
+            // Gil Toss, Shock, Runic, Trance, Revert: the command's own
+            // ability (`command.ability_id`).
+            8 | 9 | 16 | 21 | 28 => {
+                let ab = g.d.i("command", id, "ability_id");
+                let r = wide(&g.d, g.d.i("ability", ab, "battle_renge_id"));
+                let t = if matches!(r, 3 | 7) { self.pick_target(g, 3, None)? } else if r == 5 { me } else { self.foes_up().first().copied().unwrap_or(me) };
+                Some(Act::Cast { ab, target: t, level: CMD_CAST })
+            }
+            // Pray: the command's own ability, on everyone.
+            27 => {
+                let ab = g.d.i("command", id, "ability_id");
+                Some(Act::Cast { ab, target: me, level: CMD_CAST })
+            }
+            id => {
+                let group = g.d.i("command", id, "ability_group_id");
+                let costs = g.d.i("command", id, "consume_type") == 1;
+                let list: Vec<i32> = g.s.party[k].known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == group).collect();
+                if costs {
+                    self.pick_list(g, k, Some((list, true)))
+                } else {
+                    self.pick_list(g, k, Some((list, false)))
+                }
             }
         }
     }
@@ -1508,7 +2384,7 @@ impl Battle {
             if !self.units[i].up() {
                 continue;
             }
-            if self.units[i].has(POISON) {
+            if self.units[i].has(POISON()) {
                 let n = (self.units[i].mhp / 16).max(1);
                 self.hurt(i, n);
                 self.pop(i, n.to_string(), GREEN);
@@ -1526,10 +2402,10 @@ impl Battle {
             let mut woke = Vec::new();
             for c in &mut self.units[i].cond {
                 c.1 += 1;
-                let v = match c.0 {
-                    SLEEP => 80,
-                    PARALYSIS => 10,
-                    CONFUSE => 25,
+                let v = match cond_kind(c.0) {
+                    Some(Cond::Sleep) => 80,
+                    Some(Cond::Paralysis) => 10,
+                    Some(Cond::Confuse) => 25,
                     _ => 0,
                 };
                 if v > 0 && g.rng.range(0, 99) < v {
@@ -1548,9 +2424,9 @@ impl Battle {
         u.hp = (u.hp - n).max(0);
         if u.hp == 0 {
             u.cond.clear();
-            u.cond.push((KO, 0));
+            u.cond.push((KO(), 0));
         } else if n > 0 {
-            u.cond.retain(|c| c.0 != SLEEP && c.0 != CONFUSE);
+            u.cond.retain(|c| c.0 != SLEEP() && c.0 != CONFUSE());
         }
     }
     fn inflict(&mut self, d: &Data, i: usize, c: i32) {
@@ -1573,9 +2449,9 @@ impl Battle {
             u.mhp += 200;
             u.hp += 200;
         }
-        if c == KO || (c == STONE && u.hero.is_none()) {
+        if c == KO() || (c == STONE() && u.hero.is_none()) {
             u.hp = 0;
-            u.cond = vec![(KO, 0)];
+            u.cond = vec![(KO(), 0)];
         }
         let _ = d;
     }
@@ -1588,24 +2464,323 @@ impl Battle {
         }
         let w: Vec<i32> = heroes.iter().map(|&h| [100, 50, 25, 25][self.units[h].hero.unwrap().min(3)]).collect();
         let target = heroes[g.rng.weighted(&w)];
-        if self.units[i].has(CONFUSE) {
+        if self.units[i].has(CONFUSE()) {
             let all: Vec<usize> = (0..self.units.len()).filter(|&k| k != i && self.units[k].up()).collect();
             return Act::Attack(all[g.rng.range(0, all.len() as i32 - 1) as usize]);
         }
         let ai = g.d.i("monster", self.units[i].monster, "script_id");
         let name = g.d.s("monster_ai_script", ai, "script_name").to_lowercase();
-        let table = std::fs::read(g.d.root.join("ai").join(format!("{name}.json"))).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()).and_then(|v| {
+        let script = std::fs::read(g.d.root.join("ai").join(format!("{name}.json"))).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
+        if g.d.game == 6 {
+            if let Some(v) = &script {
+                if let Some(mut acts) = self.six_script(g, i, v, Ev::Turn, target) {
+                    self.units[i].ai_acted = true;
+                    if acts.is_empty() {
+                        return Act::Nothing;
+                    }
+                    let first = acts.remove(0);
+                    self.extra.extend(acts.into_iter().map(|a| (i, a)));
+                    return first;
+                }
+            }
+        }
+        let table = script.and_then(|v| {
             let m = v["Mnemonics"].as_array()?.iter().find(|m| m["mnemonic"] == "Act")?.clone();
             let nums = |k: &str| -> Vec<i32> { m["operands"][k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as i32).collect() };
             Some((nums("iValues"), nums("rValues")))
         });
-        let Some((acts, rates)) = table else { return Act::Attack(target) };
+        let Some(t) = table else { return Act::Attack(target) };
+        self.ai_act(g, i, target, t)
+    }
+    /// The battle script of unit `i`, if its monster has one.
+    fn script_of(&self, g: &Game, i: usize) -> Option<serde_json::Value> {
+        let ai = g.d.i("monster", self.units[i].monster, "script_id");
+        let name = g.d.s("monster_ai_script", ai, "script_name").to_lowercase();
+        std::fs::read(g.d.root.join("ai").join(format!("{name}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok())
+    }
+    /// FFVI's battle scripts (docs/ff6/BATTLE.md, "Monster scripts").  The
+    /// script is read from the top each time the monster has a turn, is hit
+    /// or falls.  Condition lines jump to the line their last number names
+    /// when they hold (IsMyCondition 12 → its "混乱" (confused) label,
+    /// IsCheckHp, IsVariableComparison, DamagedJump, IsRecevieAbility …) and
+    /// fall through when not.  The first StartTable … EndTable reached holds
+    /// what the monster may do: Act and LoopAct on its turn, the
+    /// CounterAct family when hit, FinalAttackAct when it falls.  Several
+    /// Act lines in a table take turns (Vargas: attack, Gale Cut, attack).
+    /// Returns None when no table is reached.
+    fn six_script(&mut self, g: &mut Game, i: usize, v: &serde_json::Value, ev: Ev, target: usize) -> Option<Vec<Act>> {
+        let ms = v["Mnemonics"].as_array()?;
+        let nums = |m: &serde_json::Value, k: &str| -> Vec<i32> { m["operands"][k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0) as i32).collect() };
+        let hit = match ev {
+            Ev::Hit(h) => h,
+            _ => Struck::default(),
+        };
+        let mut pc = 0usize;
+        let mut table: Option<usize> = None;
+        let mut lines: Vec<(String, Vec<i32>, Vec<i32>)> = Vec::new();
+        // The words each line says as it is used (an Act's sValues).
+        let mut said: Vec<Vec<String>> = Vec::new();
+        for _ in 0..4096 {
+            let Some(m) = ms.get(pc) else { break };
+            pc += 1;
+            let name = m["mnemonic"].as_str().unwrap_or("");
+            let iv = nums(m, "iValues");
+            let rv = nums(m, "rValues");
+            let op = m["operands"]["sValues"].as_array().and_then(|s| s.iter().filter_map(|x| x.as_str()).find(|x| !x.is_empty()).map(str::to_string)).unwrap_or_default();
+            let a = |k: usize| iv.get(k).copied().unwrap_or(0);
+            let side = |s: i32| -> Vec<usize> { if s == 1 { self.heroes_up() } else { self.foes_up() } };
+            let holds = match name {
+                "IsMyCondition" => Some((self.units[i].has(a(0)), a(1))),
+                "IsNotCondition" => Some((!self.units[i].has(a(0)), a(1))),
+                "IsCheckHp" => Some((compare(self.units[i].hp, &op, a(0)), a(1))),
+                "IsVariableComparison" => Some((compare(self.units[i].ai_vars[a(0).clamp(0, 15) as usize], &op, a(1)), a(2))),
+                "IsOnlyAlive" => Some((self.foes_up() == vec![i], a(0))),
+                "IsTimerJump" => Some((self.clock - self.units[i].ai_timer >= rv.first().copied().unwrap_or(0) as f32, a(0))),
+                // [side, who, condition, line, 1 has it / 0 hasn't]: read as
+                // about the monster itself (estimated).
+                "IsCondition" => Some((self.units[i].has(a(2)) == (a(4) == 1), a(3))),
+                // Weak to element n now, and struck by element n (Number 024
+                // shifts its weakness when hit).
+                "IsWeakCheck" => Some((self.units[i].weak.contains(&a(0)), a(1))),
+                "IsReverseAttribute" => Some((hit.el != 0 && hit.el == a(0), a(1))),
+                "IsEnemyAttackJump" => Some((hit.by != usize::MAX, a(0))),
+                "IsEnemyUnitIndex" => Some((self.foes().position(|k| k == i) == Some(a(0).max(0) as usize), a(1))),
+                // [side, level, line]: the party's average level at most n (estimated).
+                "IsLevelCheck" => Some((g.s.average_level() <= a(1), a(2))),
+                // Condition row 24 is Reflect in FFVI.
+                "IsCheckEnemyConditionAllReflex" => Some((self.heroes_up().iter().all(|&k| self.units[k].has(24)), a(0))),
+                "IsCheckPlayerConditionAll" => Some((self.heroes_up().iter().all(|&k| self.units[k].has(a(0))), a(1))),
+                // Monsters' MP isn't spent in ours: the table's amount.
+                "IsCheckMp" => Some((compare(g.d.i("monster", self.units[i].monster, "mp"), &op, a(0)), a(1))),
+                // [side, slot, line, 2]: the monster in that place (counted
+                // from 1) has fallen (estimated reading).
+                "IsUnitAlive" => Some((self.foes().nth((a(1) - 1).max(0) as usize).is_some_and(|k| !self.units[k].up()) == (a(3) == 2), a(2))),
+                "IsGroupAlive" => Some((self.foes().filter(|&k| self.units[k].monster == self.units[i].monster).all(|k| self.units[k].up()), a(0))),
+                "IsUnitAliveCount" => Some((compare(side(a(0)).len() as i32, &op, a(1)), a(2))),
+                "IsCheckUnitStatus" => Some((side(a(0)).iter().chain(self.heroes().filter(|&h| a(0) == 1 && !self.units[h].up()).collect::<Vec<_>>().iter()).any(|&k| self.units[k].has(a(1))), a(3))),
+                "IsCheckPlayerId" => Some((self.heroes().any(|h| self.units[h].hero.is_some_and(|p| g.s.party.get(p).is_some_and(|c| c.cid == a(0)))), a(1))),
+                "IsCheckMonsterPTId" => Some((self.formation == a(0), a(1))),
+                "DamagedJump" => Some((hit.damaged, a(0))),
+                "IsRecevieAttackByHit" => Some((hit.damaged && hit.physical, a(0))),
+                "IsRecevieAbility" | "IsRecevieAbilitySystem" => Some((hit.by != usize::MAX && hit.ab == a(0), a(1))),
+                "IsRecevieItem" => Some((hit.item != 0 && hit.item == a(0), a(1))),
+                "IsCheckReceiveCommand" | "IsReceiveCommand" => Some((hit.kind != 0 && hit.kind == a(0), a(1))),
+                "IsCounterTypeId" => Some((hit.kind != 0 && (a(0) == 1 && hit.physical || a(0) == 2 && !hit.physical), a(1))),
+                _ => None,
+            };
+            if let Some((yes, to)) = holds {
+                if yes && to > 0 {
+                    pc = to as usize;
+                }
+                continue;
+            }
+            match name {
+                "JumpBattleAI" if a(0) > 0 => pc = a(0) as usize,
+                "JumpBattleAI" | "Exit" | "EndTable" => break,
+                "StartTable" => {
+                    table = Some(pc - 1);
+                    lines.clear();
+                    said.clear();
+                }
+                "VariableAssign" => self.units[i].ai_vars[a(0).clamp(0, 15) as usize] = a(1),
+                "ModeSet" => self.units[i].ai_mode = a(0),
+                "ModeCount" => self.units[i].ai_mode += 1,
+                "ExecMsg" => self.units[i].ai_msg_secs = rv.first().copied().unwrap_or(2).max(1) as f32,
+                "AttackAfterMes" if self.units[i].ai_after_said => {}
+                "AttackAfterMes" => self.units[i].ai_after = m["operands"]["sValues"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter(|x| !x.is_empty()).map(str::to_string).collect(),
+                "DeleteExecMsg" => {
+                    self.units[i].ai_after.clear();
+                    self.units[i].ai_msg_secs = 0.0;
+                }
+                // Every n seconds the variable goes up by one (estimated).
+                "TimerAddValiable" if a(1) > 0 && table.is_none() => {
+                    let k = a(0).clamp(0, 15) as usize;
+                    self.units[i].ai_vars[k] = (self.clock / a(1) as f32) as i32;
+                }
+                "ValueCalc" => {
+                    let k = a(0).clamp(0, 15) as usize;
+                    let v = &mut self.units[i].ai_vars[k];
+                    *v = if op.contains('－') || op.contains('-') { *v - a(1) } else { *v + a(1) };
+                }
+                _ if table.is_some() => {
+                    lines.push((name.to_string(), iv.clone(), rv.clone()));
+                    let words: Vec<String> = m["operands"]["sValues"].as_array().into_iter().flatten().filter_map(|x| x.as_str()).filter(|x| !x.is_empty() && g.d.has_msg(x)).map(str::to_string).collect();
+                    said.push(words);
+                }
+                _ => {}
+            }
+        }
+        let t = table?;
+        let pick = |g: &mut Game, abs: &[i32], rates: &[i32]| -> Option<i32> {
+            let n = abs.len().min(rates.len());
+            if n == 0 || rates[..n].iter().all(|&r| r <= 0) {
+                return abs.first().copied();
+            }
+            Some(abs[g.rng.weighted(&rates[..n])])
+        };
+        let mut chosen: Vec<(i32, usize)> = Vec::new();
+        match ev {
+            Ev::Turn => {
+                let first = !self.units[i].ai_acted;
+                // A timed move comes first once its seconds have gone by since
+                // the last one: [seconds, moves...] [0, rates...].
+                let timed = lines.iter().find(|l| l.0 == "TimerAttackAct" && self.clock - self.units[i].ai_timer >= l.1.first().copied().unwrap_or(0) as f32);
+                let turns: Vec<&(String, Vec<i32>, Vec<i32>)> = lines.iter().filter(|l| matches!(l.0.as_str(), "Act" | "LoopAct" | "ActForTarget" | "IsConditionAct") || first && matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
+                let opening: Vec<&&(String, Vec<i32>, Vec<i32>)> = turns.iter().filter(|l| matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
+                let line = if let Some(l) = timed {
+                    self.units[i].ai_timer = self.clock;
+                    Some(l)
+                } else if let Some(l) = opening.first() {
+                    Some(**l)
+                } else {
+                    let turns: Vec<_> = turns.into_iter().filter(|l| !l.0.starts_with("First")).collect();
+                    (!turns.is_empty()).then(|| {
+                        let r = self.units[i].ai_rot.iter().position(|x| x.0 == t);
+                        let k = r.map_or(0, |r| self.units[i].ai_rot[r].1) % turns.len();
+                        match r {
+                            Some(r) => self.units[i].ai_rot[r].1 = k + 1,
+                            None => self.units[i].ai_rot.push((t, 1)),
+                        }
+                        turns[k]
+                    })
+                };
+                if let Some(l) = line {
+                    // Its words first, if the script lets them show (ExecMsg).
+                    let k = lines.iter().position(|x| std::ptr::eq(x, l)).unwrap_or(usize::MAX);
+                    if let Some(words) = said.get(k).filter(|w| !w.is_empty()) {
+                        let secs = if self.units[i].ai_msg_secs > 0.0 { self.units[i].ai_msg_secs } else { 1.5 };
+                        for w in words.clone() {
+                            self.banner = crate::data::strip(g.d.msg(&w));
+                            self.wait(g, secs);
+                        }
+                        self.banner.clear();
+                    }
+                    let (name, iv, rv) = l;
+                    match name.as_str() {
+                        "LoopAct" | "FirstLoopAttackAct" => chosen.extend(iv.iter().map(|&ab| (ab, target))),
+                        "TimerAttackAct" => chosen.extend(pick(g, &iv[1.min(iv.len())..], &rv[1.min(rv.len())..]).map(|ab| (ab, target))),
+                        "ActForTarget" => chosen.push((iv.get(2).copied().unwrap_or(1), target)),
+                        "IsConditionAct" => {
+                            let who: Vec<usize> = if iv[0] == 1 { self.heroes().collect() } else { self.foes().collect() };
+                            if let Some(&k) = who.iter().find(|&&k| self.units[k].has(iv[1])) {
+                                chosen.push((iv.get(2).copied().unwrap_or(1), k));
+                            }
+                        }
+                        _ => chosen.extend(pick(g, iv, rv).map(|ab| (ab, target))),
+                    }
+                }
+            }
+            Ev::Hit(h) => {
+                let by = if h.by < self.units.len() { h.by } else { target };
+                let ok: Vec<&(String, Vec<i32>, Vec<i32>)> = lines
+                    .iter()
+                    .filter(|(n, iv, _)| match n.as_str() {
+                        "CounterAct" | "CounterActAll" | "CounterActRandom" | "CounterPlayerAct" | "AllActForCounter" => true,
+                        "DamagedCounterAct" => h.damaged,
+                        "CounterActByHit" => h.physical,
+                        "CounterActReceiveCommand" => h.kind == iv[0],
+                        "CounterActByAbility" => h.ab == iv[0],
+                        "CounterActAttribute" | "CounterActAttributeMultiAbility" => h.el != 0 && h.el == iv[0],
+                        "CounterActByForAiTypeId" => h.kind == iv[0],
+                        "CounterActAnyConditionTarget" => true,
+                        _ => false,
+                    })
+                    .collect();
+                if !ok.is_empty() {
+                    let r = self.units[i].ai_rot.iter().position(|x| x.0 == t + 100_000);
+                    let k = r.map_or(0, |r| self.units[i].ai_rot[r].1) % ok.len();
+                    match r {
+                        Some(r) => self.units[i].ai_rot[r].1 = k + 1,
+                        None => self.units[i].ai_rot.push((t + 100_000, 1)),
+                    }
+                    let (n, iv, rv) = ok[k];
+                    // Those naming a command or an ability put it first, with
+                    // a rate of 0.
+                    let skip = match n.as_str() {
+                        "CounterActReceiveCommand" | "CounterActByAbility" | "CounterActAttribute" | "CounterActAttributeMultiAbility" | "CounterActByForAiTypeId" => 1,
+                        "CounterActAnyConditionTarget" => 2,
+                        _ => 0,
+                    };
+                    let (abs, rates) = (&iv[skip.min(iv.len())..], &rv[skip.min(rv.len())..]);
+                    // [side, condition, moves...]: at someone of that side who
+                    // has the condition, else back at the striker.
+                    let at = if n == "CounterActAnyConditionTarget" {
+                        let who: Vec<usize> = if iv[0] == 1 { self.heroes_up() } else { self.foes_up() };
+                        who.into_iter().find(|&k| self.units[k].has(iv[1])).unwrap_or(by)
+                    } else {
+                        by
+                    };
+                    chosen.extend(pick(g, abs, rates).map(|ab| (ab, at)));
+                }
+            }
+            Ev::Death => {
+                for (n, iv, rv) in &lines {
+                    match n.as_str() {
+                        "FinalAttackAct" => chosen.extend(pick(g, iv, rv).map(|ab| (ab, target))),
+                        "FinalLoopAttackAct" => chosen.extend(iv.iter().map(|&ab| (ab, target))),
+                        _ => {}
+                    }
+                }
+            }
+        }
+        Some(chosen.into_iter().filter_map(|(ab, t)| self.ai_ability(g, i, t, ab)).collect())
+    }
+    /// What a monster's script line does after the battle so far: counters
+    /// from those a hero struck, last attacks from those who fell.
+    fn six_react(&mut self, g: &mut Game, i: usize, act: Act, before: &[(i32, Vec<(i32, i32)>, bool)], no_escape: bool) -> Option<Outcome> {
+        let mut hit = Struck { by: i, ..Struck::default() };
+        match act {
+            Act::Attack(_) | Act::Jump(_) | Act::Steal { .. } => (hit.kind, hit.ab, hit.physical) = (4, 1, true),
+            Act::Cast { ab, .. } => {
+                hit.ab = ab;
+                hit.el = g.d.i("ability", ab, "attribute_id");
+                hit.kind = if g.d.i("ability", ab, "ability_group_id") == 2 { 9 } else { 1 };
+            }
+            Act::Throw { content, .. } => (hit.kind, hit.ab, hit.item, hit.physical) = (2, 10, crate::data::kind_value(g.d.kind(content)), true),
+            Act::Tool { content, .. } | Act::Item { content, .. } => (hit.kind, hit.item) = (2, crate::data::kind_value(g.d.kind(content))),
+            _ => return None,
+        }
+        for k in self.foes().collect::<Vec<_>>() {
+            let Some((hp0, c0, up0)) = before.get(k) else { continue };
+            let u = &self.units[k];
+            let fell = *up0 && !u.up();
+            if !fell && (!*up0 || (u.hp == *hp0 && u.cond == *c0)) {
+                continue;
+            }
+            let ev = if fell { Ev::Death } else { Ev::Hit(Struck { damaged: u.hp < *hp0, ..hit }) };
+            if !fell && !u.can_act() {
+                continue;
+            }
+            let Some(v) = self.script_of(g, k) else { continue };
+            let acts = self.six_script(g, k, &v, ev, i).unwrap_or_default();
+            if std::env::var_os("FF1_TOUR").is_some() {
+                eprintln!("tour: {} answers {ev:?} with {acts:?}", self.units[k].name);
+            }
+            for a in acts {
+                if self.heroes_up().is_empty() {
+                    break;
+                }
+                if let Some(o) = self.act(g, k, a, no_escape) {
+                    return Some(o);
+                }
+            }
+        }
+        None
+    }
+    fn ai_act(&mut self, g: &mut Game, i: usize, target: usize, (acts, rates): (Vec<i32>, Vec<i32>)) -> Act {
         let n = acts.len().min(rates.len());
         if n == 0 {
             return Act::Attack(target);
         }
         let ab = acts[g.rng.weighted(&rates[..n])];
-        match ab {
+        self.ai_ability(g, i, target, ab).unwrap_or(Act::Nothing)
+    }
+    /// A monster's move by its ability number.  FFVI's 696 is "do nothing"
+    /// (no name, no effect; the scripts give it as the other half of
+    /// "counter 35% of the time").
+    fn ai_ability(&mut self, g: &mut Game, i: usize, target: usize, ab: i32) -> Option<Act> {
+        Some(match ab {
+            696 if g.d.game == 6 => return None,
             0 | 1 => Act::Attack(target),
             95 | 3 => {
                 // Only the weak think of running from stronger people.
@@ -1616,8 +2791,8 @@ impl Battle {
                 }
             }
             ab => {
-                if self.units[i].has(SILENCE) && g.d.i("ability", ab, "condition_group_id") == 4 {
-                    return Act::Attack(target);
+                if self.units[i].has(SILENCE()) && g.d.i("ability", ab, "condition_group_id") == 4 {
+                    return Some(Act::Attack(target));
                 }
                 let target = match g.d.i("ability", ab, "battle_renge_id") {
                     1 | 2 | 5 => i,
@@ -1625,20 +2800,111 @@ impl Battle {
                 };
                 Act::Cast { ab, target, level: -1 }
             }
-        }
+        })
     }
 
     /// Carries one action out.
     fn act(&mut self, g: &mut Game, i: usize, act: Act, no_escape: bool) -> Option<Outcome> {
         let hero = self.units[i].hero;
-        let act = if hero.is_some() && self.units[i].has(CONFUSE) {
+        let act = if hero.is_some() && self.units[i].has(CONFUSE()) {
             let all: Vec<usize> = (0..self.units.len()).filter(|&k| k != i && self.units[k].up()).collect();
             Act::Attack(all[g.rng.range(0, all.len() as i32 - 1) as usize])
         } else {
             act
         };
+        if hero.is_some() && g.d.game == 6 && !matches!(act, Act::Nothing | Act::Flee) {
+            self.last_hero = Some(act);
+        }
+        // FFVI's desperation attacks: a hero below 1/8 of their HP who
+        // attacks may, 1 time in 16 and once a battle, use their own (Riot
+        // Blade … the 228-239 in the character's ability group; SNES rule,
+        // estimated).
+        let act = match (act, hero) {
+            (Act::Attack(t), Some(h)) if g.d.game == 6 && !self.desperate && self.mech.is_none() && self.units[i].hp * 8 < self.units[i].mhp && self.units[t].hero.is_none() && g.rng.range(0, 15) == 0 => {
+                let grp = g.d.i("character_status", g.s.party[h].cid, "ability_random_group_id");
+                let t2 = g.d.t("ability_random_group");
+                match t2.ids.iter().map(|&r| t2.i(r, "ability_id")).find(|&a| t2.ids.iter().any(|&r| t2.i(r, "group_id") == grp && t2.i(r, "ability_id") == a) && (228..=239).contains(&a)) {
+                    Some(ab) => {
+                        self.desperate = true;
+                        Act::Cast { ab, target: t, level: -1 }
+                    }
+                    None => act,
+                }
+            }
+            _ => act,
+        };
         match act {
             Act::Nothing | Act::Defend => {}
+            Act::Tool { content, target } => self.use_thing(g, i, content, target, false),
+            Act::Throw { content, target } => {
+                if !g.s.take(content, 1) {
+                    return None;
+                }
+                if let Kind::Weapon(w) = g.d.kind(content) {
+                    // A thrown blade: a blow with its battle power, half
+                    // again as hard as wielding it (estimated).
+                    let mut a = self.units[i].clone();
+                    a.six.bp = g.d.i("weapon", w, "attack") * 3 / 2;
+                    self.step_out(g, i, true);
+                    self.banner = g.d.plain_name(content);
+                    self.pause(g, 0.3);
+                    self.banner.clear();
+                    let t = if self.units[target].up() { target } else { self.foes_up().first().copied()? };
+                    let h = six_physical(&g.d, &mut g.rng, &a, &self.units[t]);
+                    self.land(g, t, h.hits, h.dmg);
+                    self.step_out(g, i, false);
+                } else {
+                    self.use_thing(g, i, content, target, true);
+                }
+            }
+            Act::Jump(target) => {
+                let mut t = if self.units[target].up() { target } else { self.foes_up().first().copied()? };
+                let mut a = self.units[i].clone();
+                a.six.bp = a.six.bp * 3 / 2;
+                // Up out of sight, then down on the foe; the Dragon Horn
+                // comes down two to four times on foes at random (SNES-like,
+                // estimated).
+                let horn = self.units[i].hero.is_some_and(|h| g.s.party[h].wears(&g.d, crate::rules::relic::DRAGON_HORN) > 0);
+                let falls = if horn { g.rng.range(2, 4) } else { 1 };
+                self.step_out(g, i, true);
+                self.units[i].fade = 0.0;
+                self.pause(g, 0.5);
+                for n in 0..falls {
+                    if n > 0 {
+                        let foes = self.foes_up();
+                        let Some(&k) = foes.get(g.rng.range(0, foes.len() as i32 - 1).max(0) as usize) else { break };
+                        t = k;
+                        self.pause(g, 0.3);
+                    }
+                    let h = six_physical(&g.d, &mut g.rng, &a, &self.units[t]);
+                    self.land(g, t, h.hits.max(1), h.dmg);
+                }
+                self.units[i].fade = 1.0;
+                self.step_out(g, i, false);
+            }
+            Act::Sketch(target) => {
+                // One of the two moves the monster's group gives (its
+                // `release_ability_random_group_id`), by their rates.
+                let grp = g.d.i("monster", self.units[target].monster, "release_ability_random_group_id");
+                let t = g.d.t("ability_random_group");
+                let rows: Vec<i32> = t.ids.iter().copied().filter(|&r| t.i(r, "group_id") == grp).collect();
+                if rows.is_empty() || self.units[target].boss {
+                    self.banner = g.d.sys(17).to_string();
+                    self.pause(g, 0.8);
+                    self.banner.clear();
+                    return None;
+                }
+                let w: Vec<i32> = rows.iter().map(|&r| t.i(r, "invocation_rate").max(1)).collect();
+                let ab = t.i(rows[g.rng.weighted(&w)], "ability_id");
+                let foe = self.foes_up().first().copied().unwrap_or(target);
+                let to = if ab == 1 { foe } else { target };
+                if ab == 1 {
+                    let h = six_physical(&g.d, &mut g.rng, &self.units[i], &self.units[to]);
+                    self.land(g, to, h.hits, h.dmg);
+                } else {
+                    self.cast(g, i, ab, to, None);
+                }
+            }
             Act::Flee => {
                 if hero.is_none() {
                     self.units[i].gone = true;
@@ -1667,24 +2933,28 @@ impl Battle {
                 self.banner.clear();
             }
             Act::Attack(t) => self.attack(g, i, t),
+            Act::Steal { target, mug } => self.steal(g, i, target, mug),
             Act::Cast { ab, target, level } => {
                 // The later games pay with MP (`ability.use_value`).
                 if let (Some(h), true) = (hero, level == MP_CAST) {
-                    if self.units[i].has(SILENCE) {
+                    if self.units[i].has(SILENCE()) {
                         self.banner = g.d.sys(65).to_string();
                         self.pause(g, 0.8);
                         self.banner.clear();
                         return None;
                     }
-                    let cost = g.d.i("ability", ab, "use_value");
+                    let cost = g.s.party[h].mp_cost(&g.d, g.d.i("ability", ab, "use_value"));
                     let c = &mut g.s.party[h];
                     if c.mp < cost {
                         return None;
                     }
                     c.mp -= cost;
+                    if g.d.game == 6 && g.d.i("ability", ab, "ability_group_id") == 2 {
+                        self.summoned.push(h);
+                    }
                 }
                 if let (Some(h), true) = (hero, level >= 0) {
-                    if self.units[i].has(SILENCE) {
+                    if self.units[i].has(SILENCE()) {
                         self.banner = g.d.sys(65).to_string();
                         self.pause(g, 0.8);
                         self.banner.clear();
@@ -1717,7 +2987,7 @@ impl Battle {
                 self.step_out(g, i, true);
                 self.banner = g.d.plain_name(content);
                 self.units[i].pose = "Win_00";
-                self.effect(g, g.d.i("item", it, "attle_effect_asset_id"), i, &[target]);
+                self.effect(g, g.d.i("item", it, "battle_effect_asset_id"), i, &[target]);
                 let (fg, v) = (g.d.i("item", it, "battle_function_group_id"), g.d.i("item", it, "standard_value"));
                 self.apply(g, i, target, 0, fg, v);
                 self.units[i].pose = "Default_00";
@@ -1727,6 +2997,47 @@ impl Battle {
             }
         }
         None
+    }
+    /// A blow's outcome on `t`: a miss, or the damage shown.
+    fn land(&mut self, g: &mut Game, t: usize, hits: i32, dmg: i32) {
+        if hits == 0 {
+            self.pop(t, g.d.sys(40).to_string(), GREY);
+        } else {
+            self.hurt(t, dmg);
+            self.units[t].blink = 0.35;
+            self.pop(t, dmg.to_string(), WHITE);
+            if !self.units[t].up() && self.units[t].hero.is_none() {
+                self.death_sound(g, t);
+            }
+        }
+        self.wait(g, POP_SECS);
+    }
+    /// An item or machine used on its target(s): all foes for ranges that
+    /// reach them all (FFVI's Bioblaster, Auto Crossbow).  `spend` takes one
+    /// from the bag first (Throw's scrolls); a tool is kept.
+    fn use_thing(&mut self, g: &mut Game, i: usize, content: i32, target: usize, spend: bool) {
+        let Kind::Item(it) = g.d.kind(content) else { return };
+        if spend && !g.s.take(content, 1) {
+            return;
+        }
+        let r = wide(&g.d, g.d.i("item", it, "battle_renge_id"));
+        let mine = self.units[i].hero.is_some();
+        let targets = if r == 4 { if mine { self.foes_up() } else { self.heroes_up() } } else { vec![target] };
+        if targets.is_empty() {
+            return;
+        }
+        self.step_out(g, i, true);
+        self.banner = g.d.plain_name(content);
+        self.units[i].pose = "Win_00";
+        self.effect(g, g.d.i("item", it, "battle_effect_asset_id"), i, &targets);
+        let (fg, v) = (g.d.i("item", it, "battle_function_group_id"), g.d.i("item", it, "standard_value"));
+        for &t in &targets {
+            self.apply(g, i, t, 0, fg, v);
+        }
+        self.units[i].pose = "Default_00";
+        self.pause(g, 0.6);
+        self.banner.clear();
+        self.step_out(g, i, false);
     }
     /// Moves a figure sideways to `to` over six frames.
     fn slide_to(&mut self, g: &mut Game, i: usize, to: f32) {
@@ -1884,15 +3195,49 @@ impl Battle {
     }
     fn name_condition(&mut self, g: &Game, t: usize, c: i32) {
         let k = g.d.s("condition", c, "mes_id_name").to_string();
-        let s = match c {
-            CONFUSE => g.d.sys(336).to_string(),
-            STONE => g.d.sys(33).to_string(),
+        let s = match cond_kind(c) {
+            Some(Cond::Confuse) => g.d.sys(336).to_string(),
+            Some(Cond::Stone) => g.d.sys(33).to_string(),
             _ if k != "None" => crate::data::strip(g.d.msg(&k)),
             _ => return,
         };
         self.pop(t, s, YELLOW);
     }
     fn cast(&mut self, g: &mut Game, i: usize, ab: i32, target: usize, shown: Option<String>) {
+        // FFVI's monster-only moves of function 46 change the monster itself
+        // and say so with the system text of their number: 52-59 "Now
+        // immune to fire / ice / lightning / poison / wind / holy energy /
+        // earth / water" (the element is no longer a weakness and does no
+        // harm).  Other numbers only show their words.
+        let fs = g.d.functions(g.d.i("ability", ab, "battle_function_group_id"));
+        if g.d.game == 6 && !fs.is_empty() && fs.iter().all(|f| f[0] == 46) {
+            if let Some(&el) = [1, 2, 3, 6, 8, 7, 4, 5].get((fs[0][1] - 52) as usize).filter(|_| (52..=59).contains(&fs[0][1])) {
+                let u = &mut self.units[i];
+                u.weak.retain(|&e| e != el);
+                if !u.resist.contains(&el) {
+                    u.resist.push(el);
+                }
+            }
+            let k = format!("MSG_SYSTEM_{:03}", fs[0][1]);
+            if g.d.has_msg(&k) && !g.d.msg(&k).contains('(') {
+                self.banner = g.d.msg(&k).to_string();
+                self.wait(g, 1.2);
+                self.banner.clear();
+            }
+            return;
+        }
+        // FFVI's Possess: the hero and the monster (not a boss) both go.
+        if g.d.game == 6 && ab == g.d.i("command", 29, "ability_id") && self.units[i].hero.is_some() {
+            if self.units[target].boss || !self.units[target].up() {
+                self.pop(target, g.d.sys(17).to_string(), GREY);
+                return;
+            }
+            let hp = self.units[target].hp;
+            self.land(g, target, 1, hp);
+            self.units[i].gone = true;
+            self.units[i].hp = 0;
+            return;
+        }
         let d = &g.d;
         let range = wide(d, d.i("ability", ab, "battle_renge_id"));
         let mine = self.units[i].hero.is_some();
@@ -1948,6 +3293,16 @@ impl Battle {
     /// Applies a spell's or an item's effects to one target.
     fn apply(&mut self, g: &mut Game, i: usize, t: usize, ab: i32, fg: i32, power: i32) {
         let mut done = false;
+        // FFVI's Lv. 3/4/5 Lore only reach those whose level is a multiple
+        // of it (`process_prog` LEVEL3, LEVEL4, LEVEL5).
+        if g.d.game == 6 {
+            if let Some(n) = g.d.s("ability", ab, "process_prog").strip_prefix("LEVEL").and_then(|n| n.parse::<i32>().ok()) {
+                if self.units[t].lv.max(1) % n != 0 {
+                    self.pop(t, g.d.sys(40).to_string(), GREY);
+                    return;
+                }
+            }
+        }
         for f in g.d.functions(fg) {
             match f[0] {
                 1 => {
@@ -1963,7 +3318,7 @@ impl Battle {
                         }
                         continue;
                     }
-                    if self.units[t].has(STONE) || (self.units[t].hp <= 0 && !done) {
+                    if self.units[t].has(STONE()) || (self.units[t].hp <= 0 && !done) {
                         continue;
                     }
                     let n = if f[1] == 1 {
@@ -2010,7 +3365,7 @@ impl Battle {
                             if !good {
                                 self.name_condition(g, t, c);
                             }
-                            if c == KO && self.units[t].hero.is_none() {
+                            if c == KO() && self.units[t].hero.is_none() {
                                 g.se(15);
                             }
                         }
@@ -2023,10 +3378,10 @@ impl Battle {
                     let u = &mut self.units[t];
                     let had = u.has(f[1]);
                     u.cond.retain(|c| c.0 != f[1]);
-                    if f[1] == KO && had {
+                    if f[1] == KO() && had {
                         u.hp = 0;
                         done = true;
-                    } else if f[1] == KO {
+                    } else if f[1] == KO() {
                         // Nobody to wake: the cure after it does not apply either.
                         break;
                     } else {
@@ -2042,7 +3397,7 @@ impl Battle {
                 // stronger by the ability's own routine ("multiply" by
                 // data_a percent).
                 2 if g.d.game != 1 => {
-                    if self.units[t].has(STONE) || !self.units[t].up() {
+                    if self.units[t].has(STONE()) || !self.units[t].up() {
                         continue;
                     }
                     let h = physical(&g.d, &mut g.rng, &self.units[i], &self.units[t]);
@@ -2067,7 +3422,13 @@ impl Battle {
                 // by the usual reckoning; the others are not done yet.
                 23 if g.d.game != 1 => {
                     let prog = g.d.s("ability", ab, "process_prog").to_string();
-                    if g.d.game == 6 || self.units[t].has(STONE) {
+                    if g.d.game == 6 {
+                        if self.units[t].up() && !self.units[t].has(STONE()) {
+                            done |= self.six_routine(g, i, t, &prog, power);
+                        }
+                        continue;
+                    }
+                    if self.units[t].has(STONE()) {
                         continue;
                     }
                     if prog.contains("HEAL") && self.units[t].up() {
@@ -2099,9 +3460,9 @@ impl Battle {
                         done = true;
                     } else if !warded && self.units[t].hp <= 300 {
                         let c = match ab {
-                            52 => PARALYSIS,
-                            60 => DARK,
-                            _ => KO,
+                            52 => PARALYSIS(),
+                            60 => DARK(),
+                            _ => KO(),
                         };
                         self.inflict(&g.d, t, c);
                         self.name_condition(g, t, c);
@@ -2123,6 +3484,38 @@ impl Battle {
         }
     }
 
+    /// FFVI's own routines for abilities (`ability.process_prog`).  Those
+    /// with known rules: 1000 Needles (FixedDamage: 1000 × power), Traveler
+    /// (WALK_COUNT: steps ÷ power), Gil Toss (GIL_THROW: level × 30 gil
+    /// thrown, twice that in damage, shared by the foes).  True when it did
+    /// something.
+    fn six_routine(&mut self, g: &mut Game, i: usize, t: usize, prog: &str, power: i32) -> bool {
+        let n = match prog {
+            "FixedDamage" => 1000 * power.max(1),
+            "WALK_COUNT" => g.s.steps / power.max(1),
+            "GIL_THROW" => {
+                let foes = if self.units[i].hero.is_some() { self.foes_up().len() } else { self.heroes_up().len() }.max(1) as i32;
+                let cost = self.units[i].lv.max(1) * 30 / foes;
+                if self.units[i].hero.is_some() {
+                    if g.s.gil < cost {
+                        return false;
+                    }
+                    g.s.gil -= cost;
+                }
+                cost * 2
+            }
+            _ => return false,
+        }
+        .clamp(1, 9999);
+        self.hurt(t, n);
+        self.units[t].blink = 0.35;
+        self.pop(t, n.to_string(), WHITE);
+        if !self.units[t].up() && self.units[t].hero.is_none() {
+            self.death_sound(g, t);
+        }
+        true
+    }
+
     // ---- commands -------------------------------------------------------
     fn commands(&mut self, g: &mut Game, _no_escape: bool) -> Option<Vec<(usize, Act)>> {
         let n = g.s.party.len();
@@ -2131,8 +3524,8 @@ impl Battle {
         let mut back = false;
         while k < n {
             let i = self.hero_at(k);
-            if !self.units[i].can_act() || self.units[i].has(CONFUSE) {
-                acts[k] = Some(if self.units[i].has(CONFUSE) { Act::Attack(i) } else { Act::Nothing });
+            if !self.units[i].can_act() || self.units[i].has(CONFUSE()) {
+                acts[k] = Some(if self.units[i].has(CONFUSE()) { Act::Attack(i) } else { Act::Nothing });
                 if back {
                     if k == 0 {
                         back = false;
@@ -2191,6 +3584,10 @@ impl Battle {
             Act::Flee => g.d.sys(32).to_string(),
             Act::Cast { ab, .. } => g.d.plain_name(g.d.content_of_ability(ab)),
             Act::Item { content, .. } => g.d.plain_name(content),
+            Act::Steal { mug, .. } => g.d.msg(if mug { "MSG_CMD_NAME_07" } else { "MSG_CMD_NAME_06" }).to_string(),
+            Act::Tool { content, .. } | Act::Throw { content, .. } => g.d.plain_name(content),
+            Act::Jump(_) => g.d.msg("MSG_CMD_NAME_23").to_string(),
+            Act::Sketch(_) => g.d.msg("MSG_CMD_NAME_14").to_string(),
             Act::Nothing => String::new(),
         }
     }
@@ -2199,7 +3596,7 @@ impl Battle {
         let foes = self.foes_up();
         let first = foes.first().copied().unwrap_or(0);
         match self.last[k] {
-            Act::Cast { ab, target, level } if level == MP_CAST && g.s.party[k].mp >= g.d.i("ability", ab, "use_value") => {
+            Act::Cast { ab, target, level } if level == MP_CAST && g.s.party[k].mp >= g.s.party[k].mp_cost(&g.d, g.d.i("ability", ab, "use_value")) => {
                 let target = if self.units[target].hero.is_none() && !self.units[target].up() { first } else { target };
                 Act::Cast { ab, target, level }
             }
@@ -2209,6 +3606,15 @@ impl Battle {
             }
             Act::Defend => Act::Defend,
             Act::Item { content, target } if g.s.count(content) > 0 => Act::Item { content, target },
+            Act::Steal { target, mug } if self.units[target].up() => Act::Steal { target, mug },
+            Act::Tool { content, target } if g.s.count(content) > 0 => Act::Tool { content, target: if self.units[target].up() { target } else { first } },
+            Act::Throw { content, target } if g.s.count(content) > 0 => Act::Throw { content, target: if self.units[target].up() { target } else { first } },
+            Act::Jump(t) | Act::Sketch(t) if !self.units[t].up() => Act::Attack(first),
+            a @ (Act::Jump(_) | Act::Sketch(_)) => a,
+            Act::Cast { ab, target, level: CMD_CAST } => {
+                let target = if self.units[target].hero.is_none() && !self.units[target].up() { first } else { target };
+                Act::Cast { ab, target, level: CMD_CAST }
+            }
             Act::Cast { ab, target, level: TEK_CAST } => {
                 let target = if self.units[target].hero.is_none() && !self.units[target].up() { first } else { target };
                 Act::Cast { ab, target, level: TEK_CAST }
@@ -2218,26 +3624,42 @@ impl Battle {
             _ => Act::Attack(first),
         }
     }
-    fn ask(&mut self, g: &mut Game, k: usize, _can_back: bool) -> Option<Act> {
+    /// A hero's orders; the screen is named "command" meanwhile (for tours).
+    fn ask(&mut self, g: &mut Game, k: usize, can_back: bool) -> Option<Act> {
+        let keep = self.screen;
+        self.screen = "command";
+        let a = self.ask_orders(g, k, can_back);
+        self.screen = keep;
+        a
+    }
+    fn ask_orders(&mut self, g: &mut Game, k: usize, _can_back: bool) -> Option<Act> {
         let i = self.hero_at(k);
         self.active = Some(i);
         // The hero steps forward to take orders and back once given them
         // (owner, 2026-12-23), at the pace of the step before a swing.
         self.slide_to(g, i, -10.0);
         // The first page holds the usual orders, the second defending and flight.
-        let mut sel = self.mem[k].min(2);
+        let mut sel = if g.d.game == 6 { self.mem[k].min(self.six_commands(g, k).len().saturating_sub(1)) } else { self.mem[k].min(2) };
         let mut page = 0usize;
         let can_cast = g.s.party[k].spells.iter().flatten().any(|&s| s != 0);
         // The window slides in from the left, easing in and out (anim logs:
         // 53 dots of this screen in 0.26 s at every hero's turn).
         let mut slid = 0.0f32;
+        let mut run_held = 0.0f32;
         let r = loop {
             self.draw(g);
             let u = (slid / SLIDE_SECS).min(1.0);
             let dx = -(SLIDE_DOTS * (1.0 - u * u * (3.0 - 2.0 * u))).round() as i32;
             slid += g.dt * self.speed / 1.5;
-            let names: Vec<(String, bool)> = if page == 1 {
+            let six = if g.d.game == 6 && page == 0 { self.six_commands(g, k) } else { Vec::new() };
+            let names: Vec<(String, bool)> = if page == 1 && g.d.game == 6 {
+                // The original's second page holds Defend alone; running
+                // away is holding both shoulder buttons.
+                vec![(g.t(30), true)]
+            } else if page == 1 {
                 vec![(g.t(30), true), (g.t(32), true)]
+            } else if g.d.game == 6 {
+                six.iter().map(|c| (c.1.clone(), c.2)).collect()
             } else if self.mech.is_some() {
                 // In the armour: Magitek and items only (the original's
                 // menu; Attack gives way while it is ridden).
@@ -2249,9 +3671,12 @@ impl Battle {
             for (n, (t, ok)) in names.iter().enumerate() {
                 g.hi.text(34 + dx, WIN_Y + 13 + n as i32 * 22, t, if n == sel { YELLOW } else if *ok { WHITE } else { GREY });
             }
-            g.hi.tri(12 + dx, WIN_Y - 14, 8, 3, WHITE);
-            g.hi.text(20 + dx, WIN_Y - 21, &format!("{}/2", page + 1), WHITE);
-            g.hi.tri(64 + dx, WIN_Y - 14, 8, 1, WHITE);
+            // FFVI names no pages, only "More Commands" by the arrows' key.
+            if g.d.game != 6 {
+                g.hi.tri(12 + dx, WIN_Y - 14, 8, 3, WHITE);
+                g.hi.text(20 + dx, WIN_Y - 21, &format!("{}/2", page + 1), WHITE);
+                g.hi.tri(64 + dx, WIN_Y - 14, 8, 1, WHITE);
+            }
             let more = g.t(100);
             g.hi.text_on(100 + dx, WIN_Y - 21, &more, WHITE, 2, 0);
             g.key_cap(Key::Sides, 76 + dx, WIN_Y - 25);
@@ -2276,6 +3701,14 @@ impl Battle {
                 g.auto_battle = true;
                 break None;
             }
+            if g.d.game == 6 && g.held(pad::PGUP) && g.held(pad::PGDN) {
+                run_held += g.dt;
+                if run_held > 1.0 {
+                    break Some(Act::Flee);
+                }
+            } else {
+                run_held = 0.0;
+            }
             if g.hit(pad::BACK) {
                 g.back_sound();
                 break None;
@@ -2290,6 +3723,12 @@ impl Battle {
                     break Some(if sel == 0 { Act::Defend } else { Act::Flee });
                 }
                 self.mem[k] = sel;
+                if g.d.game == 6 {
+                    if let Some(a) = self.six_order(g, k, six[sel].0) {
+                        break Some(a);
+                    }
+                    continue;
+                }
                 let a = match sel {
                     0 if self.mech.is_some() => self.pick_tek(g, k),
                     0 => self.pick_target(g, 3, None).map(Act::Attack),
@@ -2371,6 +3810,16 @@ impl Battle {
     }
     /// FFII to FFVI: the spells a member knows, two to a row, with their MP cost.
     fn pick_mp_spell(&mut self, g: &mut Game, k: usize) -> Option<Act> {
+        if g.d.game == 6 {
+            // FFVI's Magic lists only magic, not Bushido, Blitz and the rest;
+            // the held esper's summon comes first, once a fight.
+            let mut list: Vec<i32> = g.s.party[k].known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == 1).collect();
+            match self.summon_of(g, k) {
+                0 => {}
+                s => list.insert(0, s),
+            }
+            return self.pick_list(g, k, Some((list, true)));
+        }
         self.pick_list(g, k, None)
     }
     /// FFVI's Magitek from the armour: free, its own list.
@@ -2378,18 +3827,28 @@ impl Battle {
         let c = &g.s.party[k];
         let all = matches!(c.job, 1 | 19);
         let list: Vec<i32> = if all { TEK_ALL.to_vec() } else { TEK_SOME.to_vec() };
-        self.pick_list(g, k, Some(list))
+        self.pick_list(g, k, Some((list, false)))
     }
-    /// Spells known, paid for with MP; or a free list of its own (Magitek).
-    fn pick_list(&mut self, g: &mut Game, k: usize, free: Option<Vec<i32>>) -> Option<Act> {
+    /// Spells known, paid for with MP; or a list of its own, paid for with
+    /// MP or free (`(list, costs)`: Magitek, Bushido, Blitz, Dance, Rage
+    /// are free, Lore costs MP).
+    fn pick_list(&mut self, g: &mut Game, k: usize, own: Option<(Vec<i32>, bool)>) -> Option<Act> {
+        let keep = self.screen;
+        self.screen = "spells";
+        let a = self.pick_list_in(g, k, own);
+        self.screen = keep;
+        a
+    }
+    fn pick_list_in(&mut self, g: &mut Game, k: usize, own: Option<(Vec<i32>, bool)>) -> Option<Act> {
         let mut sel = 0usize;
         let mut top = 0usize;
         const ROWS: usize = 8;
-        let tek = free.is_some();
+        let tek = own.as_ref().is_some_and(|o| !o.1);
+        let magitek = own.as_ref().is_some_and(|o| o.0.iter().all(|a| TEK_ALL.contains(a)) && !o.0.is_empty());
         loop {
             self.draw(g);
             let ch = g.s.party[k].clone();
-            let list = free.as_ref().unwrap_or(&ch.known);
+            let list = own.as_ref().map_or(&ch.known, |o| &o.0);
             g.hi.window(20, 60, 600, 272);
             if !tek {
                 g.hi.text(40, 70, &format!("{} {}/{}", g.d.sys(283), ch.mp, ch.mmp), CYAN);
@@ -2405,7 +3864,7 @@ impl Battle {
             }
             for (n, &s) in list.iter().enumerate().skip(top * 2).take((ROWS - 1) * 2) {
                 let (x, y) = (60 + (n % 2) as i32 * 290, 100 + (n / 2 - top) as i32 * 27);
-                let cost = if tek { 0 } else { g.d.i("ability", s, "use_value") };
+                let cost = if tek { 0 } else { ch.mp_cost(&g.d, g.d.i("ability", s, "use_value")) };
                 let usable = ch.mp >= cost && g.d.i("ability", s, "battle_function_group_id") > 0;
                 let name = g.d.name(g.d.content_of_ability(s)).to_string();
                 g.label(x, y, &name, if usable { WHITE } else { GREY });
@@ -2442,14 +3901,14 @@ impl Battle {
                     g.no_sound();
                     continue;
                 };
-                if !tek && (ch.mp < g.d.i("ability", s, "use_value") || self.units[self.hero_at(k)].has(SILENCE)) || g.d.i("ability", s, "battle_function_group_id") == 0 {
+                if !tek && (ch.mp < ch.mp_cost(&g.d, g.d.i("ability", s, "use_value")) || self.units[self.hero_at(k)].has(SILENCE())) || g.d.i("ability", s, "battle_function_group_id") == 0 {
                     g.no_sound();
                     continue;
                 }
                 g.ok_sound();
                 let r = g.d.i("ability", s, "battle_renge_id");
                 if let Some(t) = self.pick_target(g, r, Some(self.hero_at(k))) {
-                    return Some(Act::Cast { ab: s, target: t, level: if tek { TEK_CAST } else { MP_CAST } });
+                    return Some(Act::Cast { ab: s, target: t, level: if magitek { TEK_CAST } else if tek { CMD_CAST } else { MP_CAST } });
                 }
             }
         }
@@ -2513,7 +3972,7 @@ impl Battle {
                 return None;
             }
             if g.hit(pad::OK) {
-                if s == 0 || ch.charges[l] == 0 || g.d.i("ability", s, "battle_function_group_id") == 0 || self.units[self.hero_at(k)].has(SILENCE) {
+                if s == 0 || ch.charges[l] == 0 || g.d.i("ability", s, "battle_function_group_id") == 0 || self.units[self.hero_at(k)].has(SILENCE()) {
                     g.no_sound();
                     continue;
                 }
@@ -2591,6 +4050,7 @@ impl Battle {
     // ---- after the fight -------------------------------------------------
     fn victory(&mut self, g: &mut Game) {
         self.spoils = true;
+        self.screen = "results";
         g.auto_battle = false;
         match g.d.bgm_constant("BGM_BATTLE_WIN") {
             0 => {}
@@ -2598,7 +4058,7 @@ impl Battle {
         }
         for i in self.heroes_up() {
             self.units[i].pose = "Win_00";
-            self.units[i].cond.retain(|c| matches!(c.0, KO | STONE | POISON));
+            self.units[i].cond.retain(|c| [KO(), STONE(), POISON()].contains(&c.0));
         }
         let beaten: Vec<i32> = self.foes().filter(|&i| !self.units[i].gone).map(|i| self.units[i].monster).collect();
         let boost = |n: i32, k: i32| match k {
@@ -2628,16 +4088,40 @@ impl Battle {
         // Everyone's share, before and after.
         let mut grown: Vec<(usize, Char, Char, i32)> = Vec::new();
         for &h in &up {
-            g.s.party[h].hp = self.units[self.hero_at(h)].hp;
+            g.s.party[h].hp = self.units[self.hero_at(h)].hp.min(g.s.party[h].mhp);
             let before = g.s.party[h].clone();
+            // FFVI's Growth Egg doubles its wearer's share.
+            let mine = if g.s.party[h].wears(&g.d, crate::rules::relic::GROWTH_EGG) > 0 { each * 2 } else { each };
             let n = {
                 let (s, d, r) = (&mut g.s, &g.d, &mut g.rng);
-                s.party[h].gain_exp(d, each, r)
+                s.party[h].gain_exp(d, mine, r)
             };
             grown.push((h, before, g.s.party[h].clone(), n));
         }
+        // FFVI: Magic AP for the formation (`get_value`; `get_ap` is 0 in
+        // every row); each hero learns from the
+        // magicite they hold ("(CHA_N) learned (MAGC_N)!").
+        let mut learnt = Vec::new();
+        let ap = if g.d.game == 6 && !self.flags.contains(&11) { g.d.i("monster_party", self.formation, "get_value") } else { 0 };
+        if ap > 0 {
+            for &h in &up {
+                let got = {
+                    let (s, d) = (&mut g.s, &g.d);
+                    s.party[h].learn_from_esper(d, ap)
+                };
+                for ab in got {
+                    let name = g.d.plain_name(g.d.content_of_ability(ab));
+                    learnt.push(g.d.msg("MSG_SYSTEM_048").replace("(CHA_N)", &g.s.party[h].name).replace("(MAGC_N)", &name));
+                }
+            }
+        }
         self.pause(g, 0.9);
         self.share_out(g, gil, boost(exp, g.settings.exp), each, &grown);
+        if ap > 0 {
+            let head = format!("{}  {ap}", crate::data::strip(g.d.msg("MSG_SYSTEM_103")));
+            let lines = if learnt.is_empty() { vec![String::new()] } else { learnt };
+            self.results(g, &head, &lines);
+        }
         if !found.is_empty() {
             let t = g.t(25);
             self.results(g, &t, &found);

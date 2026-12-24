@@ -1510,6 +1510,328 @@
    "value": 0.283,
    "unit": "ratio",
    "source": "SWAV_ff0_se023_propeller.sab snd section"
+  },
+  {
+   "name": "FFVI ATB fill rate",
+   "group": "battle (FFVI)",
+   "value": "(speed + 20) / 411",
+   "unit": "gauge per second",
+   "source": "measured on the original: Locke speed 40 refills in about 6.85 s (2026-12-24)"
+  },
+  {
+   "name": "FFVI ATB pace by battle speed",
+   "group": "battle (FFVI)",
+   "value": "1, 1.5 or 2",
+   "unit": "x",
+   "estimated": true
+  },
+  {
+   "name": "FFVI ATB start (normal fight)",
+   "group": "battle (FFVI)",
+   "value": "0-0.6",
+   "unit": "gauge",
+   "estimated": true
+  },
+  {
+   "name": "FFVI end of round",
+   "group": "battle (FFVI)",
+   "value": 6,
+   "unit": "s",
+   "estimated": true
+  },
+  {
+   "name": "FFVI steal chance",
+   "group": "battle (FFVI)",
+   "value": "level + 50 - target level",
+   "unit": "% (>= 128 always)",
+   "source": "SNES rule; the remaster's is in native code"
+  },
+  {
+   "name": "FFVI rare steal",
+   "group": "battle (FFVI)",
+   "value": "1 in 8",
+   "unit": "",
+   "source": "SNES rule; steal_content_id1 rare, id2 common"
+  },
+  {
+   "name": "shop price",
+   "group": "shops",
+   "value": "buy + product.coefficient",
+   "unit": "gil",
+   "source": "product.csv (Edgar leading: coefficient -1/2 of price)"
+  },
+  {
+   "name": "FFVI Magic AP per battle",
+   "group": "battle (FFVI)",
+   "value": "monster_party.get_value",
+   "unit": "AP",
+   "source": "monster_party.csv (get_ap is 0 in every row; Cactuar formation 222 gives 10, two Peepers 193 give 1)"
+  },
+  {
+   "name": "FFVI spell progress per battle",
+   "group": "battle (FFVI)",
+   "value": "learning.value2 x AP",
+   "unit": "% (known at 100)",
+   "source": "learning.csv type 2 (Ramuh: Thunder x10, Thundara x2, Poison x5); seen in a tour, 1 AP -> 10 %, 2 %, 5 %"
+  },
+  {
+   "name": "FFVI summons per hero per battle",
+   "group": "battle (FFVI)",
+   "value": 1,
+   "unit": "",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFVI magicite level-up bonus",
+   "group": "battle (FFVI)",
+   "value": "SNES list (Ramuh Stamina +1 ...)",
+   "unit": "",
+   "source": "the remaster's is native code (MagicStoneData.GetBonusBaseValue)",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Throw damage",
+   "group": "battle (FFVI)",
+   "value": 1.5,
+   "unit": "x weapon attack",
+   "source": "SNES-like",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Jump damage",
+   "group": "battle (FFVI)",
+   "value": 1.5,
+   "unit": "x",
+   "source": "SNES-like",
+   "estimated": true
+  },
+  {
+   "name": "FFVI 1000 Needles (FixedDamage)",
+   "group": "battle (FFVI)",
+   "value": "1000 x power",
+   "unit": "HP",
+   "source": "ability.process_prog FixedDamage, ability 145"
+  },
+  {
+   "name": "FFVI Gil Toss (GIL_THROW)",
+   "group": "battle (FFVI)",
+   "value": "level x 30 per foe, damage x 2",
+   "unit": "gil",
+   "source": "SNES rule for the routine the table names",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Traveler (WALK_COUNT)",
+   "group": "battle (FFVI)",
+   "value": "steps / power",
+   "unit": "HP",
+   "source": "ability.process_prog WALK_COUNT, power 32"
+  },
+  {
+   "name": "FFVI monster do-nothing ability",
+   "group": "battle (FFVI)",
+   "value": 696,
+   "unit": "ability id",
+   "source": "ai scripts: CounterAct [378, 696] [35, 65]; 696 has no name and no effect"
+  },
+  {
+   "name": "FFVI several Act lines in one AI table",
+   "group": "battle (FFVI)",
+   "value": "take turns in order",
+   "unit": "",
+   "source": "Vargas' table: attack, Gale Cut, attack",
+   "estimated": true
+  },
+  {
+   "name": "FFVI AI received-command kinds",
+   "group": "battle (FFVI)",
+   "value": "4 Fight, 9 esper; 1 magic, 2 item (estimated)",
+   "unit": "",
+   "source": "script labels 戦うを受けた時 (Fafnir) and 幻獣 (Behemoth)",
+   "estimated": true
+  },
+  {
+   "name": "condition numbers in FFII-FFVI",
+   "group": "battle",
+   "value": "KO 5, Silence 6, Sleep 7, Paralysis 8, Darkness 9, Poison 10, Petrify 11, Confuse 12",
+   "unit": "condition row",
+   "source": "condition.csv of each game; FFI is one lower (KO 4)"
+  },
+  {
+   "name": "FFVI casting time per ability_wait unit",
+   "group": "battle (FFVI)",
+   "value": 0.1,
+   "unit": "s",
+   "source": "ability.ability_wait (Attack 3, spells 5, Bushido 7-17)",
+   "estimated": true
+  },
+  {
+   "name": "FFVI opening weights (normal, back, surrounded, side, first strike)",
+   "group": "battle (FFVI)",
+   "value": "240, 8, 8, 8, 16",
+   "unit": "weight",
+   "source": "monster_party.battle_pattern1-6 allow them; weights as the SNES game's",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Gale Hairpin first-strike weight",
+   "group": "battle (FFVI)",
+   "value": 32,
+   "unit": "weight",
+   "source": "doubles the first-strike weight (SNES rule)",
+   "estimated": true
+  },
+  {
+   "name": "FFVI desperation attack chance",
+   "group": "battle (FFVI)",
+   "value": "1/16",
+   "unit": "per Attack",
+   "source": "below 1/8 HP, once a battle; abilities 228-239 from ability_random_group",
+   "estimated": true
+  },
+  {
+   "name": "FFVI back row damage",
+   "group": "battle (FFVI)",
+   "value": 0.5,
+   "unit": "x",
+   "source": "given and taken by blows, unless weapon.back_flag (reach)"
+  },
+  {
+   "name": "FFVI Earring / Hero's Ring magic bonus",
+   "group": "battle (FFVI)",
+   "value": 25,
+   "unit": "%",
+   "source": "each worn adds 25 % (SNES rule)",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Gigas Glove / Hero's Ring physical bonus",
+   "group": "battle (FFVI)",
+   "value": 25,
+   "unit": "%",
+   "source": "each worn adds 25 % (SNES rule)",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Hyper Wrist vigor",
+   "group": "battle (FFVI)",
+   "value": 1.5,
+   "unit": "x",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Gauntlet two-handed power",
+   "group": "battle (FFVI)",
+   "value": 1.5,
+   "unit": "x",
+   "source": "one weapon, the other hand empty",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Master's Scroll blows",
+   "group": "battle (FFVI)",
+   "value": "4 at half power",
+   "unit": "",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Ward Bangle encounters",
+   "group": "battle (FFVI)",
+   "value": 0.5,
+   "unit": "x",
+   "source": "halves the encounter rate",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Tintinnabulum healing",
+   "group": "battle (FFVI)",
+   "value": "1/32 max HP",
+   "unit": "per step",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Thief's Bracer steal chance",
+   "group": "battle (FFVI)",
+   "value": 2,
+   "unit": "x",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Growth Egg experience",
+   "group": "battle (FFVI)",
+   "value": 2,
+   "unit": "x",
+   "source": "wearer's share",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Control success",
+   "group": "battle (FFVI)",
+   "value": 70,
+   "unit": "%",
+   "source": "non-boss monsters; one move in ours",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Bushido gauge level time",
+   "group": "battle (FFVI)",
+   "value": 0.5,
+   "unit": "s",
+   "source": "per technique level",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Slot reel symbol time",
+   "group": "battle (FFVI)",
+   "value": 0.09,
+   "unit": "s",
+   "source": "per symbol",
+   "estimated": true
+  },
+  {
+   "name": "FFVI layer scroll speeds",
+   "group": "field (FFVI)",
+   "value": "train 120, desert 60, Barren Falls 240/480, Blackjack 60/180, Floating Continent 40-120",
+   "unit": "px/s",
+   "source": "レイヤースクロール：* SysCalls; the speeds are native code",
+   "estimated": true
+  },
+  {
+   "name": "FFVI dizzy sway",
+   "group": "field (FFVI)",
+   "value": "4 px, 3 rad/s",
+   "unit": "",
+   "source": "セピア中めまい; amount and pace not measured",
+   "estimated": true
+  },
+  {
+   "name": "FFVI Cid's health drop",
+   "group": "field (FFVI)",
+   "value": 2.0,
+   "unit": "s per point",
+   "source": "ScenarioVariable 2; fish +32, +12, -8, -32 (sc_e_0616)",
+   "estimated": true
+  },
+  {
+   "name": "FFVI ride times (mine cart, Serpent Trench, airship destination)",
+   "group": "field (FFVI)",
+   "value": "8, 16, 4",
+   "unit": "s",
+   "source": "paths are native; the trench's old Nop'd route sums to about 16.6 s",
+   "estimated": true
+  },
+  {
+   "name": "FFVI staff roll pace",
+   "group": "field (FFVI)",
+   "value": "40 px/s, 22 px a line",
+   "unit": "",
+   "source": "seven pieces from the end_roll pages",
+   "estimated": true
   }
  ]
 }

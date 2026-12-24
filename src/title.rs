@@ -471,7 +471,7 @@ impl Game {
         }
     }
     /// Typing a name with the buttons, in a window over the dimmed party.
-    fn name_entry(&mut self, now: &str, ideas: &[String]) -> Option<String> {
+    pub fn name_entry(&mut self, now: &str, ideas: &[String]) -> Option<String> {
         let keys: Vec<char> = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-'. ".chars().collect();
         let cols = 13usize;
         let rows = keys.len().div_ceil(cols) + 1;

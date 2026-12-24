@@ -267,6 +267,15 @@ fn main() {
             }
         }
     }
+    // The ending's staff roll, for copies made before it was taken.
+    for (n, g) in &found {
+        let own = games::own_dir(&gamedata, *n);
+        if pick.is_none_or(|k| k == *n) && extract::is_ready(&own) && !extract::roll_ready(&own) {
+            if let Err(e) = extract::run_roll(g, &gamedata) {
+                eprintln!("{e}");
+            }
+        }
+    }
     // The lettered music versions, for copies made before they were taken.
     for (n, g) in &found {
         let own = games::own_dir(&gamedata, *n);
