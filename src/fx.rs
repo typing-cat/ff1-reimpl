@@ -468,6 +468,12 @@ pub struct Effect {
     nodes: Vec<Node>,
     looks: Vec<Look>,
     reacts: Vec<React>,
+    /// How far a map effect's own camera sees from its spot, in dots
+    /// (its orthographic size; 0 when the copy of the files predates it).
+    pub reach: f32,
+    /// How deep the effect's own camera stands: parts well behind it aren't
+    /// seen (FFV's meteor flies past it and out of the picture).
+    cam_z: Option<f32>,
 }
 
 fn solid(v: &Value) -> Solid {
@@ -642,7 +648,7 @@ impl Store {
         e
     }
     fn read(&mut self, name: &str) -> Option<Effect> {
-        let v: Value = serde_json::from_slice(&std::fs::read(self.dir.join(format!("{name}.json"))).ok()?).ok()?;
+        let v: Value = serde_json::from_slice(&std::fs::read(crate::games::resolve(&self.dir.join(format!("{name}.json")))).ok()?).ok()?;
         let looks: Vec<Look> = {
             let mut raw: HashMap<String, Option<Arc<Tex>>> = HashMap::new();
             list(&v["mats"]).iter().map(|m| Look::read(m, &mut |n, bake| self.tex(&mut raw, n, bake))).collect()
@@ -747,7 +753,20 @@ impl Store {
                 x.is_sub = true;
             }
         }
-        Some(Effect { nodes, looks, reacts })
+        let reach = list(&v["nodes"]).iter().map(|x| f(&x["ortho"])).fold(0.0, f32::max);
+        let raw = list(&v["nodes"]);
+        let cam_z = raw.iter().position(|x| f(&x["ortho"]) > 0.0).map(|mut i| {
+            let mut z = 0.0;
+            for _ in 0..64 {
+                z += f(&raw[i]["pos"][2]);
+                match raw[i]["up"].as_i64() {
+                    Some(u) if u >= 0 && (u as usize) < raw.len() => i = u as usize,
+                    _ => break,
+                }
+            }
+            z
+        });
+        Some(Effect { nodes, looks, reacts, reach, cam_z })
     }
     fn tex(&self, raw: &mut HashMap<String, Option<Arc<Tex>>>, name: &str, bake: Option<&dyn Fn([u8; 4]) -> [u8; 4]>) -> Option<Arc<Tex>> {
         let (smooth, wrap) = self.modes.get(name).copied().unwrap_or((true, [0, 0]));
@@ -842,6 +861,9 @@ pub struct Show {
     /// The field that gives way when a fight begins, larger than the screen
     /// where the picture first draws back.
     seen: Option<(Arc<Tex>, [f32; 2])>,
+    /// How wide the screen is in field dots (320 on a 4:3 screen), so the
+    /// field of an opening covers all of a wider one.
+    wide: f32,
 }
 
 /// Where someone stands: middle of the feet, size, and where its face and mouth are.
@@ -899,7 +921,7 @@ pub const FALLING: Dye = Dye { mul: [1.0, 0.0, 0.0, 1.0], add: [0.03, 0.0, 0.11]
 impl Show {
     /// `reverse`: the foes' side is the one acting.
     pub fn new(fx: Arc<Effect>, from: (usize, Spot), targets: &[(usize, Spot)], reverse: bool, seed: u32) -> Show {
-        let mut s = Show { fx: fx.clone(), casts: vec![], t: 0.0, dice: Dice(seed | 1), next: 1, targets: targets.iter().map(|t| t.0).collect(), from: from.0, length: 0.0, seen: None };
+        let mut s = Show { fx: fx.clone(), casts: vec![], t: 0.0, dice: Dice(seed | 1), next: 1, targets: targets.iter().map(|t| t.0).collect(), from: from.0, length: 0.0, seen: None, wide: 320.0 };
         let mut roots: Vec<usize> = (0..fx.nodes.len()).filter(|&i| fx.nodes[i].up == 0).collect();
         if roots.is_empty() {
             roots.push(0);
@@ -935,9 +957,22 @@ impl Show {
     /// The way a fight begins, played over `field`; for the whole screen.
     pub fn opening(fx: Arc<Effect>, field: &crate::gfx::Img, seed: u32) -> Show {
         let seen = Some((Arc::new(Tex::of(field)), [field.w as f32, field.h as f32]));
-        let mut s = Show { fx, casts: vec![], t: 0.0, dice: Dice(seed | 1), next: 1, targets: vec![], from: 0, length: 0.0, seen };
+        // The picture keeps the screen's shape: 240 rows to a screen's height.
+        let wide = (240.0 * field.w as f32 / field.h.max(1) as f32).max(320.0);
+        let mut s = Show { fx, casts: vec![], t: 0.0, dice: Dice(seed | 1), next: 1, targets: vec![], from: 0, length: 0.0, seen, wide };
         s.place(0, 0, 0.0, false, [0.0; 3], [1.0; 3], None);
         s
+    }
+    /// How long a map effect plays once before it is over (played out
+    /// unseen at 60 steps a second, at most five seconds).
+    pub fn running_secs(fx: Arc<Effect>) -> f32 {
+        let here = Spot::default();
+        let mut s = Show::new(fx, (0, here), &[(0, here)], false, 1);
+        let mut t = 0.0;
+        while t < 5.0 && s.step(1.0 / 60.0) {
+            t += 1.0 / 60.0;
+        }
+        t
     }
     /// How long the moving parts of an opening take.
     pub fn secs(&self) -> f32 {
@@ -1048,7 +1083,9 @@ impl Show {
                 s.wp = add(pp, turn(pq, each(ps, s.pos)));
                 s.wq = qmul(pq, s.rot);
                 s.ws = each(ps, s.scale);
-                let seen = pseen && s.on;
+                // Well behind the camera: out of the picture.
+                let behind = fx.cam_z.is_some_and(|z| s.wp[2] < z - 50.0);
+                let seen = pseen && s.on && !behind;
                 let x = &fx.nodes[c.root + i];
                 if seen && !s.seen {
                     // switched on: starts over
@@ -1346,7 +1383,21 @@ fn run_system(fx: &Effect, root: usize, nodes: &mut [State], me: usize, dt: f32,
     let g = p.grav.at(0.0, 0.5);
     let q = nodes[me].wq;
     let scale = nodes[me].scale_for(p);
-    let pull = if g != 0.0 || !matches!(p.grav, Curve::One(_)) { Some(if p.world { [0.0, -9.81, 0.0] } else { turn(back(q), [0.0, -9.81, 0.0]) }) } else { None };
+    // Gravity pulls in the world's own units: a system that moves its dots in
+    // its own (scaled) space feels it divided by that scale, as Unity turns it
+    // with the world-to-local matrix.  (FFIV's torch embers, scaled 7 times
+    // upwards, so rise about 18 dots, as the original shows, not 120.)
+    let pull = if g != 0.0 || !matches!(p.grav, Curve::One(_)) {
+        Some(if p.world {
+            [0.0, -9.81, 0.0]
+        } else {
+            let v = turn(back(q), [0.0, -9.81, 0.0]);
+            let safe = |a: f32, b: f32| if b.abs() > 1e-6 { a / b } else { 0.0 };
+            [safe(v[0], scale[0]), safe(v[1], scale[1]), safe(v[2], scale[2])]
+        })
+    } else {
+        None
+    };
     if let Some(m) = &p.noise {
         sys.scroll += m.scroll.at(0.0, 0.5) * dt;
     }
@@ -1780,9 +1831,9 @@ impl Show {
                     let c: [f32; 4] = std::array::from_fn(|i| told(c[i]).unwrap_or(q.col[i]).max(0.0));
                     // The field fills the screen; how near it is seen is said
                     // by the share of it that shows.
-                    let size = q.size.unwrap_or([320.0, 240.0]);
+                    let size = q.size.unwrap_or([self.wide, 240.0]);
                     let part = match (&self.seen, q.size) {
-                        (Some((_, all)), None) => [320.0 / all[0], 240.0 / all[1]].map(|k| k * told("_UVScale").unwrap_or(1.0) * 0.5),
+                        (Some((_, all)), None) => [self.wide / all[0], 240.0 / all[1]].map(|k| k * told("_UVScale").unwrap_or(1.0) * 0.5),
                         _ => [0.5; 2],
                     };
                     for (i, j) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
@@ -1830,12 +1881,14 @@ fn wide(v: &[V]) -> bool {
     b - a > 320.0
 }
 
+/// How far past the 4:3 middle a wider screen reaches on each side (854×480).
+const SIDE: f32 = 54.0;
 fn quad(out: &mut Scene, p: [[f32; 2]; 4], uv: [f32; 4], c: [f32; 4]) {
-    // off the picture altogether
+    // off the picture altogether, even a 16:9 one (54 dots more each side)
     let (x0, x1) = p.iter().fold((f32::MAX, f32::MIN), |a, q| (a.0.min(q[0]), a.1.max(q[0])));
     let (y0, y1) = p.iter().fold((f32::MAX, f32::MIN), |a, q| (a.0.min(q[1]), a.1.max(q[1])));
     let at = |x: f32, y: f32| (MIDDLE.0 + x, MIDDLE.1 - y);
-    if !(x1 - x0).is_finite() || MIDDLE.0 + x1 < 0.0 || MIDDLE.0 + x0 > 320.0 || MIDDLE.1 - y1 > 240.0 || MIDDLE.1 - y0 < 0.0 {
+    if !(x1 - x0).is_finite() || MIDDLE.0 + x1 < -SIDE || MIDDLE.0 + x0 > 320.0 + SIDE || MIDDLE.1 - y1 > 240.0 || MIDDLE.1 - y0 < 0.0 {
         return;
     }
     let b = out.v.len() as u32;

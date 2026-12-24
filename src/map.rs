@@ -49,7 +49,7 @@ impl Sheet {
     pub fn load(dir: &Path, name: &str) -> Option<Sheet> {
         let img = Img::load(&dir.join(format!("{name}.png")))?;
         let mut rects = HashMap::new();
-        for l in std::fs::read_to_string(dir.join(format!("{name}.txt"))).ok()?.lines() {
+        for l in std::fs::read_to_string(crate::games::resolve(&dir.join(format!("{name}.txt")))).ok()?.lines() {
             let c: Vec<&str> = l.split('\t').collect();
             if c.len() >= 4 {
                 let n = |i: usize| c[i].parse().unwrap_or(0);
@@ -57,7 +57,7 @@ impl Sheet {
             }
         }
         let mut s = Sheet { img, rects, anims: HashMap::new() };
-        if let Ok(t) = std::fs::read_to_string(dir.join(format!("{name}.json"))) {
+        if let Ok(t) = std::fs::read_to_string(crate::games::resolve(&dir.join(format!("{name}.json")))) {
             if let Ok(v) = serde_json::from_str::<Value>(&t) {
                 for a in v["animation"].as_array().into_iter().flatten() {
                     if let Some((n, a)) = s.parse_anim(a) {
@@ -189,6 +189,26 @@ pub struct Map {
     pool: Option<Pool>,
     /// How the water of the lowest layer and of the others looks.
     looks: Option<[Look; 2]>,
+    /// Each tile's colour on average, with how much of it is solid as its
+    /// alpha: seen from far off in the view from the air.
+    means: Vec<u32>,
+    /// What shows where there is no map (the tile group's `backdrop`).
+    backdrop: u32,
+    /// Hidden passages (`hidden_passage.json`): which passage each place
+    /// belongs to (0 none), the two-picture tiles that draw them (first
+    /// picture hidden, second see-through), and the passage the party is in.
+    passage: Vec<u16>,
+    passage_tiles: std::collections::HashSet<u16>,
+    pub reveal: std::sync::atomic::AtomicU16,
+}
+/// Which tiles of a layer to draw: all; all but those over the hidden
+/// passage the party is in; only those; only those over other passages.
+#[derive(Clone, Copy)]
+enum Pick {
+    All,
+    Shut,
+    Open,
+    Cover,
 }
 /// A map in small, and which tiles it covers.
 pub struct Small {
@@ -205,14 +225,19 @@ impl Small {
 struct Far {
     img: Img,
     speed: (f32, f32),
-    follow: f32,
+    /// How fast it follows the view, across and down (0 stays put).
+    follow: (f32, f32),
+    /// Where the layer is put on the map (its offset).
+    at: (f32, f32),
+    /// It repeats down the screen too (taller than the picture).
+    tall: bool,
 }
 
 fn data16(l: &Value) -> Vec<u16> {
     l["data"].as_array().map_or(Vec::new(), |a| a.iter().map(|v| v.as_i64().unwrap_or(0) as u16).collect())
 }
 fn read(p: &Path) -> Option<Value> {
-    serde_json::from_slice(&std::fs::read(p).ok()?).ok()
+    serde_json::from_slice(&std::fs::read(crate::games::resolve(p)).ok()?).ok()
 }
 
 /// Wall numbers: 1 shut on all sides, 2 top, 3 right, 4 bottom, 5 left,
@@ -314,16 +339,30 @@ impl Map {
             sea: None,
             pool: None,
             looks: None,
+            means: Vec::new(),
+            backdrop: 0xff000000,
+            passage: Vec::new(),
+            passage_tiles: Default::default(),
+            reveal: Default::default(),
             sheet,
         };
         for i in 0..cols * rows {
             let (sx, sy) = m.tile_at(i as u16);
             let mut solid = 0;
+            let mut sum = [0u32; 3];
             for y in 0..16 {
                 for x in 0..16 {
-                    solid += i32::from(m.sheet.px[((sy + y) * m.sheet.w + sx + x) as usize] >> 24 > 127);
+                    let p = m.sheet.px[((sy + y) * m.sheet.w + sx + x) as usize];
+                    if p >> 24 > 127 {
+                        solid += 1;
+                        for (k, v) in sum.iter_mut().enumerate() {
+                            *v += p >> (16 - 8 * k) & 255;
+                        }
+                    }
                 }
             }
+            let n = (solid as u32).max(1);
+            m.means.push(((solid as u32 * 255 / 256) << 24) | (sum[0] / n) << 16 | (sum[1] / n) << 8 | sum[2] / n);
             m.cover.push(match solid {
                 0 => Cover::Clear,
                 256 => Cover::Solid,
@@ -370,11 +409,20 @@ impl Map {
             m.encounter_cells = v["cells"].as_array().into_iter().flatten().map(|c| c.as_str().and_then(|s| s.parse().ok()).or(c.as_i64().map(|i| i as i32)).unwrap_or(0)).collect();
         }
         m.objs = read_objs(&dir.join("entity_default.json"));
+        if let Some(v) = read(&dir.join("hidden_passage.json")) {
+            m.read_passages(&v);
+        }
         Ok(m)
     }
     fn walk_layers(&mut self, d: &Data, l: &Value, op: f32) {
         let name = l["name"].as_str().unwrap_or("");
         let op = op * l["opacity"].as_f64().unwrap_or(1.0) as f32;
+        // "#aarrggbb", the colour around the map.
+        for q in l["properties"].as_array().into_iter().flatten().filter(|q| q["name"] == "backdrop") {
+            if let Some(c) = q["value"].as_str().and_then(|v| u32::from_str_radix(v.trim_start_matches('#'), 16).ok()) {
+                self.backdrop = c | 0xff000000;
+            }
+        }
         match l["type"].as_str().unwrap_or("") {
             "tilelayer" => {
                 if let Some(i) = ["BottomLayer", "GroundLayer", "UpperLayer", "CeilLayer"].iter().position(|x| *x == name) {
@@ -400,7 +448,9 @@ impl Map {
                 let f = tex.rsplit('/').next().unwrap_or("").to_lowercase();
                 if let Some(img) = Img::load(&d.root.join("map").join("far").join(f)) {
                     let g = |k: &str| p.get(k).copied().unwrap_or(0.0);
-                    self.far = Some(Far { img, speed: (g("h_speed"), g("v_speed")), follow: g("h_manual_speed_scale") });
+                    let at = (l["offsetx"].as_f64().unwrap_or(0.0) as f32, l["offsety"].as_f64().unwrap_or(0.0) as f32);
+                    let tall = p.get("height").map_or(true, |&h| h > img.h as f32 && g("v_center_height") < h);
+                    self.far = Some(Far { img, speed: (g("h_speed"), g("v_speed")), follow: (g("h_manual_speed_scale"), g("v_manual_speed_scale")), at, tall });
                 }
             }
             _ => {}
@@ -408,6 +458,72 @@ impl Map {
         for x in l["layers"].as_array().into_iter().flatten() {
             self.walk_layers(d, x, op);
         }
+    }
+    /// Marks the hidden passages: each run of joined places is one passage,
+    /// and the passage tiles just beside one (the wall it goes through) go
+    /// with it.
+    fn read_passages(&mut self, v: &Value) {
+        fn cells(l: &Value, out: &mut Vec<bool>) {
+            if l["type"] == "tilelayer" {
+                for (i, x) in data16(l).into_iter().enumerate() {
+                    if x != 0 && i < out.len() {
+                        out[i] = true;
+                    }
+                }
+            }
+            for x in l["layers"].as_array().into_iter().flatten() {
+                cells(x, out);
+            }
+        }
+        let n = (self.w * self.h) as usize;
+        let mut hid = vec![false; n];
+        cells(v, &mut hid);
+        if !hid.contains(&true) {
+            return;
+        }
+        // The two-picture tiles that lie in a passage draw it; ones that keep
+        // changing quickly (water) are left alone.
+        for l in &self.layers {
+            for (i, &t) in l.iter().enumerate() {
+                let Some(t) = t.checked_sub(1) else { continue };
+                if hid.get(i) == Some(&true) && self.anims.get(&t).is_some_and(|a| a.frames.len() == 2 && a.frames[0].1 >= 100) {
+                    self.passage_tiles.insert(t);
+                }
+            }
+        }
+        self.passage = vec![0; n];
+        let mut next = 0u16;
+        for s in 0..n {
+            if !hid[s] || self.passage[s] != 0 {
+                continue;
+            }
+            next += 1;
+            let mut todo = vec![s];
+            self.passage[s] = next;
+            while let Some(i) = todo.pop() {
+                let (x, y) = ((i as i32) % self.w, (i as i32) / self.w);
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    if let Some(j) = self.idx(x + dx, y + dy) {
+                        if hid[j] && self.passage[j] == 0 {
+                            self.passage[j] = next;
+                            todo.push(j);
+                        }
+                    }
+                }
+            }
+        }
+        for i in 0..n {
+            if hid[i] || !self.layers.iter().any(|l| l.get(i).and_then(|t| t.checked_sub(1)).is_some_and(|t| self.passage_tiles.contains(&t))) {
+                continue;
+            }
+            let (x, y) = ((i as i32) % self.w, (i as i32) / self.w);
+            let near = [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)].iter().find_map(|(dx, dy)| self.idx(x + dx, y + dy).filter(|&j| hid[j]).map(|j| self.passage[j]));
+            self.passage[i] = near.unwrap_or(0);
+        }
+    }
+    /// The hidden passage a place is in (0 none).
+    pub fn passage_at(&self, x: i32, y: i32) -> u16 {
+        self.idx(x, y).and_then(|i| self.passage.get(i)).copied().unwrap_or(0)
     }
     /// Where a tile is on the (upright) sheet: numbered left to right, top to bottom.
     fn tile_at(&self, t: u16) -> (i32, i32) {
@@ -458,22 +574,32 @@ impl Map {
     }
 
     pub fn draw_far(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool) {
-        dst.clear(0xff000000);
+        dst.clear(self.backdrop);
         if let Some(f) = &self.far {
             let (iw, ih) = (f.img.w, f.img.h);
-            if iw >= dst.w {
-                // A painted view: keep it centred.
-                let x = (dst.w - iw) / 2;
-                dst.blit(&f.img, x, (dst.h - ih) / 2);
+            if f.follow == (0.0, 0.0) && f.speed == (0.0, 0.0) {
+                // A painted view that stays put: keep it centred.
+                dst.blit(&f.img, (dst.w - iw) / 2, (dst.h - ih) / 2);
             } else {
-                let ox = (camx as f32 * f.follow - time * f.speed.0) as i32;
-                let oy = (camy as f32 * f.follow - time * f.speed.1) as i32;
-                let mut y = -oy.rem_euclid(ih);
+                // Measured in FFVI's opening (maps 609 and 178): with the
+                // view's corner at (x, y) on the map, the picture's corner is
+                // at -(s·(x - offset x)) across and offset y - s·y down.  The
+                // original's view is 320 by 180; ours is taller, so the same
+                // picture shows at the middle of the screen.
+                let lift = (dst.h - 180) as f32 / 2.0;
+                let x0 = camx as f32 + (dst.w - 320) as f32 / 2.0;
+                let y0 = camy as f32 + lift;
+                let ox = (f.follow.0 * (x0 - f.at.0) - (dst.w - 320) as f32 / 2.0 - time * f.speed.0) as i32;
+                let oy = (f.follow.1 * y0 - f.at.1 - lift - time * f.speed.1) as i32;
+                let mut y = if f.tall { -oy.rem_euclid(ih) } else { -oy };
                 while y < dst.h {
                     let mut x = -ox.rem_euclid(iw);
                     while x < dst.w {
                         dst.blit(&f.img, x, y);
                         x += iw;
+                    }
+                    if !f.tall {
+                        break;
                     }
                     y += ih;
                 }
@@ -493,16 +619,35 @@ impl Map {
     pub fn draw_layer(&self, dst: &mut Img, n: usize, camx: i32, camy: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32) {
         let l = &self.layers[n];
         if !l.is_empty() {
-            self.draw_tiles(dst, l, camx, camy, ms, open);
+            self.draw_tiles(dst, l, camx, camy, ms, open, if n >= 2 { Pick::Shut } else { Pick::All });
         }
         if n < 3 && !self.water[n].is_empty() {
             self.draw_water(dst, n, camx, camy, ms, open);
         }
     }
+    /// Just the tiles of a layer that cover hidden passages: shut ones stay
+    /// even where the roofs are lifted; the one the party walks in lies
+    /// under them, so they are seen going through.
+    pub fn draw_passages(&self, dst: &mut Img, n: usize, camx: i32, camy: i32, ms: u32, open: bool) {
+        if !self.passage_tiles.is_empty() && !self.layers[n].is_empty() {
+            self.draw_tiles(dst, &self.layers[n], camx, camy, ms, &|_, _| -1, if open { Pick::Open } else { Pick::Cover });
+        }
+    }
+    /// Whether a place's tile covers the hidden passage the party is in.
+    fn opened(&self, t: u16, i: usize) -> bool {
+        let r = self.reveal.load(std::sync::atomic::Ordering::Relaxed);
+        r != 0 && self.passage.get(i) == Some(&r) && t.checked_sub(1).is_some_and(|t| self.passage_tiles.contains(&t))
+    }
     /// The tile a place shows right now, as some take turns.
     fn shown(&self, t: u16, ms: u32, tx: i32, ty: i32, open: &dyn Fn(i32, i32) -> i32) -> Option<u16> {
         let t = t.checked_sub(1)?;
         let Some(a) = self.anims.get(&t) else { return Some(t) };
+        // A hidden passage stays hidden, and shows through only while the
+        // party walks in it.
+        if self.passage_tiles.contains(&t) {
+            let p = self.passage_at(tx, ty);
+            return Some(a.frames[usize::from(p != 0 && p == self.reveal.load(std::sync::atomic::Ordering::Relaxed))].0);
+        }
         let since = open(tx, ty);
         if a.frames[0].1 <= 1 {
             return Some(a.frames[usize::from(since > 0)].0);
@@ -518,10 +663,19 @@ impl Map {
         Some(t)
     }
     #[allow(clippy::too_many_arguments)]
-    fn draw_tiles(&self, dst: &mut Img, l: &[u16], camx: i32, camy: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32) {
+    fn draw_tiles(&self, dst: &mut Img, l: &[u16], camx: i32, camy: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32, pick: Pick) {
         for ty in camy.div_euclid(16)..=(camy + dst.h - 1).div_euclid(16) {
             for tx in camx.div_euclid(16)..=(camx + dst.w - 1).div_euclid(16) {
                 let Some(i) = self.idx(tx, ty) else { continue };
+                let go = match pick {
+                    Pick::All => true,
+                    Pick::Shut => !self.opened(l[i], i),
+                    Pick::Open => self.opened(l[i], i),
+                    Pick::Cover => !self.opened(l[i], i) && l[i].checked_sub(1).is_some_and(|t| self.passage_tiles.contains(&t)),
+                };
+                if !go {
+                    continue;
+                }
                 let Some(t) = self.shown(l[i], ms, tx, ty, open) else { continue };
                 let c = self.cover.get(t as usize).copied().unwrap_or(Cover::Clear);
                 if c == Cover::Clear {
@@ -559,6 +713,45 @@ impl Map {
         if !wet.is_empty() {
             pool.draw(dst, &self.sheet, &looks[usize::from(n > 0)], &wet, (camx, camy), ms as f32 / 1000.0);
         }
+    }
+    /// The tiles one place of the map shows, top layer first (the view from
+    /// the air), leaving out clear ones.
+    pub fn stack(&self, tx: i32, ty: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32) -> [u16; 3] {
+        let mut o = [u16::MAX; 3];
+        let Some(i) = self.idx(tx, ty) else { return o };
+        let mut n = 0;
+        for l in self.layers[..3].iter().rev() {
+            let Some(t) = l.get(i).and_then(|&t| self.shown(t, ms, tx, ty, open)) else { continue };
+            if self.cover.get(t as usize).is_some_and(|c| *c != Cover::Clear) {
+                o[n] = t;
+                n += 1;
+            }
+        }
+        o
+    }
+    /// The colour a place's tiles show at a dot; nothing where all is clear.
+    /// `coarse` takes each tile's average colour, for ground far off.
+    pub fn dot(&self, stack: &[u16; 3], wx: i32, wy: i32, coarse: bool) -> Option<u32> {
+        for &t in stack.iter().take_while(|&&t| t != u16::MAX) {
+            let p = if coarse {
+                self.means[t as usize]
+            } else {
+                let (sx, sy) = self.tile_at(t);
+                self.sheet.px[((sy + (wy & 15)) * self.sheet.w + sx + (wx & 15)) as usize]
+            };
+            if p >> 24 >= 128 {
+                return Some(p | 0xff000000);
+            }
+        }
+        None
+    }
+    /// A square of sea that can be laid again and again, for the view from the
+    /// air; only the world map has one.
+    pub fn sea_patch(&self, side: i32, time: f32, rough: bool) -> Option<Img> {
+        let sea = self.sea.as_ref()?;
+        let mut o = Img::new(side, side);
+        sea.draw_even(&mut o, 0, 0, time, rough);
+        Some(o)
     }
     /// The world in small, pale on dark blue.  `size` is the longest side.
     pub fn small(&self, size: i32) -> Small {

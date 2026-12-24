@@ -10,3 +10,5 @@
 *.hca
 *.ogg
 *.wav
+/tools/anim-logger/stubs/obj
+/tools/anim-logger/stream.capture.sink=true

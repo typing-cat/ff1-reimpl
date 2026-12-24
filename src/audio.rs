@@ -11,14 +11,48 @@ pub struct Clip {
     pub s: Vec<i16>,
     pub ch: usize,
     pub rate: u32,
+    /// Where the sound loops (in frames), as its bank says; such a sound
+    /// plays on until it is stopped.
+    pub lp: Option<(usize, usize)>,
+    /// How loud the bank plays it (1.0 = as recorded).
+    pub vol: f32,
 }
 
 impl Clip {
     pub fn load(p: &Path) -> Option<Clip> {
-        let b = std::fs::read(p).ok()?;
+        let p = crate::games::resolve(p);
+        let b = std::fs::read(&p).ok()?;
         let (ch, rate, at, len) = wav_info(&b)?;
-        Some(Clip { s: b[at..at + len].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect(), ch, rate })
+        let s: Vec<i16> = b[at..at + len].chunks_exact(2).map(|c| i16::from_le_bytes([c[0], c[1]])).collect();
+        let (mut lp, mut vol) = (None, 1.0);
+        if let (Some(dir), Some(stem)) = (p.parent(), p.file_stem().and_then(|s| s.to_str())) {
+            if let Some(&(a, e, v)) = extras(dir).get(stem) {
+                vol = v;
+                let frames = s.len() / ch.max(1);
+                if e > a && e <= frames {
+                    lp = Some((a, e));
+                }
+            }
+        }
+        Some(Clip { s, ch, rate, lp, vol })
     }
+}
+
+/// `se/extras.csv`: each sound's loop points and volume, read once.
+fn extras(dir: &Path) -> &'static HashMap<String, (usize, usize, f32)> {
+    static ALL: std::sync::OnceLock<std::sync::Mutex<HashMap<PathBuf, &'static HashMap<String, (usize, usize, f32)>>>> = std::sync::OnceLock::new();
+    let mut all = ALL.get_or_init(Default::default).lock().unwrap();
+    all.entry(dir.to_path_buf()).or_insert_with(|| {
+        let t = std::fs::read_to_string(dir.join("extras.csv")).unwrap_or_default();
+        let m = crate::extract::csv(&t)
+            .into_iter()
+            .filter_map(|r| {
+                let n = |k: &str| r.get(k).and_then(|v| v.parse::<f64>().ok());
+                Some((r.get("sound")?.clone(), (n("loop_start")? as usize, n("loop_end")? as usize, n("volume").unwrap_or(1.0) as f32)))
+            })
+            .collect();
+        Box::leak(Box::new(m))
+    })
 }
 
 fn wav_info(b: &[u8]) -> Option<(usize, u32, usize, usize)> {
@@ -78,14 +112,18 @@ pub struct Mixer {
 
 impl Mixer {
     pub fn new(rate: u32) -> Mixer {
-        Mixer { rate, voices: vec![], music: None, music_id: 0, old: None, gain: 1.0, target: 1.0, rate_g: 0.0, stop_at_zero: false, paused: false, vol_bgm: 0.7, vol_se: 0.8 }
+        Mixer { rate, voices: vec![], music: None, music_id: 0, old: None, gain: 1.0, target: 1.0, rate_g: 0.0, stop_at_zero: false, paused: false, vol_bgm: 0.5 * crate::game::BGM_FULL, vol_se: 0.5 * crate::game::SE_FULL }
     }
     pub fn play(&mut self, clip: Arc<Clip>, id: i32, tag: i32, looped: bool) {
         let step = ((clip.rate as u64) << 16) / self.rate as u64;
+        // Full: the oldest one-off sound gives way; sounds that go round
+        // (a place's wind) keep playing.
         if self.voices.len() >= 12 {
-            self.voices.remove(0);
+            let k = self.voices.iter().position(|v| !v.looped).unwrap_or(0);
+            self.voices.remove(k);
         }
-        self.voices.push(Voice { clip, pos: 0, step, looped, tag, id, fade: 0.0, gain: 1.0 });
+        let (looped, gain) = (looped || clip.lp.is_some(), clip.vol);
+        self.voices.push(Voice { clip, pos: 0, step, looped, tag, id, fade: 0.0, gain });
     }
     pub fn stop_se(&mut self, tag: i32, secs: f32) {
         let f = 1.0 / (secs.max(0.02) * self.rate as f32);
@@ -149,6 +187,11 @@ impl Mixer {
                 }
             }
             for v in self.voices.iter_mut() {
+                if let (true, Some((a, e))) = (v.looped, v.clip.lp) {
+                    if (v.pos >> 16) as usize >= e {
+                        v.pos = (a as u64) << 16 | (v.pos & 0xffff);
+                    }
+                }
                 let i = (v.pos >> 16) as usize * v.clip.ch;
                 if i + v.clip.ch > v.clip.s.len() {
                     if v.looped && !v.clip.s.is_empty() {
@@ -287,18 +330,26 @@ impl Source for Ogg {
 // ---- the game's own music, extracted from the player's copy
 
 /// Opens `bgm/NN.hca` from the extracted data, looping as the game does.
-pub fn game_track(data: &Path, track: u32, rate: u32, looped: bool) -> Option<Box<dyn Source>> {
-    let d = std::fs::read(data.join(format!("bgm/{track:02}.hca"))).ok()?;
+pub fn game_track(data: &Path, track: &str, rate: u32, looped: bool) -> Option<Box<dyn Source>> {
+    if track.is_empty() {
+        return None;
+    }
+    let d = std::fs::read(data.join(format!("bgm/{track}.hca"))).ok()?;
+    // Numbered rows may be written without the leading zero.
+    let same = |v: &str| v == track || v.parse::<u32>().ok().zip(track.parse::<u32>().ok()).is_some_and(|(a, b)| a == b);
     let dec = crate::hca::Decoder::new(&d).ok()?;
     let (mut ls, mut le) = (0u64, 0u64);
     if let Ok(t) = std::fs::read_to_string(data.join("bgm/loops.csv")) {
         for r in crate::extract::csv(&t) {
-            if r.get("track").and_then(|v| v.parse().ok()) == Some(track) {
+            if r.get("track").is_some_and(|v| same(v)) {
                 ls = r.get("loop_start").and_then(|v| v.parse().ok()).unwrap_or(0);
                 le = r.get("loop_end").and_then(|v| v.parse().ok()).unwrap_or(0);
             }
         }
     }
+    // A track without loop points plays once and ends (the FFVI prologue,
+    // FFI's fanfares): the originals' own files carry no loop for them.
+    let looped = looped && le > ls;
     let (delay, ch) = (dec.delay as u64, dec.ch);
     let end = (dec.frames as u64 * 1024).saturating_sub(dec.pad as u64);
     let (lp, end) = if looped && le > ls && delay + le <= end { (delay + ls, delay + le) } else { (delay, end) };
@@ -595,11 +646,12 @@ pub struct Sounds {
     map: HashMap<i32, Option<Arc<Clip>>>,
 }
 impl Sounds {
-    pub fn get(&mut self, dir: &Path, id: i32) -> Option<Arc<Clip>> {
+    /// The sound with this id; `file` is where it is stored.
+    pub fn get(&mut self, file: &Path, id: i32) -> Option<Arc<Clip>> {
         if self.map.len() > 48 {
             self.map.clear();
         }
-        self.map.entry(id).or_insert_with(|| Clip::load(&dir.join(format!("se/{id}.wav"))).map(Arc::new)).clone()
+        self.map.entry(id).or_insert_with(|| Clip::load(file).map(Arc::new)).clone()
     }
 }
 
@@ -625,8 +677,8 @@ mod tests {
                     std::fs::write(out, crate::extract::wav_bytes(&pcm)).unwrap();
                 }
             }
-            let track: u32 = p.file_stem().unwrap().to_string_lossy().parse().unwrap();
-            let mut s = super::game_track(&data, track, 48000, true).unwrap();
+            let track = p.file_stem().unwrap().to_string_lossy().to_string();
+            let mut s = super::game_track(&data, &track, 48000, true).unwrap();
             let secs = pcm.s.len() / pcm.ch / pcm.rate as usize + 5;
             for _ in 0..secs * 48000 {
                 s.next().expect("looped music ended");

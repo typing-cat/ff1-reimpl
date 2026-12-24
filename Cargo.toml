@@ -1,8 +1,8 @@
 [package]
 name = "ff1-reimpl"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
-description = "An asset-free reimplementation with a built-in extractor, for small Arm handhelds"
+description = "An asset-free rebuild of the six Final Fantasy Pixel Remaster games with a built-in extractor, for small Arm handhelds, Linux and Windows"
 publish = false
 
 [[bin]]

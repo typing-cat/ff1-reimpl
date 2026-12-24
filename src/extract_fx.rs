@@ -5,9 +5,10 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
 /// Bumped whenever what is written here changes.
-pub const FORMAT: &str = "6";
+pub const FORMAT: &str = "8";
 
 const OBJECT: i32 = 1;
+const CAMERA: i32 = 20;
 const PLACE: i32 = 4;
 const MATERIAL: i32 = 21;
 const MESH_DRAW: i32 = 23;
@@ -428,6 +429,8 @@ impl One<'_> {
                     self.nodes[me]["scale"] = xyz(v.at("m_LocalScale"));
                     kids = v.at("m_Children").list().iter().map(|c| c.link().0).collect();
                 }
+                // The camera a map effect is filmed with: how far it sees.
+                CAMERA => self.nodes[me]["ortho"] = num(v.at("orthographic size").f().max(v.at("m_OrthographicSize").f())),
                 SYSTEM => self.nodes[me]["ps"] = system(&v, &mut self.meshes),
                 SYSTEM_DRAW => {
                     let mats: Vec<Value> = v.at("m_Materials").list().iter().map(|m| self.material(m)).collect();
@@ -516,7 +519,7 @@ impl One<'_> {
 pub fn effect(b: &Bundle, pics: &mut Pictures, shapes: &mut BTreeMap<String, i64>) -> Result<String, String> {
     let mut recs = HashMap::new();
     for o in &b.objs {
-        if [OBJECT, PLACE, MATERIAL, MESH_DRAW, MESH_OF, CLIP, CONTROL, ANIMATOR, RIBBON, SCRIPTED, SCRIPT, SYSTEM, SYSTEM_DRAW, SPRITE_DRAW, SPRITE, SHADER].contains(&o.class) {
+        if [OBJECT, CAMERA, PLACE, MATERIAL, MESH_DRAW, MESH_OF, CLIP, CONTROL, ANIMATOR, RIBBON, SCRIPTED, SCRIPT, SYSTEM, SYSTEM_DRAW, SPRITE_DRAW, SPRITE, SHADER].contains(&o.class) {
             recs.insert(o.id, (o.class, b.record(o)?));
         }
     }

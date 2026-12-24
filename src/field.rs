@@ -23,6 +23,9 @@ const FOREST: [i32; 2] = [7, 9];
 /// Every speed moves the map by whole dots each frame (1, 2 or 4), so that it
 /// glides without stuttering.
 pub const WALK: f32 = 16.0 / 60.0;
+/// How far a map effect reaches from its spot when its files don't say: its
+/// own camera's orthographic size, mostly 64 (FFVI's Narshe smoke 128).
+const FX_REACH: f32 = 64.0;
 pub const FAST: f32 = WALK / 2.0;
 pub const SHIP: f32 = WALK / 2.0;
 pub const AIRSHIP: f32 = WALK / 4.0;
@@ -72,6 +75,8 @@ pub struct Ent {
     pub pace: f32,
     pub repeat: i32,
     pub cycle: f32,
+    /// Held on one picture of its animation (CueAnim's number).
+    pub cue: Option<usize>,
     pub mv: Option<Mv>,
     pub alpha: f32,
     pub alpha_to: f32,
@@ -81,6 +86,11 @@ pub struct Ent {
     pub idle: f32,
     pub push: f32,
     pub over: bool,
+    /// Placed by a scene where the original's narrower view can't see it:
+    /// kept out of ours too until it moves or comes into that view.
+    pub offstage: bool,
+    /// Just placed: whether it is out of view is decided on the next frame.
+    pub fresh: bool,
 }
 impl Ent {
     pub fn blank(id: i32) -> Ent {
@@ -100,6 +110,7 @@ impl Ent {
             pace: 1.0,
             repeat: 0,
             cycle: 0.0,
+            cue: None,
             mv: None,
             alpha: 1.0,
             alpha_to: 1.0,
@@ -109,6 +120,8 @@ impl Ent {
             idle: 0.0,
             push: 0.0,
             over: false,
+            offstage: false,
+            fresh: false,
         }
     }
     pub fn tx(&self) -> i32 {
@@ -159,6 +172,14 @@ impl Ent {
         self.t = 0.0;
         self.repeat = repeat;
         self.cycle = cycle;
+        self.cue = None;
+    }
+    /// The picture of an animation showing now.
+    pub fn pick<'a>(&self, a: &'a crate::map::Anim, t: f32) -> &'a crate::map::Frame {
+        match self.cue {
+            Some(k) if self.forced && !a.frames.is_empty() => &a.frames[k.min(a.frames.len() - 1)],
+            _ => a.frame(t, if self.forced { self.repeat } else { -1 }),
+        }
     }
     pub fn anim_secs(&self) -> f32 {
         if self.cycle > 0.0 {
@@ -208,10 +229,17 @@ pub struct Field {
     pub show_roof: Option<bool>,
     pub roof: f32,
     pub vars: [i32; 32],
+    /// Numbers kept for a whole area (several maps), used by FFV and FFVI.
+    pub area_vars: [i32; 32],
+    /// A countdown some scenes run: seconds left and the script to play at zero.
+    pub timer: Option<(f32, String)>,
     pub picked: i32,
     pub blanks: Blanks,
     pub title: Option<(String, f32)>,
     pub last_page: Option<(Option<String>, Vec<String>)>,
+    /// A message left up while the scene goes on (a script's `Msg` with no
+    /// wait), until `MsgClose`: speaker, lines, bare (no window), letters shown.
+    pub open_msg: Option<(Option<String>, Vec<String>, bool, f32)>,
     /// Steps still to walk before the next fight.
     pub need: i32,
     pub walked: i32,
@@ -220,6 +248,9 @@ pub struct Field {
     pub jobs: Vec<crate::script::Job>,
     pub cam_mv: Option<Mv>,
     pub jobs_cam_moving: bool,
+    /// Flights queued for the view from the air (FFV's meteor): seconds and
+    /// speed of each move, seconds of each turn.
+    pub flights: Vec<(f32, f32)>,
     pub event: bool,
     pub air: f32,
     pub busy_steps: i32,
@@ -236,10 +267,37 @@ pub struct Field {
     /// The small map, made when a map is entered.
     pub small: Option<crate::map::Small>,
     pub chart: Option<crate::minimap::Chart>,
+    /// The view from the air (ChangeView 1), with the map's sky.
+    pub bird: bool,
+    /// How far the camera has tilted from the air towards the flat map, and
+    /// where it is heading (ChangeView with its second number 1).
+    pub tilt: f32,
+    pub tilt_to: f32,
+    pub sky: Option<Rc<crate::bird::Sky>>,
+    pub sky_dark: bool,
+    /// FFVI's march on Narshe: the low camera over a snowfield that goes on,
+    /// the skybox picture behind (SysCall スカイボックススクロール：OP).
+    pub march: bool,
+    /// The opening's staff names over the march: each card's lines with
+    /// their colours, and when the scene's fade-in began.
+    pub staff: Option<(Vec<Vec<(String, u32)>>, f32)>,
+    /// The map drawn in sepia (ScreenEffect 1).
+    pub sepia: bool,
+    /// How many times faster the darkening and flickers of an attack in the
+    /// sepia memory play, and its waits; 0 or 1 is the usual pace.
+    pub brisk: f32,
 }
 
 pub const LEADER: i32 = -1001;
-fn gw() -> i32 {
+
+/// Scenes park people and craft just off the edge of a map until they are
+/// needed (the soldiers beside the Red Wings' deck, the airships of the world
+/// map); standing there they are not to be seen, even where the map wraps.
+fn parked(m: &Map, e: &Ent) -> bool {
+    let (x, y) = (e.x.round(), e.y.round());
+    e.mv.is_none() && (x < 0.0 || y < 0.0 || x >= m.w as f32 || y >= m.h as f32)
+}
+pub fn gw() -> i32 {
     crate::game::W
 }
 
@@ -262,18 +320,40 @@ impl Game {
 
     /// The picture of the party member who leads.
     pub fn leader_sheet(&mut self, who: usize) -> Option<Rc<Sheet>> {
-        let job = self.s.party.get(who)?.job;
-        self.job_sheet(job)
+        let c = self.s.party.get(who)?;
+        let (cid, job) = (c.cid, c.job);
+        self.member_field_sheet(cid, job)
+    }
+    /// A story actor: entity -N wears character asset N (FFIV and on).
+    pub fn spawn_actor(&mut self, id: i32) {
+        let fid = self.d.i("character_asset", -id, "field_character_asset_id");
+        let name = self.d.s("field_character_asset", fid, "asset_name").to_string();
+        if name.is_empty() {
+            return;
+        }
+        let mut e = Ent::blank(id);
+        e.sheet = self.sheets.get(&name);
+        let m = self.man();
+        (e.x, e.y, e.layer, e.dir) = (m.x, m.y, m.layer, m.dir);
+        (e.alpha, e.alpha_to) = (0.0, 0.0);
+        self.f.ents.push(e);
     }
     pub fn job_sheet(&mut self, job: i32) -> Option<Rc<Sheet>> {
-        let t = self.d.t("character_asset");
-        let fid = t.ids.iter().copied().find(|&i| t.i(i, "job_id") == job && t.i(i, "character_id") == 1).map_or(job, |i| t.i(i, "field_character_asset_id"));
+        self.member_field_sheet(1, job)
+    }
+    pub fn member_field_sheet(&mut self, cid: i32, job: i32) -> Option<Rc<Sheet>> {
+        let fid = self.d.char_asset(cid, job).map_or(job, |i| self.d.i("character_asset", i, "field_character_asset_id"));
         let name = self.d.s("field_character_asset", fid, "asset_name").to_string();
         self.sheets.get(&name)
     }
 
     /// Loads a map and stands the party on one of its entry points.
     pub fn enter_map(&mut self, map: i32, point: i32) {
+        // Off the world on a chocobo: it waits at the entrance.
+        if self.s.ride == 5 && map != 1 && self.s.at.map == 1 {
+            self.s.chocobo = Some((self.s.at.x, self.s.at.y));
+            self.s.ride = 1;
+        }
         let m = match &self.f.map {
             Some(m) if m.id == map => m.clone(),
             _ => Rc::new(Map::load(&self.d, map).unwrap_or_else(|e| panic!("{e}"))),
@@ -306,6 +386,7 @@ impl Game {
         self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
         self.roll_steps();
+        self.load_vehicles();
         if m.id == 1 {
             // The canoe, the airship and the ship are drawn from these.
             for ride in 2..=4 {
@@ -359,7 +440,10 @@ impl Game {
     /// Swaps the story people standing on this map.
     pub fn set_events(&mut self, name: &str) {
         let m = self.map();
-        let old: Vec<String> = std::mem::take(&mut self.s.events);
+        // A scene setting several groups keeps them all (FFV's Galuf comes
+        // with the first of two); its first one clears those from before.
+        let old: Vec<String> = if self.events_run.is_empty() { std::mem::take(&mut self.s.events) } else { vec![] };
+        self.events_run.push(name.to_string());
         for n in old {
             let ids: Vec<i32> = read_objs(&m.dir.join(format!("{}.json", n.to_lowercase()))).iter().map(|o| o.i("entity_id")).collect();
             self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
@@ -368,6 +452,7 @@ impl Game {
         let ids: Vec<i32> = o.iter().map(|o| o.i("entity_id")).collect();
         self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
         self.add_ents(&o);
+        self.s.events.retain(|n| n != name);
         self.s.events.push(name.to_string());
         // Event layers can bring their own triggers with them.
         for o in o.iter().filter(|o| o.kind() == 1) {
@@ -405,6 +490,11 @@ impl Game {
             match o.kind() {
                 5 | 6 | 7 | 10 | 11 | 17 => {
                     self.dress(&mut e, o.i("asset_id"));
+                    if o.kind() == 6 && o.i("asset_id") == 0 && o.i("entity_id") > 0 {
+                        // No picture of its own: the hero who leads (FFV's
+                        // Bartz by the campfire, FFVI's fallen Terra).
+                        e.sheet = self.leader_sheet(0);
+                    }
                     e.solid = o.i("collision") != 0 || matches!(o.kind(), 6 | 17);
                     e.idle = self.rng.range(0, 100) as f32 / 40.0;
                     e.over = o.i("front") != 0;
@@ -427,8 +517,20 @@ impl Game {
     }
     fn show_field(&mut self) {
         self.draw_field();
+        self.draw_staff();
+        self.skip_sign();
+        if let Some((who, lines, bare, shown)) = self.f.open_msg.take() {
+            self.draw_message_as(who.as_deref(), &lines, shown as usize, bare);
+            self.f.open_msg = Some((who, lines, bare, shown + 1.5));
+        }
         if self.screen == "walk" && !self.f.event && self.f.fade.1 <= 0.0 {
             self.hud();
+        }
+        if let Some((t, _)) = self.f.timer {
+            let s = t.max(0.0) as i32;
+            let txt = format!("{:02}:{:02}", s / 60, s % 60);
+            self.hi.window(crate::game::W - 120, 12, 108, 36);
+            self.hi.text_c(crate::game::W - 66, 22, &txt, crate::gfx::WHITE);
         }
     }
     pub fn field_update(&mut self) {
@@ -436,6 +538,37 @@ impl Game {
         crate::script::run_jobs(self);
         for e in self.f.ents.iter_mut().chain(self.f.men.iter_mut()) {
             e.update(dt);
+        }
+        // A party member placed (SetPos) is drawn as offstage_y says until
+        // it stands where offstage_y changes nothing, or unless the
+        // original's view saw it where it was placed (decided once the
+        // scene's camera has been placed too).
+        // In a scene, whoever walks out past the original's view and stops
+        // there is out of sight again (FFVI's party leaving the cliff: their
+        // heads would stay in our taller view's lowest rows).
+        if self.f.event {
+            let (_, cy) = self.camera();
+            let h = self.lo.h as f32;
+            let spare = (h - 180.0) / 2.0;
+            for e in self.f.men.iter_mut().filter(|e| !e.offstage && e.mv.is_none() && e.alpha > 0.0) {
+                let y = e.y * 16.0 - cy as f32;
+                if y - 24.0 >= h - spare || y + 16.0 <= spare {
+                    e.offstage = true;
+                }
+            }
+        }
+        if self.f.men.iter().any(|e| e.offstage) {
+            let (_, cy) = self.camera();
+            let h = self.lo.h as f32;
+            let spare = (h - 180.0) / 2.0;
+            for e in self.f.men.iter_mut().filter(|e| e.offstage) {
+                let y = e.y * 16.0 - cy as f32;
+                let seen = y - 24.0 < h - spare && y + 16.0 > spare;
+                if (offstage_y(y, self.lo.h) - y).abs() < 0.01 || seen && e.fresh {
+                    e.offstage = false;
+                }
+                e.fresh = false;
+            }
         }
         self.play_effects();
         let toward = |v: &mut (u32, f32), to: (f32, f32)| {
@@ -446,6 +579,12 @@ impl Game {
         toward(&mut self.f.fade, a);
         toward(&mut self.f.wash, b);
         self.f.storm += (self.f.storm_to - self.f.storm).clamp(-dt * 2.0, dt * 2.0);
+        let step = dt / crate::bird::TILT_SECS;
+        self.f.tilt += (self.f.tilt_to - self.f.tilt).clamp(-step, step);
+        // Tilted all the way down the map is the flat one again.
+        if self.f.bird && self.f.tilt_to >= 1.0 && self.f.tilt >= 1.0 {
+            (self.f.bird, self.f.tilt, self.f.tilt_to) = (false, 0.0, 0.0);
+        }
         self.f.flash.1 = (self.f.flash.1 - dt * 4.0).max(0.0);
         let inside = self.f.show_roof.map_or(self.f.men.first().is_some_and(|m| m.layer == 0), |r| !r);
         let to = if inside { 0.0 } else { 1.0 };
@@ -483,7 +622,9 @@ impl Game {
             let d = self.rng.range(0, 3) as usize;
             let e = &self.f.ents[i];
             let (x, y, layer, area) = (e.tx() + DX[d], e.ty() + DY[d], e.layer, e.obj.i("link_object_id"));
-            let inside = m.objs.iter().filter(|o| o.kind() == 13 && o.i("object_id") == area).any(|o| o.covers(x, y));
+            // Their area is on the map, or among the scene's own objects
+            // (FFIV's prisoners in Baron's cells, set with the jail's entities).
+            let inside = m.objs.iter().chain(self.f.ents.iter().map(|e| &e.obj)).filter(|o| o.kind() == 13 && o.i("object_id") == area).any(|o| o.covers(x, y));
             self.f.ents[i].dir = d as u8;
             if inside && !m.wall(x, y, layer) && !self.someone_at(x, y, i as i32) && !self.f.men[0].at(x, y) && !m.objs.iter().any(|o| matches!(o.kind(), 3 | 4 | 8 | 2) && o.covers(x, y)) {
                 // A tile in 16 frames, as the townspeople of the anim logs walk.
@@ -519,6 +660,7 @@ impl Game {
         let (dt, seed) = (self.dt, self.frame as u32);
         let (cx, cy) = self.camera();
         let size = self.f.map.as_ref().filter(|m| m.wrap).map(|m| ((m.w * 16) as f32, (m.h * 16) as f32));
+        let march = self.f.march;
         for (i, e) in self.f.ents.iter_mut().enumerate() {
             let Some(film) = &e.film else { continue };
             let (mut x, mut y) = (e.x * 16.0 - cx as f32, e.y * 16.0 - cy as f32);
@@ -526,7 +668,8 @@ impl Game {
                 x = (x + w / 2.0).rem_euclid(w) - w / 2.0;
                 y = (y + h / 2.0).rem_euclid(h) - h / 2.0;
             }
-            let near = e.on_screen() || ((-64.0..384.0).contains(&x) && (-64.0..304.0).contains(&y));
+            let r = film.reach.max(64.0);
+            let near = e.on_screen() || march || ((-r..self.lo.w as f32 + r).contains(&x) && (-r..self.lo.h as f32 + r).contains(&y));
             if !near || e.alpha <= 0.0 || (e.fx == "spark" && !e.forced) {
                 continue;
             }
@@ -560,10 +703,10 @@ impl Game {
     pub fn draw_leader(&self, lo: &mut gfx::Img) {
         let (cx, cy) = self.camera();
         // The same middle, whatever the size of the picture.
-        let (cx, cy) = (cx + (self.lo.w - lo.w) / 2, cy + (self.lo.h - lo.h) / 2);
+        let (cx, cy) = (cx + (self.lo.w - lo.zone_w()) / 2, cy + (self.lo.h - lo.h) / 2);
         let Some(e) = self.f.men.first().filter(|e| e.alpha > 0.0) else { return };
         let (x, y) = (e.x * 16.0 - cx as f32, e.y * 16.0 - cy as f32);
-        if self.s.ride != 1 && self.s.at.map == 1 {
+        if self.s.ride != 1 && (self.s.at.map == 1 || self.s.ride == 5) {
             self.draw_ride(lo, e, x, y);
         } else {
             self.draw_ent(lo, e, x, y, O);
@@ -577,9 +720,11 @@ impl Game {
         self.paint_field();
         self.lo.double_to(&mut self.hi);
         if let Some((t, at)) = self.f.title.clone() {
+            // Titles can name a hero by tag ("(CECIL)'s Quarters").
+            let t = self.fill_text(&t);
             let w = gfx::text_w(&t) + 60;
             if at > 0.2 {
-                self.hi.window((640 - w) / 2, 40, w, 42);
+                self.hi.window((gw() - w) / 2, 40, w, 42);
                 self.hi.text_c(320, 54, &t, gfx::WHITE);
             }
         }
@@ -590,11 +735,156 @@ impl Game {
             self.hi.fade(self.f.fade.0, self.f.fade.1);
         }
     }
+    /// Turns the view from the air on or off; the sky is the map's own.
+    pub fn set_bird(&mut self, on: bool) {
+        self.f.bird = on;
+        (self.f.tilt, self.f.tilt_to) = (0.0, 0.0);
+        if on && self.f.sky.is_none() {
+            let Some(m) = self.f.map.clone() else { return };
+            let name = m.dir.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+            self.f.sky = crate::bird::Sky::load(&self.d.root.join("map").join("sky"), &name, self.f.sky_dark).map(Rc::new);
+        }
+    }
+    /// The map seen from the air: ground and sky, then whoever is about,
+    /// farther ones first; those that fly (birdview puppets) float above
+    /// their shadows.
+    fn paint_bird(&mut self, m: &Map) {
+        let at = self.f.cam.unwrap_or_else(|| self.f.men.first().map_or((0.0, 0.0), |e| (e.x, e.y)));
+        let at = (at.0 * 16.0 + 8.0, at.1 * 16.0 + 8.0);
+        let ms = (self.time * 1000.0) as u32;
+        self.reveal_passage(&m);
+        let mut lo = std::mem::replace(&mut self.lo, gfx::Img::new(0, 0));
+        let view = if self.f.march { crate::bird::View::march() } else { crate::bird::View::new(self.f.tilt) };
+        // Changing grounds (the mountain opened to the underworld) as on the flat map.
+        let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
+        let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
+            None => -1,
+            Some(r) if open_set.contains(r) == backward.contains(r) => 0,
+            Some(r) if backward.contains(r) => 1_000_000,
+            Some(r) => began.get(r).map_or(1_000_000, |t| ((now - t) * 1000.0) as i32 + 1),
+        };
+        crate::bird::paint(&mut lo, &view, m, self.f.sky.as_deref(), at, ms, self.time, self.f.rough, &open);
+        // Tilting down, flyers come down to the ground and to their size on the flat map.
+        let low = 1.0 - view.tilt();
+        let (w, h) = ((m.w * 16) as f32, (m.h * 16) as f32);
+        let mut v: Vec<(f32, &Ent)> = Vec::new();
+        // Only the flyers made for this view, the party and the buildings
+        // that stand on the map (castles, towers) are seen from up here.
+        let march = self.f.march;
+        let shown = |e: &&Ent| e.alpha > 0.0 && !e.on_screen() && e.sheet.is_some() && (e.id < -1000 || e.obj.kind() == 5 || e.obj.i("birdview_puppet") != 0 && !parked(m, e));
+        for e in self.f.ents.iter().chain(self.f.men.iter()).filter(shown) {
+            let (mut dx, mut dy) = (e.x * 16.0 + 8.0 - at.0, e.y * 16.0 + 8.0 - at.1);
+            if m.wrap {
+                dx = (dx + w / 2.0).rem_euclid(w) - w / 2.0;
+                dy = (dy + h / 2.0).rem_euclid(h) - h / 2.0;
+            }
+            v.push((dy, e));
+        }
+        v.sort_by(|a, b| a.0.total_cmp(&b.0));
+        for (_, e) in v {
+            let (mut dx, mut dy) = (e.x * 16.0 + 8.0 - at.0, e.y * 16.0 + 8.0 - at.1);
+            if m.wrap {
+                dx = (dx + w / 2.0).rem_euclid(w) - w / 2.0;
+                dy = (dy + h / 2.0).rem_euclid(h) - h / 2.0;
+            }
+            let Some((sx, sy, k)) = view.project(dx, dy, lo.w) else { continue };
+            let Some(s) = &e.sheet else { continue };
+            // The march's walkers keep to the ground.
+            let flies = e.obj.i("birdview_puppet") != 0 && !march;
+            let size = k * if flies { 1.0 - (1.0 - crate::bird::FLYER_SIZE) * low } else if march { crate::bird::MARCH_SIZE } else { 1.0 };
+            let o = Opt { alpha: (e.alpha * 256.0) as u32, ..O };
+            if flies {
+                if let Some(&(rx, ry, rw, rh)) = s.rects.get("Shadow_01") {
+                    let (sw, sh) = ((rw as f32 * size).round() as i32, (rh as f32 * size).round() as i32);
+                    // The flat map shows no shadows under them.
+                    lo.stretch(&s.img, rx, ry, rw, rh, (sx - sw as f32 / 2.0).round() as i32, (sy - sh as f32 / 2.0).round() as i32, sw, sh, Opt { alpha: (o.alpha as f32 / 2.0 * low) as u32, ..O });
+                }
+            }
+            let key = if e.forced && s.anims.contains_key(&e.anim) { e.anim.as_str() } else { e.facing() };
+            let Some(a) = s.anims.get(key).or_else(|| s.anims.get("Default")).or_else(|| s.anims.values().next()) else { continue };
+            let f = e.pick(a, e.t);
+            let (rx, ry, rw, rh) = f.rect;
+            let (fw, fh) = ((rw as f32 * size).round() as i32, (rh as f32 * size).round() as i32);
+            let lift = if flies { crate::bird::FLIGHT * k * low } else { 0.0 };
+            // Flyers are centred on their spot in the air; walkers stand on theirs.
+            let foot = if flies { fh as f32 / 2.0 } else { fh as f32 };
+            let (mut x, mut y) = (sx - fw as f32 / 2.0 + f.ox * size, sy - foot - lift - f.oy * size);
+            // Tilting down, everyone moves over to where the flat map stands
+            // them (feet on the tile's lower edge, castles in the middle of the
+            // ground they cover), so nothing jumps when the flat map takes over.
+            let e_ = view.tilt();
+            if e_ > 0.0 {
+                let wide = if m.id == 1 && e.obj.w > 1 { (e.obj.w - 1) as f32 * 8.0 } else { 0.0 };
+                if let Some((fx_, fy_, _)) = view.project(dx + wide, dy + 8.0, lo.w) {
+                    let (x1, y1) = (fx_ - fw as f32 / 2.0 + f.ox * size, fy_ - fh as f32 - f.oy * size);
+                    (x, y) = (x + (x1 - x) * e_, y + (y1 - y) * e_);
+                }
+            }
+            lo.stretch(&s.img, rx, ry, rw, rh, x.round() as i32, y.round() as i32, fw, fh, Opt { flip: f.flip, alpha: (o.alpha as f32 * f.alpha) as u32, ..o });
+        }
+        // The falling snow of the march lies over the whole view: its film
+        // (128 dots across) stretched to the screen's width.
+        if march {
+            for e in self.f.ents.iter().filter(|e| e.film.is_some() && e.obj.i("birdview_puppet") != 0 && e.alpha > 0.0) {
+                let Some(show) = e.show.as_ref() else { continue };
+                let mut scene = Scene::default();
+                show.borrow().scene(0, &mut scene);
+                let k = lo.w as f32 / (2.0 * FX_REACH);
+                for v in &mut scene.v {
+                    v.x = (v.x - fx::MIDDLE.0) * k + lo.w as f32 / 2.0;
+                    v.y = (v.y - fx::MIDDLE.1) * k + lo.h as f32 / 2.0;
+                    v.c[3] *= e.alpha;
+                }
+                crate::fx_paint::paint(&scene, &mut lo, Some(&mut Vec::new()));
+            }
+        }
+        if self.f.wash.1 > 0.0 {
+            lo.fade(self.f.wash.0, self.f.wash.1);
+        }
+        self.lo = lo;
+    }
+    /// The opening's staff names, one card at a time, centred near the top
+    /// of the original's view. Timed on the original (driver, 2026-12-23):
+    /// the first card 10.8 s after the fade-in begins, a new one every 4.8 s,
+    /// each fading in and out over 0.6 s; role over name, bold.
+    fn draw_staff(&mut self) {
+        let Some((cards, start)) = &self.f.staff else { return };
+        let t = self.time - start - 10.8;
+        if t < 0.0 {
+            return;
+        }
+        let k = (t / 4.8) as usize;
+        let Some(card) = cards.get(k) else { return };
+        let local = t - k as f32 * 4.8;
+        let a = (local / 0.6).min((4.8 - local) / 0.6).clamp(0.0, 1.0);
+        if a <= 0.0 {
+            return;
+        }
+        let card = card.clone();
+        let top = (crate::game::H - 360) / 2 + 34;
+        for (i, (line, c)) in card.iter().enumerate() {
+            let col = ((a * 255.0) as u32) << 24 | (c & 0xffffff);
+            let x = (crate::game::W - gfx::text_w_k(line, gfx::MEDIUM)) / 2;
+            let y = top + i as i32 * 16;
+            // Bold: drawn twice, a dot apart.
+            self.hi.text_m(x, y, line, col);
+            self.hi.text_m(x + 1, y, line, col);
+        }
+    }
+    /// Which hidden passage the party leader stands in, for the map to show.
+    fn reveal_passage(&self, m: &Map) {
+        let p = self.f.men.first().map_or(0, |e| m.passage_at(e.x.round() as i32, e.y.round() as i32));
+        m.reveal.store(p, std::sync::atomic::Ordering::Relaxed);
+    }
     fn paint_field(&mut self) {
         let Some(m) = self.f.map.clone() else { return };
+        if self.f.bird {
+            return self.paint_bird(&m);
+        }
         let (cx, cy) = self.camera();
         let ms = (self.time * 1000.0) as u32;
         let mut lo = std::mem::replace(&mut self.lo, gfx::Img::new(0, 0));
+        self.reveal_passage(&m);
         m.draw_far(&mut lo, cx, cy, self.time, self.f.rough);
         let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
         let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
@@ -603,32 +893,70 @@ impl Game {
             Some(r) if backward.contains(r) => 1_000_000,
             Some(r) => began.get(r).map_or(1_000_000, |t| ((now - t) * 1000.0) as i32 + 1),
         };
+        let wash = self.f.wash;
+        if self.f.sepia {
+            // The map alone, toned, then everyone on it in colour.
+            for n in 0..4 {
+                m.draw_layer(&mut lo, n, cx, cy, ms, &open);
+            }
+            crate::gfx::sepia(&mut lo);
+            if wash.1 > 0.0 {
+                lo.fade(wash.0, wash.1);
+            }
+            for layer in [0, 1, 2, 9] {
+                self.draw_ents(&mut lo, cx, cy, layer);
+            }
+            self.lo = lo;
+            return;
+        }
+        // A colour wash (ColorFade) tints the map only: in FFII's opening the
+        // fires and people stay bright on the darkened, then red, village.
+        let washed = |lo: &mut gfx::Img, draw: &dyn Fn(&mut gfx::Img)| {
+            if wash.1 > 0.0 {
+                let before = lo.clone();
+                draw(lo);
+                lo.fade_changed(&before, wash.0, wash.1);
+            } else {
+                draw(lo);
+            }
+        };
         m.draw_layer(&mut lo, 0, cx, cy, ms, &open);
+        m.draw_passages(&mut lo, 2, cx, cy, ms, true);
+        m.draw_passages(&mut lo, 3, cx, cy, ms, true);
+        if wash.1 > 0.0 {
+            lo.fade(wash.0, wash.1);
+        }
         if m.id != 1 {
             self.draw_ents(&mut lo, cx, cy, 0);
         }
-        m.draw_layer(&mut lo, 1, cx, cy, ms, &open);
+        washed(&mut lo, &|l| m.draw_layer(l, 1, cx, cy, ms, &open));
         self.draw_ents(&mut lo, cx, cy, 1);
         if self.f.roof >= 1.0 {
-            m.draw_layer(&mut lo, 2, cx, cy, ms, &open);
+            washed(&mut lo, &|l| m.draw_layer(l, 2, cx, cy, ms, &open));
             self.draw_ents(&mut lo, cx, cy, 2);
-            m.draw_layer(&mut lo, 3, cx, cy, ms, &open);
+            washed(&mut lo, &|l| m.draw_layer(l, 3, cx, cy, ms, &open));
         } else if self.f.roof > 0.0 {
             let mut up = lo.clone();
-            m.draw_layer(&mut up, 2, cx, cy, ms, &open);
-            m.draw_layer(&mut up, 3, cx, cy, ms, &open);
+            washed(&mut up, &|l| {
+                m.draw_layer(l, 2, cx, cy, ms, &open);
+                m.draw_layer(l, 3, cx, cy, ms, &open);
+            });
             let a = (self.f.roof * 256.0) as u32;
             lo.part(&up, 0, 0, up.w, up.h, 0, 0, Opt { alpha: a, ..O });
         }
+        if self.f.roof < 1.0 {
+            washed(&mut lo, &|l| {
+                m.draw_passages(l, 2, cx, cy, ms, false);
+                m.draw_passages(l, 3, cx, cy, ms, false);
+            });
+        }
         self.draw_ents(&mut lo, cx, cy, 9);
         if self.f.storm > 0.0 {
-            self.draw_storm(&mut lo);
+            washed(&mut lo, &|l| self.draw_storm(l));
         }
-        if self.f.wash.1 > 0.0 {
-            lo.fade(self.f.wash.0, self.f.wash.1);
-        }
+        let mid = ((lo.w / 2 - 8) as f32, (lo.h / 2 - 8) as f32);
         for e in self.f.ents.iter().filter(|e| e.on_screen()) {
-            self.draw_ent(&mut lo, e, 152.0, 112.0, O);
+            self.draw_ent(&mut lo, e, mid.0, mid.1, O);
         }
         self.lo = lo;
     }
@@ -687,9 +1015,26 @@ impl Game {
         let m = self.f.map.as_ref().unwrap();
         // Effects in rooms one can't see into stay below the roof.
         let hidden = |e: &Ent| e.layer == 0 && self.f.roof >= 1.0;
-        let mut v: Vec<(&Ent, bool)> = self.f.ents.iter().map(|e| (e, false)).chain(self.f.men.iter().rev().map(|e| (e, true))).filter(|(e, _)| e.alpha > 0.0 && !e.on_screen() && if e.over && !(e.film.is_some() && hidden(e)) { layer == 9 } else { e.layer == layer && layer != 9 }).collect();
-        v.sort_by(|a, b| a.0.y.total_cmp(&b.0.y));
-        for (e, man) in v {
+        let v: Vec<(&Ent, bool)> = self.f.ents.iter().map(|e| (e, false)).chain(self.f.men.iter().rev().map(|e| (e, true))).filter(|(e, _)| e.alpha > 0.0 && !e.on_screen() && if e.over && !(e.film.is_some() && hidden(e)) { layer == 9 } else { e.layer == layer && layer != 9 }).collect();
+        // On the same row, later pieces of one figure go below earlier ones
+        // (FFV's wind drake: head over body over shadow).
+        // Pieces of one figure (effects sharing a picture, side by side)
+        // sort together, half a row behind the highest piece: FFV's king
+        // climbs onto the wind drake's back and rides it in front.
+        let piece = |e: &Ent| e.obj.kind() == 10 && e.sheet.is_some();
+        let row = |e: &Ent, man: bool| {
+            if man || !piece(e) {
+                return e.y;
+            }
+            let id = e.obj.i("asset_id");
+            v.iter().filter(|(o, m)| !m && piece(o) && o.obj.i("asset_id") == id && (o.x - e.x).abs() < 1.0 && (o.y - e.y).abs() <= 2.0).map(|(o, _)| o.y).fold(e.y, f32::min) - 0.5
+        };
+        let mut v: Vec<(usize, f32, (&Ent, bool))> = v.iter().enumerate().map(|(i, &(e, m))| (i, row(e, m), (e, m))).collect();
+        v.sort_by(|(i, ya, a), (j, yb, b)| ya.total_cmp(yb).then(a.1.cmp(&b.1)).then(if a.1 { i.cmp(j) } else { j.cmp(i) }));
+        for (_, _, (e, man)) in v {
+            if !man && parked(m, e) {
+                continue;
+            }
             let (mut x, mut y) = (e.x * 16.0 - cx as f32, e.y * 16.0 - cy as f32);
             if m.id == 1 && e.obj.w > 1 {
                 // Castles and the like stand in the middle of the ground they cover.
@@ -704,7 +1049,7 @@ impl Game {
                 continue;
             }
             let o = Opt { alpha: (e.alpha * 256.0) as u32, ..O };
-            if man && e.id == LEADER && self.s.ride != 1 && m.id == 1 {
+            if man && e.id == LEADER && self.s.ride != 1 && (m.id == 1 || self.s.ride == 5) {
                 self.draw_ride(lo, e, x, y);
                 continue;
             }
@@ -712,7 +1057,7 @@ impl Game {
         }
         if layer == 2 && m.id == 1 {
             // The ship and the airship wait where they were left.
-            for (ride, p) in [(4, self.s.ship), (3, self.s.airship)] {
+            for (ride, p) in [(4, self.s.ship), (3, self.s.airship), (5, self.s.chocobo)] {
                 if let (Some((sx, sy)), true) = (p, self.s.ride != ride) {
                     let mut e = Ent::blank(0);
                     (e.x, e.y, e.dir) = (sx as f32, sy as f32, 3);
@@ -724,10 +1069,26 @@ impl Game {
             }
         }
     }
+    /// The picture of the machine the party walks in, if any.
+    fn armor_sheet(&self) -> Option<&Sheet> {
+        let asset = self.d.i("transportation", self.s.armor, "asset_id");
+        self.sheets.peek(self.d.s("field_character_asset", asset, "asset_name"))
+    }
+    /// Reads the pictures of the party's machine and the chocobo, if any.
+    pub fn load_vehicles(&mut self) {
+        for t in [self.s.armor, self.s.mount] {
+            if t > 0 {
+                let asset = self.d.i("transportation", t, "asset_id");
+                let name = self.d.s("field_character_asset", asset, "asset_name").to_string();
+                self.sheets.get(&name);
+            }
+        }
+    }
     fn draw_ride(&self, lo: &mut gfx::Img, e: &Ent, x: f32, y: f32) {
         self.draw_vehicle(lo, self.s.ride, e, x, y, self.f.air);
     }
     fn draw_vehicle(&self, lo: &mut gfx::Img, ride: i32, e: &Ent, x: f32, y: f32, air: f32) {
+        let ride = if ride == 5 { self.s.mount } else { ride };
         let asset = self.d.i("transportation", ride, "asset_id");
         let name = self.d.s("field_character_asset", asset, "asset_name");
         let Some(s) = self.sheets.peek(name) else { return };
@@ -757,7 +1118,14 @@ impl Game {
                     at = [at[0].min(v.x), at[1].min(v.y), at[2].max(v.x), at[3].max(v.y)];
                 }
                 // Painted on a sheet of its own first, as parts of an effect can
-                // wipe out others; only as large as it has to be.
+                // wipe out others; only as large as it has to be. The original
+                // films each map effect with a camera of its own onto a
+                // 128x128 picture (ortho size 64), so nothing of it reaches
+                // farther than 64 dots from its spot.
+                let (cx, cy) = (x + e.obj.off.0 + 8.0, y + e.obj.off.1 + 8.0);
+                let reach = e.film.as_ref().map_or(0.0, |f| f.reach);
+                let reach = if reach > 0.0 { reach } else { FX_REACH };
+                let at = [at[0].max(cx - reach), at[1].max(cy - reach), at[2].min(cx + reach), at[3].min(cy + reach)];
                 let (x0, y0) = (at[0].max(0.0) as i32, at[1].max(0.0) as i32);
                 let (x1, y1) = (at[2].min(lo.w as f32).ceil() as i32, at[3].min(lo.h as f32).ceil() as i32);
                 if x1 <= x0 || y1 <= y0 {
@@ -782,6 +1150,22 @@ impl Game {
             _ => {}
         }
         let Some(s) = &e.sheet else { return };
+        // Placed out of the original's 320×180 view: our view is taller, so
+        // what waits just below (or above) the original's edge would show.
+        // Until first wholly in, such a figure is drawn as far out again as
+        // our extra rows, coming in over the last tiles: it enters at our
+        // edge as it enters at the original's (FFVI's riders below the cliff).
+        if e.offstage {
+            let y = offstage_y(y, lo.h);
+            if y - 40.0 > lo.h as f32 || y + 16.0 < 0.0 {
+                return;
+            }
+            self.draw_sheet(lo, e, s, x, y, o);
+            return;
+        }
+        self.draw_sheet(lo, e, s, x, y, o);
+    }
+    fn draw_sheet(&self, lo: &mut gfx::Img, e: &Ent, s: &Sheet, x: f32, y: f32, o: Opt) {
         let key = if e.forced && s.anims.contains_key(&e.anim) { e.anim.as_str() } else { e.facing() };
         let Some(a) = s.anims.get(key).or_else(|| s.anims.get("Default")).or_else(|| s.anims.values().next()) else { return };
         let speed = if e.forced && e.cycle > 0.0 { a.cycle / e.cycle } else { 1.0 };
@@ -796,9 +1180,23 @@ impl Game {
             &a.frames[if first { 0 } else { 1 }]
         } else {
             let t = if man && e.mv.is_none() && !e.forced { 0.0 } else { e.t * speed };
-            a.frame(t, if e.forced { e.repeat } else { -1 })
+            e.pick(a, t)
         };
-        if man && self.in_trees(e) {
+        if man && self.s.armor > 0 && self.armor_sheet().is_some() {
+            // In Magitek armor: the machine, then the rider 14 dots up with
+            // her lowest 8 rows inside it (matched dot for dot against the
+            // original at Narshe).
+            let arm = self.armor_sheet().unwrap();
+            let k = if arm.anims.contains_key(e.facing()) { e.facing() } else { "Default" };
+            if let Some(a) = arm.anims.get(k) {
+                let af = if e.mv.is_some() || e.forced { a.frame(e.t, -1) } else { &a.frames[0] };
+                draw_frame(lo, arm, af, x, y, o);
+            }
+            let (rx, ry, w, h) = f.rect;
+            let px = (x + f.ox).round() as i32 + (16 - w) / 2;
+            let py = (y - f.oy).round() as i32 + 16 - h - 14;
+            lo.part(&s.img, rx, ry, w, (h - 8).max(0), px, py, Opt { flip: f.flip != o.flip, alpha: (o.alpha as f32 * f.alpha) as u32, ..o });
+        } else if man && self.in_trees(e) {
             draw_frame_in_trees(lo, s, f, x, y, o);
         } else {
             draw_frame(lo, s, f, x, y, o);
@@ -840,6 +1238,19 @@ impl Game {
             let free = |r: i32| !m.blocked_for(nx, ny, r) && !self.gate_closed(from, (nx, ny), r, dir);
             return match self.s.ride {
                 3 => Step::Go,
+                // The chocobo goes where its group of ground allows, and
+                // never where a ship or the party alone couldn't land.
+                5 => {
+                    let group = self.d.i("transportation", self.s.mount, "transportation_group_id");
+                    // Edges shut to walkers alone stay open to it (FFV's
+                    // meteor lets Boko onto its trail, not Bartz on foot).
+                    let open = !m.blocked_for(nx, ny, 1) && !self.gate_closed(from, (nx, ny), 5, dir);
+                    if open && self.d.i("transportation_group", group, &type_col(t)) == 1 && !self.someone_at(nx, ny, -1) {
+                        Step::Go
+                    } else {
+                        Step::No
+                    }
+                }
                 4 => {
                     if free(4) && self.d.i("transportation_group", 4, &type_col(t)) == 1 {
                         Step::Go
@@ -860,6 +1271,8 @@ impl Game {
                 _ => {
                     if self.s.ship == Some((nx, ny)) {
                         Step::Ride(4)
+                    } else if self.s.chocobo == Some((nx, ny)) && self.s.ride == 1 {
+                        Step::Ride(5)
                     } else if free(1) && self.d.i("transportation_group", 1, &type_col(t)) == 1 && !self.someone_at(nx, ny, -1) {
                         if self.s.ride == 2 {
                             Step::Ride(1)
@@ -878,13 +1291,39 @@ impl Game {
                 }
             };
         }
-        if m.step_blocked(from.0, from.1, dir, self.man().layer) || self.someone_at(nx, ny, -1) {
+        if m.step_blocked(from.0, from.1, dir, self.man().layer) || self.someone_at(nx, ny, -1) || self.edge_shut(from, (nx, ny), dir) {
             return Step::No;
         }
         Step::Go
     }
+    /// Walls a scene adds in towns and dungeons (object kind 19): FFVI's
+    /// Magitek armor keeps to Narshe's lane, over the guards' ambushes
+    /// (ev_e_0003, "魔導アーマー時コリジョン"); fires and fallen walls close
+    /// ways.  Kinds 0 and 1 close the whole tile, the others the sides
+    /// `edge` names; a list of ways of travel limits whom they stop (none:
+    /// everyone).
+    fn edge_shut(&self, from: (i32, i32), to: (i32, i32), dir: usize) -> bool {
+        let layer = self.man().layer;
+        let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
+        let ride = if self.s.armor > 0 { self.s.armor } else if self.s.ride == 5 && self.s.mount > 0 { self.s.mount } else { 1 };
+        // A whole closed tile only keeps people out; one standing on it
+        // (put there by a scene) can still leave.
+        let shut = |x: i32, y: i32, side: usize, whole: bool| {
+            self.f.ents.iter().any(|e| {
+                let t = e.obj.i("collision_type") as u8;
+                e.obj.kind() == 19
+                    && (e.obj.layer == layer || !many)
+                    && e.obj.covers(x, y)
+                    && blocks_ride(e.obj.s("target_transportation_ids"), ride)
+                    && if t <= 1 { whole } else { crate::map::edge(t, side) }
+            })
+        };
+        shut(to.0, to.1, (dir + 2) % 4, true) || shut(from.0, from.1, dir, false)
+    }
     /// Castle sides and the canal: edges closed to some ways of travel.
     fn gate_closed(&self, from: (i32, i32), to: (i32, i32), ride: i32, dir: usize) -> bool {
+        // The map's lists name the chocobo by its own number (FFV's Boko is 3).
+        let ride = if ride == 5 && self.s.mount > 0 { self.s.mount } else { ride };
         let shut = |x: i32, y: i32, side: usize| {
             self.f.ents.iter().any(|e| {
                 e.obj.kind() == 19
@@ -936,6 +1375,27 @@ impl Game {
             } else {
                 self.field_frame();
                 self.end_frame();
+            }
+            // A scene asked for by a self-test plays now.
+            if self.jump.is_some() {
+                let map = self.s.at.map;
+                match self.run_script("", map) {
+                    Flow::Go => continue,
+                    f => return f,
+                }
+            }
+            // A scene's countdown: at zero its script plays.
+            if let Some((t, s)) = self.f.timer.as_mut() {
+                *t -= self.dt;
+                if *t <= 0.0 {
+                    let s = s.clone();
+                    self.f.timer = None;
+                    let map = self.s.at.map;
+                    match self.run_script(&s, map) {
+                        Flow::Go => continue,
+                        f => return f,
+                    }
+                }
             }
             if self.f.men[0].mv.is_some() {
                 continue;
@@ -1050,6 +1510,9 @@ impl Game {
         match self.s.ride {
             3 => AIRSHIP,
             4 => SHIP,
+            // The chocobo runs about twice as fast as walking (original FFV:
+            // 11 tiles in 1.5 s held).
+            5 => FAST,
             _ => {
                 let usual = if self.settings.fast { FAST } else { WALK };
                 let hurry = self.s.at.map != 1 && self.held(pad::BACK) != self.settings.run;
@@ -1116,9 +1579,11 @@ impl Game {
         }
         r
     }
-    /// People in the way step aside when leaned on.
+    /// People in the way step aside when leaned on; only those who walk
+    /// about by themselves (FFIV's guard at Baron's treasure room stays put).
     fn push_aside(&mut self, x: i32, y: i32, dir: usize) {
-        let Some(i) = self.f.ents.iter().position(|e| e.solid && e.at(x, y) && e.obj.kind() == 6 && e.obj.i("pushed") != 0 && e.mv.is_none()) else { return };
+        let walks = |e: &Ent| e.obj.i("move_type") != 0 && e.obj.i("move_interval_id") != 0;
+        let Some(i) = self.f.ents.iter().position(|e| e.solid && e.at(x, y) && e.obj.kind() == 6 && e.obj.i("pushed") != 0 && walks(e) && e.mv.is_none()) else { return };
         self.f.ents[i].push += self.dt;
         if self.f.ents[i].push < 0.5 {
             return;
@@ -1179,14 +1644,27 @@ impl Game {
                     _ => {}
                 }
             }
-            if let Some((m, p, e)) = go {
-                return self.travel(m, p, e);
-            }
-            if let Some(o) = here.iter().find(|o| o.kind() == 2 && (o.layer == layer || !many)) {
+            // An event on a door's tile goes first: it takes the party
+            // through itself (FFIV's Cecil's door leads to his room with the
+            // offer to rest, sc_e_0005_2).
+            // Some events wait for one way of travel: FFV's "Boko, wait here"
+            // only for the chocobo (an empty list means any).
+            let mount = self.s.mount;
+            let ride = self.s.ride;
+            let fits = |o: &Obj| {
+                let ids = o.s("target_transportation_ids");
+                let ids = ids.trim();
+                let has = |n: i32| ids.split(',').any(|s| s.trim().parse() == Ok(n));
+                ids.is_empty() || if ride == 5 { has(mount) } else if ride == 1 { has(1) } else { true }
+            };
+            if let Some(o) = here.iter().find(|o| o.kind() == 2 && (o.layer == layer || !many) && fits(o)) {
                 let name = self.d.s("script", o.i("script_id"), "script_name").to_string();
                 if !name.is_empty() && name != "None" {
                     return self.run_script(&name, map);
                 }
+            }
+            if let Some((m, p, e)) = go {
+                return self.travel(m, p, e);
             }
             if self.map().hurts(x, y) {
                 self.se(5);
@@ -1274,7 +1752,14 @@ impl Game {
 
     fn encounter(&mut self) -> crate::script::Flow {
         use crate::script::Flow;
-        if !self.settings.encounters || self.f.need <= 0 || self.s.ride == 3 {
+        if !self.settings.encounters || self.f.need <= 0 || self.s.ride == 3 || self.s.ride == 5 {
+            return Flow::Go;
+        }
+        // Areas a scene keeps free of battles (object kind 23,
+        // "NonEncountArea": FFVI's Narshe before the world falls, whose
+        // own encounters are the World of Ruin's).
+        let (x, y) = (self.s.at.x, self.s.at.y);
+        if self.f.ents.iter().any(|e| e.obj.kind() == 23 && e.obj.covers(x, y)) {
             return Flow::Go;
         }
         let map = self.s.at.map;
@@ -1322,6 +1807,12 @@ impl Game {
                     self.land();
                     return Flow::Go;
                 }
+                // Off the chocobo: it waits where it was left.
+                5 => {
+                    self.s.chocobo = Some((self.s.at.x, self.s.at.y));
+                    self.s.ride = 1;
+                    return Flow::Go;
+                }
                 _ if self.s.airship == Some((self.s.at.x, self.s.at.y)) => {
                     self.s.ride = 3;
                     self.se(941);
@@ -1338,9 +1829,15 @@ impl Game {
         let dir = self.man().dir as usize;
         let layer = self.man().layer;
         let (mut x, mut y) = (self.s.at.x + DX[dir], self.s.at.y + DY[dir]);
-        // Talking across a counter.
-        for _ in 0..2 {
-            if self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.obj.covers(x, y)) && !self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16) {
+        // Talking across a counter, or through bars: from inside a relay
+        // area, or facing one, the words reach past what is in between
+        // (FFIV's Baron jail: the relay covers the corridor, the prisoners
+        // stand a row beyond the bars).
+        let relay = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.obj.covers(x, y)) || self.map().objs.iter().any(|o| o.kind() == 16 && o.covers(x, y));
+        let someone = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16);
+        let from_relay = relay(self.s.at.x, self.s.at.y);
+        for k in 0..2 {
+            if (relay(x, y) || from_relay && k == 0) && !someone(x, y) {
                 x += DX[dir];
                 y += DY[dir];
             }
@@ -1419,12 +1916,12 @@ impl Game {
         self.wait(0.25);
         self.f.blanks.item = self.d.plain_name(c);
         self.f.blanks.num = n;
-        let key = match self.d.kind(c) {
-            Kind::Gil => "MSG_OTHER_12",
-            _ if !o.s("message_key").is_empty() && o.s("message_key") != "MSG_OTHER_12" => o.s("message_key"),
-            _ => "MSG_OTHER_11",
-        };
-        self.say_key(key);
+        // The box's own words, else the game's usual ones (FFI names a
+        // gil message on some item boxes, which it doesn't show).
+        let gil = matches!(self.d.kind(c), Kind::Gil);
+        let own = o.s("message_key");
+        let key = if !own.is_empty() && own != "None" && (gil || own != "MSG_OTHER_12") { own.to_string() } else { self.d.found_key(gil).to_string() };
+        self.say_key(&key);
         Flow::Go
     }
     fn land(&mut self) {
@@ -1464,4 +1961,37 @@ pub fn type_col(t: i32) -> String {
 }
 fn type_col2(t: i32) -> String {
     type_col(t)
+}
+
+/// Over how many dots a figure placed out of the original's view comes in to
+/// where it really stands.
+const ENTER_RAMP: f32 = 96.0;
+/// Where a figure placed out of the original's 180-row view is drawn in our
+/// taller one (`h` rows), given its tile's top row `y`: at the original's edge
+/// it is at ours, and within ENTER_RAMP dots inside it is where it stands.
+pub fn offstage_y(y: f32, h: i32) -> f32 {
+    let spare = (h - 180) as f32 / 2.0;
+    if spare <= 0.0 {
+        return y;
+    }
+    let (top, bottom) = (spare, h as f32 - spare);
+    // The figure's top (with a rider, 24 dots above its tile) at the lower
+    // edge; its feet (the tile's foot) at the upper edge.
+    let low = bottom + 24.0;
+    let high = top - 16.0;
+    if y > low - ENTER_RAMP {
+        let k = (spare + ENTER_RAMP) / ENTER_RAMP;
+        if y >= low {
+            return y + spare;
+        }
+        return low + spare - (low - y) * k;
+    }
+    if y < high + ENTER_RAMP {
+        let k = (spare + ENTER_RAMP) / ENTER_RAMP;
+        if y <= high {
+            return y - spare;
+        }
+        return high - spare + (y - high) * k;
+    }
+    y
 }

@@ -7,6 +7,157 @@ Unity 2019.4.26f1, IL2CPP). The rebuild's code was written from this sheet.
 Anything marked **estimated** could not be read exactly and is a best guess.
 The same values are listed in `mechanics.json`.
 
+## The six games on one engine
+All six Pixel Remaster games use the same engine, file formats and table
+layouts, so one program plays them all. Rules below this section were read
+from FINAL FANTASY (I); the later games use their own tables in the same way
+unless a rule here says otherwise.
+- **Finding the games**: every install folder `FINAL FANTASY … PR` in the
+  usual Steam folders (or one named with `--game`). Which game an install is
+  comes from its `…_Data` folder name, or from its one `ffN_bgm` music bundle
+  (every game carries all six `ffN_se` sound banks).
+- **Storing them**: each game's own tables, texts, maps, menus and music go in
+  `gamedata/ffN/`. Sound effects (stored by their `se_asset` file name), field
+  and battle characters (`mo_`, `bc_`, `wp_ff*`), monsters and backdrops
+  (`mn_`, `bg_ff*`) and effect pictures go once into `gamedata/shared/`. The
+  games lend each other these (FFV uses `mn_ff4`, `wp_ff1` and `wp_ff6`), and
+  their names carry the game they come from, so one copy serves all.
+- **New game**: `initialize_data` key `INT_START_MAP_ID` gives the map (value1)
+  and the opening event (value2, a row of `script.csv`); `INT_MAP_POINTIN` the
+  entry point; `INIT_PARTY_n` the members (rows of `character_status`, in key
+  order), `INIT_GIL` the gil, `INIT_ITEM_n` items. Members start with that
+  row's level, experience, HP, MP, numbers and equipment, and its name
+  (`mes_id_name`). FFIII's four have no names, so the player names them
+  (suggestions from `MSG_NAME_LIST_nn`). FFI keeps its own party screen.
+- **Pictures of a member**: the `character_asset` row for that member and job
+  (FFV dresses each hero differently for every job), else the job's usual row.
+- **Menu words**: the games number their system texts differently. A word is
+  found by matching its English text in the running game's `system_en.txt`,
+  then shown in the chosen language.
+- **Joining and leaving**: the scripts ask for it by name, for example
+  `パーティ加入：レイラ` (FFII, FFV), `カイン加入` (FFIV) or `メンバー離脱：シャドウ`
+  (FFVI). The rebuild matches the Japanese name to `MSG_CHAR_NAME_nn` in
+  `system_ja.txt`. Someone who leaves keeps their numbers and comes back as
+  they were. FFIII's companions (`同行者`) only walk along.
+- **Names in texts**: tags such as `(CECIL)` or `(BARTZ)` become the member's
+  current name (`character_default_name`: tag → character). `<CT>` centres a
+  line; colour and pause marks (`<C0>`, `<WAIT…>`, `<PRESS>`, `<AUTO_P>`) are
+  not drawn.
+- **Battle flags** (`monster_party.battle_flag_group_id` → `battle_flag_group`):
+  the names come from the game's code (`Last.Defaine.Master.BattleFlagType`):
+  LoseEvent, Auto, NoResultNoSave, NoFanfare, WhiteFade, StopFieldBGM,
+  FinalBattle, OffAvenger, NoSaveItem, NoFanfareNoResult, NoExp, NoGil, …,
+  EventBattleNoBackTitle. Their numbers are taken in that order from 1
+  (**estimated**; FFII's opening fight has 1, 3 and 14, which fits a fight
+  meant to be lost). A lost fight with LoseEvent goes on with the story, the
+  party getting up with at least 1 HP. NoExp and NoGil give none.
+- **Fights the story plays by itself** (flag Auto, e.g. FFIV's Red Wings
+  fights against the Floating Eyeballs and Zu): `monster_party.script_name`
+  is a `script` row whose file (`ai/sc_b_*.json`) is run line by line instead
+  of the player's orders. `Call`/`Return`/`Exit` steer, `Wait` pauses,
+  `PlaySE` plays, `BattleAction [side, who, ability, target side, target]`
+  makes someone act (side 1 = party by character number, side 2 = monsters
+  by place 1-9, ability 1 = attack, 0 = first standing target) and
+  `BattleCondition [side, who, condition]` gives a condition (0 = all; 5 = KO
+  ends the fight). There is no auto-battle switch in such fights.
+  NoResultNoSave and NoFanfareNoResult skip the spoils window (no experience,
+  gil, items or new levels); the fanfare plays unless NoFanfare or
+  NoFanfareNoResult is set (**estimated**). `ATBGaugeMax`, `BattleAnim` and
+  the AI hooks (`ExecBattleAI`, `SyncBattleAI`) are not drawn.
+- **Victory and defeat music**: `game_constant_int` `BGM_BATTLE_WIN` and
+  `BGM_BATTLE_LOSE` (0 = no tune). The later games' title tunes are not known
+  yet, so their title screens stay quiet rather than play a wrong tune.
+- **Levels (FFIII–FFVI)**: experience from `exp_table` by the member's
+  `growth_curve_group_id` and level. Each new level's `growth_curve` row adds
+  to the numbers; `insert_type_1` 1 adds `hp_value1`/`mp_value1`, 2 adds a
+  random amount between the two values, 3 sets a base that grows with stamina
+  (FFV) (**estimated** from the tables' shape). FFII has no levels.
+- **Later games' script lines**: `ResetFlag`; `Lerp` (a straight move to a spot
+  in a set time, with an animation); branches by the leader, by who is in the
+  party, by party size, by an entity being shown and by the way the leader
+  faces; `AreaLocalVariable` numbers; `SetRandomValue`; `SetTimer` /
+  `FinishTimer` (a countdown, its script plays at zero, shown top right);
+  `Tag ITEM_N`; `RemoveItem`; `AddCondition`; `SubtractionHP`; `ShowPlayer`.
+  Vehicles, the airship's scripted flights, screen effects and the later
+  games' own requests (`SysCall`) are not done yet.
+- **The view from the air** (`ChangeView 1` in a scene, or `ChangeMap` with
+  its third number 1 onto a world map; `ChangeView 0`, a map change or the
+  scene's end turns it off; used by FFI's opening over Cornelia, FFIV's Red
+  Wings flights and many later airship scenes): the world map seen from a
+  tilted camera, bending away to a horizon. Fitted to the owner's screenshots
+  of FFIV's opening (`reference/screenshots/ff4`, 2026-12-22): the camera's
+  point is mid-screen; the airships' shadows 0, 1 and 2 tiles behind it lie
+  on rows 121, 139 and 160 (of 240) and spread 24 and 49.5 dots a side; the
+  sky meets the ground on row 23. A camera looking 51.4° down from 176.5 map
+  dots away, focal length 245.4 rows, over ground that bends down with radius
+  455.5 dots (a cylinder) matches all of these within a dot; every screen row
+  is worked out from it once. (The anim log shows the original's own camera
+  has a 60° view and stands 119 dots up and 118 back, on a bent mesh not
+  logged; a plain 3D placement of its airships does not match the
+  screenshots, so the fitted one is used.)
+- **Its sky** comes from the `world_skybox` bundle:
+  `bird_view_skybox_<map>_normal.png` (a 256×16 cloud strip) from one row above
+  the top, a row per row, 1.25 times wide, drifting 3 dots a second; lightened
+  towards the horizon by `bird_view_skyfog_…` (8 picture rows per screen
+  row); the ground is hazed from the horizon down by `bird_view_fogtex_…`
+  (3.5 picture rows per screen row). `SysCall` `暗雲スカイボックス` switches to
+  the `_dark` set (FFI's storm clouds), `通常スカイボックス` back. The sea there
+  is the world sea's own pattern without its sun and swell; past 4 dots of map
+  per screen dot every tile shows its average colour.
+- **In that view** only the party, the scene's flyers (`birdview_puppet`
+  entities, such as the Red Wings' five airships in a V) and the buildings
+  standing on the map (`object_type` 5: castles and towers, such as Baron
+  Castle, upright like the party) are seen. Flyers
+  float 39 times the ground's size above their shadows and show 0.74 times it
+  (from the screenshots: the ships sit 54, 57 and 61 rows above shadows where
+  the ground shows 1.39, 1.47 and 1.56 times). `MoveBirdView` moves them like
+  `Move` (direction, tiles, speed), so they keep pace with the camera. While
+  the view is on, everyone moves 3.1 times slower than the same speed on the
+  flat map: in the owner's log of the opening (20261222-175641) the camera
+  climbs 120 dots every 22.5 frames at 0.062 s a frame, about 5.3 tiles a
+  second, and the Red Wings are still flying north near tile row 150 when the
+  picture fades to white. The shared field set's engine drone (`se_asset.se_name` `ff0_field`, such as
+  FFIV's propeller) is not played while the view is on: the original's
+  opening starts on its music alone (owner's report).
+- **Changing grounds** (regions such as FFIV's 開いた山, the mountain opened to
+  the underworld) show their closed or open picture from the air as on the
+  flat map.
+- **Tilting** (`ChangeView` with its second number 1): the camera turns
+  between the view from the air and the flat map over 0.5 s (owner's burst of
+  the landing at Baron, 2026-12-22 18:17:49.25 to 49.79): it looks further
+  down until straight down, moves back until the map shows dot for dot, the
+  ground stops bending, the sky goes up out of sight where the ground's far
+  edge passes the top, the haze thins away, and flyers come down onto their
+  spots at their flat-map size. A time after it (first decimal) is waited for.
+- **Sepia** (`ScreenEffect 1`, `ScreenEffect 0` or a map change ends it; FFIV's
+  memory of the raid on Mysidia): the map, and the colour around it, toned
+  sepia while people stay in colour. Read off the screenshots: a colour's
+  brightness L becomes 0.795 L + 45.3, shown as dark brown (77,52,37) at 58,
+  (117,87,63) at 93, (162,129,93) at 135, (200,163,118) at 169, (254,212,155)
+  at 218 and pale yellow (255,255,195) at 248. Other `ScreenEffect` kinds
+  (2, 3: used by FFII, FFIV and FFVI) are not done yet.
+- **The colour around a map** is its tile group's `backdrop` property
+  (`#aarrggbb`; FFIV uses 15 or so, such as `#ff101010` for the crystal room).
+- **The original's field view** in the FFIV screenshots (2560×1600) shows
+  7.8 screen dots per map dot, about 328×206 dots of map.
+- **Story actors** (FFIV): entity −N in a scene is the character drawn by
+  `character_asset` N (−3 Kain, −2 Rosa, −6 Cecil as a dark knight), made
+  hidden when a scene first moves it. Placing the leader or an actor in a
+  pose (`SetPos` with an animation name) brings them into view: the throne
+  room scene at Baron hides Cecil, then places him at the door, and never
+  shows him otherwise.
+- **Cued pictures**: `CueAnim` on a changing ground (doors, the storage
+  room's gate at Baron) sets it to the point of its animation given by its
+  first decimal: 0 shut, 1 open. Each visit's map script cues the storeroom
+  door shut until its switch has been pressed (ScenarioFlag2 27).
+- **Chests**: a chest says its own words (`message_key`, in FFIV "The chest
+  contained …!" or "Found …."); FFI's words are used when it has none. FFIV
+  has no words for an opened chest and says nothing.
+- **Parked people**: scenes park people and craft just off the edge of a map
+  until they are needed (soldiers beside the Red Wings' deck at x −1, the
+  later airships past the world map's edge). Standing there, outside the map,
+  they are not drawn, even on maps that wrap.
+
 ## Movement and camera
 - Tiles are 16×16 pixels. The game shows 320×240 pixels, doubled to 640×480.
 - The original takes 0.24 s a tile divided by a speed multiplier
@@ -88,6 +239,12 @@ field's music fades in 0.2 s.
   (`encount_bossec`, 2.7 s): the view rushes toward a point just below the
   middle, whitens from 0.8 to 1.17 s, then a blue light crosses a black screen
   and uncovers the battle. Music starts at 1.13 s, the boss appears from 1.57 s.
+- On a wider screen (720 or 854 across) these openings cover the whole
+  picture, not just its middle 640: the falling squares are born on a sheet
+  512 units wide, wider than a 4:3 screen, and are drawn out to the edges.
+- A fight whose formation has no tune of its own (`battle_bgm_asset_id` 0,
+  such as the Red Wings' fights in FFIV's opening) keeps the music that is
+  playing and ends without the victory fanfare cutting it.
 - Then the enemies slide in from the left by half a screen in 0.29 s and the
   party from the right in 0.47 s. The twelve monsters with `in_type_id` 6 do
   not slide: they fade in over 1 s, from dark to full brightness.
@@ -226,6 +383,26 @@ All pictures and settings here are the original's; `src/water.rs` and
   story are the game's `ef_ff1_*` effects, placed by the maps
   (`mapobject.csv`). `play_on_awake` starts them by themselves, `screen` puts
   them in front of the whole picture, as with the four crystals of the opening.
+- A scene waiting on a map effect (`PlayAnim` on an effect entity) waits as
+  long as the effect actually runs, times its repeats: the three sword strokes
+  of FFIV's memory of Mysidia take 0.45 s each (the original's log 075506:
+  shakes 10.05, 15.91 and 23.74 s after the map appears, about 0.6 s each).
+- Before each attack of the sepia memory of Mysidia (from a `ColorFade` to
+  dark while sepia is on until the screen starts to shake) the fades,
+  flickers and the scene's own waits play 3 times faster than its script's
+  times; the attack from the shaking on (slash, sound, the light coming
+  back) keeps its usual pace
+  (owner's requests, 2026-12-22).
+- Dots that move in their system's own scaled space feel gravity divided by
+  that scale (Unity turns it with the world-to-local matrix). FFIV's torch
+  embers (`ef_ff4_m_002` "Sparkle", gravity -2.97, scaled 7 times upwards)
+  so rise about 18 dots before they die, as the owner's burst of Baron's gate
+  (20261222-181758) shows, not 120.
+- A map effect is filmed by its own camera, so nothing of it shows farther
+  from its spot than that camera's orthographic size. The size is read from
+  each effect's prefab: mostly 64, so the embers of Baron's gate torches rise
+  only to the banners. FFVI's Narshe chimney smoke (ef_ff6_m_001) has 128, so
+  it drifts twice as far. The anim log shows the same sizes: 16, 32 and 64.
 - The width of the fountain's jet was measured on the reference pictures, as
   the game engine's own rule for it isn't written down in the game's files.
 
@@ -276,6 +453,16 @@ Defend, Flee).
 - Changing maps (entering a town, stairs) makes no sound of its own. A door
   plays the sound its map entry names (`se_id`, usually 9) as it opens and
   falls shut silently; map scripts play every other sound (`PlaySE`).
+- Every sound bank's own loop points and volume are kept (the `.sab`
+  file's material loop start and end, counted from after the encoder's lead-in,
+  and the first entry of its sound list): FFIV's airship propeller loops
+  between samples 57218 and 251140 at 0.283 of full volume, so it hums
+  quietly under the whole talk on the Red Wings' deck until `StopSE`. The
+  extractor writes them to `gamedata/shared/se/extras.csv`.
+- A foe leaving a fight plays 15 (`dead02`), or 16 (`boss_dead`, a long
+  crumble) when its `disappear_type_id` is not 1; the `boss` mark alone does
+  not choose it (the Red Wings' foes in FFIV's opening are marked bosses but
+  fade like any other). Foes falling together play it once.
 - Riding the ship and airship use the sounds in `transportation.csv` (38,
   941); poison steps 912, harmful floors 5, the start of a fight 13
   (`encount_effect.csv`).
@@ -296,8 +483,66 @@ Compared with the reference screenshots of the original (`reference/`).
 - The large map on the map button uses the game's large sheet of paper, made
   narrower for a 4:3 screen, and always shows the whole place (**estimated**:
   the original can zoom and scroll here).
+- Talk (all six games, measured on the owner's FFIV screenshot
+  20261222-075536-809): one window 506×122 dots at (66, 31) of the 640×480
+  middle, four lines 24 dots apart from 23 dots in, its blue 90 % opaque
+  (alpha 230) so the map shows faintly through. The speaker's name sits in a
+  small blue tab over the window's top left edge, without the brackets the
+  message files put around it. The "more" arrow is in the lower right corner.
 - Menu: commands, crystals, time and gil on the left; the four members with HP,
   charges per spell level and experience still needed on the right.
+- **Choosing a game**: the logos on white, all at one scale (0.452 of their
+  pictures, at the owner's wishes), each
+  standing with its underline on the same row so every chosen title takes the
+  same place; the neighbours are smaller and fade into the white.
+  Nothing else is on the page (no heading, name, dots or arrows), and the
+  chosen logo stands in its middle.
+- **Menu letters**: every menu (main menu and its screens, shops, saving,
+  settings) uses medium letters, about 10 dots tall for capitals: the 5×7
+  glyphs' dots placed half as far apart again and joined by one-dot strokes,
+  centred on the usual lines (owner's wish, 2026-12-22: the double-size
+  letters were too big, the dot-for-dot ones too small). Classes, slot names
+  and button names stay small, as in the original. Item and weapon signs
+  beside names are 12 dots, the pointing hand 24. FFIV's command rows are 24
+  dots apart. Talk windows, battles and the naming screen keep the
+  double-size letters.
+- **FFIV's order** (`Last.Defaine.User.CorpsId` Front/Back, `INIT_CORPS_1..5`
+  = 1 2 1 2 1): places 1, 3 and 5 start in the front row, 2 and 4 in the back.
+  In Order the hand goes over all five places, empty ones too; choosing two
+  swaps whoever stands there, and left or right changes the formation (every
+  place's row swaps, `GetChangeCorpsId`). The face frame is wider than the
+  face: a front-row face stands at its right, a back-row face at its left
+  (the owner's Order screenshot shows Cecil, in front, at the right with an
+  arrow on the left); the chosen member's frame shows the arrow. The member
+  standing highest leads on the map. Battles do not use the rows yet.
+- FFIV's items: Use, Key Items and Sort along the top (Sort puts the bag in
+  the game's own `sort_id` order), the bag in two columns of "name : count".
+- FFIV's menu (owner's screenshots 20261222-204526 to 204758): the commands
+  alone in a window on the left with time and gil under it; five places for
+  the party on the right, the members centred among them, each with their
+  face (`Chara/Face/FA_FF4_Pnnn`), job in small letters, name, HP, MP, level
+  and experience still needed, and "Current Location" under them.
+  - **Status**: face, level, HP, MP and the favoured hand
+    (`character_status.dominant_arm` 1 right, 2 left, 3 both); strength,
+    agility, stamina, intellect and spirit with the equipment's bonuses;
+    attack, accuracy, defence, evasion, magic defence and magic evasion; the
+    battle commands (`command_id1..6` → `command.mes_id_name`); experience.
+  - The numbers (**estimated**, fitted to the owner's Cecil: Str 13, Agi 10,
+    Sta 11, Int 6, Spi 3, level 10, Dark Sword, Dark Shield, Helm, Armor,
+    Gloves gives 2 × 15, 82 %, 1 × 17, 22 %, 0 × 1, 1 %; with the sword
+    removed 5 and 52 %, with the helm removed defence 13): attack = weapon
+    attack + Str/4 + level/4, times 1 + Str/8 + Agi/16; accuracy = the
+    weapon's (50 bare-handed) + level/4; defence = armour + Sta/2, times Agi/8
+    with a shield; evasion = the armour's evasion (the helm-less screenshot's
+    32 % is not explained yet); magic defence = the armour's, times
+    (Agi + Int)/32; magic evasion = the armour's + Spi/2.
+  - **Equip**: right hand, left hand, arms on the left; head and body on the
+    right; the favoured hand is marked "(Favored Hand)". Each hand holds a
+    weapon or a shield; Optimal puts the best weapon in the favoured hand and
+    a shield in the other. Under them attack, defence and magic defence beside
+    accuracy, evasion and magic evasion.
+  - **Magic**: members without spells see "Cannot use magic." (MSG_SYSTEM_160);
+    others a list of their spells with the MP each costs (`ability.use_value`).
 - Accuracy and evasion are kept out of 255 and shown as a percentage, rounded
   down. The reference shows Attack 10, Accuracy 10 %, Defense 1, Evasion 23 %
   for a new Warrior with a Knife, and 14 / 9 % with a Rapier; these sums give
@@ -307,3 +552,178 @@ Compared with the reference screenshots of the original (`reference/`).
   each, as in the reference recording.
 - The three rows of a formation stand 39 pixels apart (240-pixel screen),
   measured on two wolves; the spacing of the inner columns is an estimate.
+
+## Hidden passages (FFIII–FFVI)
+
+- Maps with a `hidden_passage.json` mark the places of their secret
+  passages. The tiles there take turns between two pictures, each 200 ms
+  (FFIV also has some at 300 ms). The first picture hides the passage: an
+  empty floor, and plain stone or wall where it goes through a room's side.
+  The second shows it see-through: the floor, and the wall at 70%.
+- These tiles never loop. Away from the passage they keep the first
+  picture. This matches the original in Castle Baron's east tower
+  (screenshot 20261223-080935-957), where the passage is invisible.
+- While the leader stands in a passage (each joined run of places is one
+  passage), its tiles show the second picture. Its cover is then drawn
+  under the party, so they are seen walking through. This look is inferred
+  from the tile pictures and has not been checked against the original.
+- The cover of a closed passage stays drawn even where the roofs are
+  lifted (party on the bottom layer). Otherwise the room's wall would show
+  a hole.
+
+## Openings, narration and new-game naming (FFII, FFIII, FFVI)
+
+Checked against the originals with the self-tester (`tools/anim-logger/drive.sh`).
+It plays the real game and takes screenshots, every 2 s through each
+opening. Captures are kept outside the build.
+
+- **FFII and FFIII naming.** New Game opens a 2×2 naming screen: picture,
+  "Name" and the name box for each of the four. On FFIII, X suggests a
+  random name from the game's list that nobody else has. Done (the menu key)
+  opens the "Start the game with these names?" question at once. An empty
+  name gets the game's own warning. The original's Yes/No starts on No.
+  Layout matched against the original's screen, pixel by pixel in
+  position.
+- **Captions.** FFII's opening calls `SysCall "OP①"…"OP⑩"`; FFIII's calls
+  `"PRL：…"` and `"OP：…"`. Each is a line of narration on screen. Which
+  text each name shows was matched by reading the original's screen. The
+  FFIII captions stay up about 7 s. That is estimated from the screenshots
+  (one every 2 s), not measured exactly.
+- **FFIII's opening** sequences its scenes with `ScenarioVariable`
+  (Calc/Branch). Without it, the opening looped.
+- **Message boxes (`Msg`).** i[0] is the style; 3 means no window: white
+  text with a shadow, centred near the top, as in FFVI's narration. r[0]
+  is the time:
+  - 0 waits for the button;
+  - above 0, the box closes by itself after that many seconds;
+  - below 0, it stays up while the script goes on, until `MsgClose` or the
+    end of the scene.
+
+  This is inferred from the scripts and the original's screenshots. It
+  matches FFVI's opening, which moves on by itself with no window.
+- **Colour wash (`ColorFade`)** tints the map only. People, monsters and
+  fires on it keep their own colours. In FFII's burning village (map 14)
+  the fires stay bright on the darkened, then red, village.
+- **Far backgrounds (`FarBGLayer`).** In the original, a full-screen layer
+  draws the picture and scrolls it inside itself. The original's field view
+  is 320×180 map pixels (camera `CameraFieldMain`, orthographic size 90).
+  For a view whose top-left corner is at (x, y) on the map, the picture's
+  corner sits:
+  - at −s·(x − offsetx) across, repeating every picture width;
+  - at offsety − s·y down, drawn once;
+
+  where s is `h_/v_manual_speed_scale`. This was measured exactly in FFVI
+  (maps 609 and 178). The driver read the camera, and parts of the
+  screenshots were found pixel for pixel in the picture. Our view is
+  taller, so it is lined up on the middle of the screen. Layers that don't
+  follow the view at all stay centred.
+- **Still different:**
+  - FFII's title has no "Extras" entry;
+  - the original FFII opening holds about 2 s more black at the start;
+  - FFII's ending captions (ED①–④) are not shown.
+
+## Pass through the six openings with the self-tester (2026-12-23)
+
+Each original was driven from New Game to first control with the
+self-tester. Its menus were shot, and its sound was recorded through
+PipeWire. Our build was then toured to the same point.
+
+- **Volume.** The originals start at Master 100, BGM 5, SFX 5. FFI's
+  world-map music measured −25.3 dB mean and its cursor sound −25.9 dB peak
+  (`ffmpeg volumedetect`). Ours were about 7 and 15 dB louder. Full volume
+  is now `BGM_FULL` 0.59 and `SE_FULL` 0.274, scaled linearly by the slider,
+  which starts at 5 like the original's. At 5/5 ours measures the same as
+  the original. Old option files are reset to 5/5 once. That the slider is
+  linear is assumed.
+- **Menus by game** (left column, from the original's own text):
+  - FFI: Items, Magic, Equip, Status, Order, Configuration, Quick Save,
+    Save, Load.
+  - FFII: adds Key Terms after Formation; it is greyed at Altair.
+  - FFIII: adds Jobs after Equip; it is greyed until the first crystal.
+  - FFVI: Abilities for Magic and Formation for Order. Its column shows
+    Time, Steps and Gil.
+
+  The arrow key in the button bar carries the menu's own word for the
+  order entry. While the menu is open, the bar starts with "Close Menu".
+  Items always has the Use / Key Items / Sort tabs.
+- **Party rows.**
+  - FFII and FFVI show faces in frames.
+  - FFVI writes the class small over the name and shows the level and the
+    experience still needed. It leaves MP out for members without any
+    (Wedge, Biggs).
+  - FFVI's faces follow the member's look: the soldiers share
+    `fa_ff6_p019`.
+  - FFIII writes the class small, with "Job Level" at the right.
+- **Location line.** It adds the map's `map_title` part: "Altar Cave – B3",
+  "Altair – Rebel Hideout".
+- **Party naming.** FFI's Done key checks the names at once. The notes
+  have a Close button, or Back in FFIII.
+- **FFII story fight.** After the Black Knights, the party wakes in Altair
+  at full HP and MP with no conditions. When Leon leaves, his gear goes to
+  the bag, weapons first.
+- **FFVI Terra** already knows Cure and Fire. `learning.csv` has no rows 1
+  and 2, so these are added when her status is made.
+- **FFV** (observed once the owner removed the other project's mod):
+  - **Stats.** `character_status` gives only the member's own small
+    numbers. The job adds its strength, stamina, agility and magic
+    (`job.csv`). HP and MP are the level's `growth_curve` base scaled by
+    (stamina + 32) / 32 and (magic + 32) / 32. Bartz as a Freelancer at
+    Lv. 1 has 28 strength, 36 HP and 5 MP, as in the original's menu.
+  - **Menu.** Jobs and Abilities come after Equip, greyed at first. The
+    rows show the battle figure in a frame, with the class on a darker
+    band, then "Lv." and "Next".
+  - **Inline scenes.** On world maps some scenes exist only inside the
+    map's `package.json`, as base64 ("inline"). One is the meteor flying
+    over the world, `sc_e_0001_7`. Without it our opening stopped on map 2.
+    These scenes are now read from there.
+  - **Boko.** `SetVehicle` of a type-11 transportation (the chocobo) puts
+    it on the map. The SysCall 乗り物に乗る：チョコボ puts Bartz on it. The
+    chocobo:
+    - walks the ground its transportation group allows;
+    - meets no monsters;
+    - runs about twice as fast as walking (original: 11 tiles in 1.5 s
+      held);
+    - is left standing with the action button, or at an entrance.
+  - **Not yet done:** the meteor's flight over the world (AirShip tasks),
+    and Bartz riding Boko into the meteor site (the original keeps him on
+    the chocobo there until "Boko, wait here").
+- **Heroes step forward** when it's their turn for orders, and step back
+  once given them (owner). They now slide there over six frames, like the
+  step before a swing, instead of jumping. How long each spell effect runs
+  before the numbers show differs from effect to effect. It still needs a
+  frame burst of each in the original.
+- **Still different:**
+  - FFII's Status page (weapon skill levels), the Ask/Learn keyword
+    system, and the Right Hand / Left Hand equip labels;
+  - FFIII's Magic page (Use / Learn / Remove / Exchange), its Status page,
+    and job levels (always 1);
+  - FFVI's Status page, its Relic slots in Equip, and the "Magic" step
+    before the spell list;
+  - the Configuration list, which keeps our own settings.
+
+## Lettered music versions (FFIII, FFV, FFVI)
+
+`bgm_asset` names some tracks with letters after the number:
+`SWAV_BGM_FF6_01b` (the FFVI opening, played by `sc_e_0001`'s
+`PlayBGM 1`), `01ab_Last`, FFIII's `03a`/`54b`, and FFVI's opera tracks
+`33_eng` and so on. They used to be read as "no track", so they were never
+copied, and the FFVI opening ran silent. The extractor now keeps every
+track under its own name (`bgm/01b.hca`), and `loops.csv` is keyed by that
+name. Older copies get the missing ones added once (`bgm/names.txt` marks
+it). Still not done: `ReadyBGM` and `WaitBgmTiming`, and `PlayBGM`'s
+start-at offset (r[1], 72.8 s in the advertising demo).
+
+## FFVI's opening scenes, matched to the original (2026-12-23)
+
+- **Magitek armor.** SysCall 乗り物に乗る (with SetVehicle type 12) puts the party in armor.
+  - The armor frame is drawn first. The rider is drawn on top, 14 dots higher, with her lowest 8 rows hidden inside it. This was measured dot for dot on the original's Narshe shot.
+  - RideVehicleNPC seats Biggs and Wedge the same way, but they show only once a SetPos places them. The original never shows them at their resting spot on the cliff. 乗り物から降りる takes the armor off.
+- **Out of view.** Our field view is 240 rows tall; the original's is 180. A party member placed (SetPos) where the original's view can't see it is drawn further out by our 30 extra rows, and comes back to its real spot over its last 96 dots. So at the original's edge it is at ours: Terra stays hidden below the cliff during the narration, and the riders enter from our bottom edge as they do from the original's.
+- **Timed messages.** A message with a positive time splits into pages at each `<AUTO_P>`. Each page shows for its `<WAITnn>` (hex) at 0.45 + 0.24·nn s, fitted to the original: WAIT08 2.4 s, WAIT10 4.2 s, WAIT18 6.2 s. A page without a wait stays as long as its words take to read. The last page holds at least the script's own time.
+- **The place's own sound.** PlayEnvSe plays a sound (FFVI's wind, se 949) round and round at its own volume (0.35 for the wind) until StopEnvSe. When the mixer is full, one-off sounds give way to it.
+- **Music without loop points plays once.** This covers the FFVI prologue (01, 01a–01c) and FFI's 19/26/28, the same tracks whose HCA files have no loop chunk.
+- **The march on Narshe** (map 572, sc_e_0001_4; SysCall スカイボックススクロール：OP):
+  - Our bird view runs with a low camera: pitch 50°, distance 138, point on row 154, ground bend as in FFIV. The horizon sits at row 80. The walkers show at 0.74 of the ground's scale.
+  - The ground repeats past the 32×32 map. Above the horizon, the skybox picture `nalshe_op` scrolls slowly. The haze is `bird_view_fogtex_nalshe_op`, thinning within a few rows.
+  - The snow effect (ef_ff6_e_014) is stretched over the screen. The SysCall holds until the walkers' 117 s Lerps end.
+  - The staff names (`op_staff_ja.txt` from the end_roll bundle, English despite its name) show one card at a time, centred near the top of the original's view: role in cyan, name in white, both bold. The first card comes 10.8 s after the fade-in begins, then a new card every 4.8 s, each fading in and out over 0.6 s (timed on the original's shots).

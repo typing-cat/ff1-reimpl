@@ -303,6 +303,8 @@ pub struct SpriteRef {
     rect: [f32; 4],
     off: [f32; 2],
     settings: u32,
+    /// the outline mesh Unity draws, as triangles in picture dots counted from the bottom left
+    tris: Vec<[f32; 6]>,
 }
 
 pub const TEXT: i32 = 49;
@@ -487,7 +489,10 @@ impl Bundle {
         let mut r = self.reader(o)?;
         let name = r.string()?;
         let rect = [r.f32()?, r.f32()?, r.f32()?, r.f32()?];
-        r.take(8 + 16 + 4 + 8 + 4)?;
+        r.take(8 + 16)?;
+        let ppu = r.f32()?;
+        let pivot = [r.f32()?, r.f32()?];
+        r.take(4)?;
         r.u8()?;
         r.align(4);
         let guid = [r.u32()?, r.u32()?, r.u32()?, r.u32()?];
@@ -504,18 +509,21 @@ impl Bundle {
         }
         let n = r.u32()? as usize;
         r.take(n * 48)?;
-        r.bytes()?;
-        r.u32()?;
+        let index = r.bytes()?;
+        r.align(4);
+        let verts = r.u32()? as usize;
         let n = r.u32()? as usize;
-        r.take(n * 4)?;
-        r.bytes()?;
+        let chans = r.take(n * 4)?;
+        let data = r.bytes()?;
+        r.align(4);
+        let tris = mesh_tris(index, verts, chans, data, ppu, [pivot[0] * rect[2], pivot[1] * rect[3]]);
         let n = r.u32()? as usize;
         r.take(n * 64)?;
         let tr = [r.f32()?, r.f32()?, r.f32()?, r.f32()?];
         let off = [r.f32()?, r.f32()?];
         r.take(8)?;
         let settings = r.u32()?;
-        Ok(SpriteRef { name, id: o.id, w: rect[2], h: rect[3], key, tex, rect: tr, off, settings })
+        Ok(SpriteRef { name, id: o.id, w: rect[2], h: rect[3], key, tex, rect: tr, off, settings, tris })
     }
 
     /// All sprites with their place in the packed sheet filled in.
@@ -580,12 +588,48 @@ impl Bundle {
                 if tx < 0 || ty < 0 || tx >= t.w as i64 || ty >= t.h as i64 || dx < 0 || dy < 0 || dx >= w as i64 || dy >= h as i64 {
                     continue;
                 }
+                // tightly packed sheets put neighbours inside the box: keep only what the mesh covers
+                if !s.tris.is_empty() && !s.tris.iter().any(|t| inside(t, (ox + x) as f32 + 0.5, (oy + y) as f32 + 0.5)) {
+                    continue;
+                }
                 let (a, b) = ((ty as usize * t.w + tx as usize) * 4, (dy as usize * w + dx as usize) * 4);
                 px[b..b + 4].copy_from_slice(&t.px[a..a + 4]);
             }
         }
         Ok(Image { w, h, px })
     }
+}
+
+/// Triangles of a sprite's mesh in dots of its picture, from the bottom left. Empty when unreadable.
+fn mesh_tris(index: &[u8], verts: usize, chans: &[u8], data: &[u8], ppu: f32, pivot: [f32; 2]) -> Vec<[f32; 6]> {
+    const SIZE: [usize; 12] = [4, 2, 1, 1, 2, 2, 1, 1, 2, 2, 4, 4];
+    if chans.len() < 4 || chans[0] != 0 || chans[2] != 0 || chans[3] & 15 < 2 {
+        return vec![];
+    }
+    let stride: usize = chans.chunks(4).filter(|c| c[0] == 0 && c[3] & 15 > 0).map(|c| SIZE.get(c[2] as usize).unwrap_or(&4) * (c[3] & 15) as usize).sum();
+    let off = chans[1] as usize;
+    let pos = |i: usize| -> Option<[f32; 2]> {
+        let at = i * stride + off;
+        let f = |k: usize| data.get(at + k..at + k + 4).map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        Some([f(0)? * ppu + pivot[0], f(4)? * ppu + pivot[1]])
+    };
+    let mut out = vec![];
+    for t in index.chunks_exact(6) {
+        let ix = [0, 2, 4].map(|k| u16::from_le_bytes([t[k], t[k + 1]]) as usize);
+        if ix.iter().any(|&i| i >= verts) {
+            return vec![];
+        }
+        let (Some(a), Some(b), Some(c)) = (pos(ix[0]), pos(ix[1]), pos(ix[2])) else { return vec![] };
+        out.push([a[0], a[1], b[0], b[1], c[0], c[1]]);
+    }
+    out
+}
+
+fn inside(t: &[f32; 6], x: f32, y: f32) -> bool {
+    let e = |ax: f32, ay: f32, bx: f32, by: f32| (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    let (d1, d2, d3) = (e(t[0], t[1], t[2], t[3]), e(t[2], t[3], t[4], t[5]), e(t[4], t[5], t[0], t[1]));
+    let eps = 1e-3;
+    !((d1 < -eps || d2 < -eps || d3 < -eps) && (d1 > eps || d2 > eps || d3 > eps))
 }
 
 fn c565(c: u16) -> [u8; 3] {

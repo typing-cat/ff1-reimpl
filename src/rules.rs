@@ -14,9 +14,21 @@ pub const STONE: i32 = 10;
 pub const CONFUSE: i32 = 11;
 
 #[derive(Clone, Serialize, Deserialize, Default, PartialEq, Debug)]
+#[serde(default)]
 pub struct Char {
     pub name: String,
+    /// Row of `character_status` this member came from (who they are).
+    pub cid: i32,
     pub job: i32,
+    /// Magic points, for the games that use them (II to VI).
+    pub mp: i32,
+    pub mmp: i32,
+    pub spirit: i32,
+    pub magic: i32,
+    /// Which growth and experience rows this member follows (FFII to FFVI).
+    pub growth: i32,
+    /// Spells and skills known, paid for with MP (FFII to FFVI).
+    pub known: Vec<i32>,
     pub lv: i32,
     pub exp: i32,
     pub hp: i32,
@@ -37,6 +49,27 @@ pub struct Char {
     pub spells: [[i32; 3]; 8],
     /// Lasting conditions (KO, poison, stone …).
     pub cond: BTreeSet<i32>,
+    /// FFIV: which of the five places this member stands in, once the
+    /// player has set the order (none: the middle places, in turn).
+    pub slot: Option<u8>,
+}
+
+#[derive(Clone, Copy, Default, Debug, PartialEq)]
+pub struct Stats4 {
+    pub str_: i32,
+    pub agi: i32,
+    pub vit: i32,
+    pub int: i32,
+    pub spi: i32,
+    pub atk: i32,
+    pub atk_x: i32,
+    pub acc: i32,
+    pub def: i32,
+    pub def_x: i32,
+    pub eva: i32,
+    pub mdef: i32,
+    pub mdef_x: i32,
+    pub meva: i32,
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -56,6 +89,7 @@ impl Char {
         let g = |c: &str| t.i(job, c);
         let mut ch = Char {
             name: name.into(),
+            cid: job,
             job,
             lv: 1,
             hp: g("hp"),
@@ -79,6 +113,101 @@ impl Char {
             ch.gear[s] = if is_empty_gear(d, c) { 0 } else { c };
         }
         ch
+    }
+    /// A member as the game's own table describes them at the start: level,
+    /// numbers, magic points and equipment (FFII to FFVI).
+    pub fn from_status(d: &Data, cid: i32, name: &str) -> Char {
+        let t = d.t("character_status");
+        let g = |c: &str| t.i(cid, c);
+        let mut ch = Char {
+            name: name.into(),
+            cid,
+            job: g("job_id"),
+            lv: g("lv").max(1),
+            exp: g("exp"),
+            hp: g("hp"),
+            mhp: g("hp"),
+            mp: g("mp"),
+            mmp: g("mp"),
+            str_: g("strength"),
+            vit: g("vitality"),
+            agi: g("agility"),
+            int: g("intelligence"),
+            spirit: g("spirit"),
+            magic: g("magic"),
+            growth: g("growth_curve_group_id"),
+            luck: g("luck"),
+            acc: g("accuracy_rate"),
+            eva: g("evasion_rate"),
+            meva: g("magic_evasion_rate"),
+            ..Char::default()
+        };
+        for s in 0..5 {
+            let c = g(&format!("content_id{}", s + 1));
+            ch.gear[s] = if is_empty_gear(d, c) { 0 } else { c };
+        }
+        // Spells the job knows from the start (INT_ABILITY_n: content, job).
+        let t = d.t("initialize_data");
+        for &i in &t.ids {
+            if t.s(i, "key_name").starts_with("INT_ABILITY_") && t.i(i, "value2") == ch.job {
+                if let Kind::Ability(a) = d.kind(t.i(i, "value1")) {
+                    ch.learn(a);
+                }
+            }
+        }
+        // FFV keeps only a member's own small numbers: the job adds its
+        // strength, stamina, agility and magic (job.csv), and HP and MP come
+        // from the level's base scaled by stamina and magic:
+        // base × (stat + 32) / 32. Bartz as a Freelancer at Lv. 1: 4+24 = 28
+        // strength, 20 × 59 / 32 = 36 HP, 3 × 57 / 32 = 5 MP, as in the
+        // original's menu.
+        if d.game == 5 && ch.mhp == 0 {
+            let j = d.t("job");
+            ch.str_ += j.i(ch.job, "strength");
+            ch.vit += j.i(ch.job, "vitality");
+            ch.agi += j.i(ch.job, "agility");
+            ch.magic += j.i(ch.job, "magic");
+            let t = d.t("growth_curve");
+            let group = ch.growth.max(1);
+            if let Some(row) = t.ids.iter().copied().find(|&i| t.i(i, "group_id") == group && t.i(i, "lv") == ch.lv) {
+                ch.mhp = t.i(row, "hp_value1") * (ch.vit + 32) / 32;
+                ch.mmp = t.i(row, "mp_value1") * (ch.magic + 32) / 32;
+                ch.hp = ch.mhp;
+                ch.mp = ch.mmp;
+            }
+        }
+        // FFVI's Terra already knows Cure and Fire, though learning.csv
+        // starts at row 3 (her Lv. 6 Poisona): the original's Magic screen
+        // in Narshe lists Cure, Fire.
+        if d.game == 6 && cid == 1 {
+            for content in [361, 370] {
+                if let Kind::Ability(a) = d.kind(content) {
+                    ch.learn(a);
+                }
+            }
+        }
+        ch.learn_by_level(d);
+        ch
+    }
+    fn learn(&mut self, ability: i32) {
+        if ability > 0 && !self.known.contains(&ability) {
+            self.known.push(ability);
+        }
+    }
+    /// Spells learned on reaching a level (`learning.csv` kind 1: level, job, content).
+    pub fn learn_by_level(&mut self, d: &Data) {
+        let t = d.t("learning");
+        for &i in &t.ids {
+            if t.i(i, "type_id") == 1 && t.i(i, "job_id") == self.job && t.i(i, "value1") <= self.lv {
+                if let Kind::Ability(a) = d.kind(t.i(i, "content_id")) {
+                    self.learn(a);
+                }
+            }
+        }
+    }
+    /// The member's name from the game's own text (FFII to FFVI).
+    pub fn default_name(d: &Data, cid: i32) -> String {
+        crate::data::strip(d.msg(d.s("character_status", cid, "mes_id_name")))
     }
     pub fn alive(&self) -> bool {
         self.hp > 0 && !self.cond.contains(&KO) && !self.cond.contains(&STONE)
@@ -151,6 +280,58 @@ impl Char {
         s.meva = s.meva.clamp(0, 255);
         s
     }
+    /// FFIV's menu numbers: strength, agility, stamina, intellect and spirit
+    /// with the equipment's bonuses, then attack, accuracy, defence, evasion,
+    /// magic defence and magic evasion.  Fitted to the original's screens;
+    /// see MECHANICS.md.
+    pub fn stats4(&self, d: &Data) -> Stats4 {
+        let mut s = Stats4 { str_: self.str_, agi: self.agi, vit: self.vit, int: self.int, spi: self.spirit, ..Stats4::default() };
+        let mut weapon: Option<(usize, i32)> = None;
+        let mut shield = false;
+        let fav = self.favored_slot(d);
+        let bonus = |s: &mut Stats4, t: &str, id: i32| {
+            s.str_ += d.i(t, id, "strength");
+            s.agi += d.i(t, id, "agility");
+            s.vit += d.i(t, id, "vitality");
+            s.int += d.i(t, id, "intelligence");
+            s.spi += d.i(t, id, "spirit");
+        };
+        for (slot, &c) in self.gear.iter().enumerate() {
+            match d.kind(c) {
+                Kind::Weapon(w) => {
+                    if weapon.is_none() || slot == fav {
+                        weapon = Some((slot, w));
+                    }
+                    bonus(&mut s, "weapon", w);
+                }
+                Kind::Armor(a) => {
+                    s.def += d.i("armor", a, "defense");
+                    s.eva += d.i("armor", a, "evasion_rate");
+                    s.mdef += d.i("armor", a, "ability_defense");
+                    s.meva += d.i("armor", a, "ability_evasion_rate");
+                    shield |= d.i("armor", a, "parts_group_id") == 2;
+                    bonus(&mut s, "armor", a);
+                }
+                _ => {}
+            }
+        }
+        let (atk, acc) = weapon.map_or((0, 50), |(_, w)| (d.i("weapon", w, "attack"), d.i("weapon", w, "accuracy_rate")));
+        s.atk = atk + s.str_ / 4 + self.lv / 4;
+        s.atk_x = 1 + s.str_ / 8 + s.agi / 16;
+        s.acc = (acc + self.lv / 4).min(99);
+        s.def += s.vit / 2;
+        s.def_x = if shield { s.agi / 8 } else { 0 };
+        s.mdef_x = (s.agi + s.int) / 32;
+        s.meva += s.spi / 2;
+        s
+    }
+    /// The hand this member favours: 1 right, 2 left, 3 both (FFIV).
+    pub fn hand(&self, d: &Data) -> i32 {
+        d.i("character_status", self.cid, "dominant_arm").max(1)
+    }
+    pub fn favored_slot(&self, d: &Data) -> usize {
+        usize::from(self.hand(d) == 2)
+    }
     /// Elements this equipment protects from.
     pub fn resists(&self, d: &Data) -> Vec<i32> {
         let mut v = Vec::new();
@@ -170,22 +351,74 @@ impl Char {
             .flatten()
             .collect()
     }
+    /// Experience needed in total for a level (0 when the table has no such level).
+    fn exp_at(&self, d: &Data, lv: i32) -> i32 {
+        if d.game == 1 {
+            return d.i("exp_table", lv, "total_exp");
+        }
+        let t = d.t("exp_table");
+        let group = self.growth.max(1);
+        t.ids.iter().find(|&&i| t.i(i, "group_id") == group && t.i(i, "lv") == lv).map_or(0, |&i| t.i(i, "total_exp"))
+    }
     pub fn next_exp(&self, d: &Data) -> i32 {
-        if self.lv >= 99 {
+        let need = self.exp_at(d, self.lv + 1);
+        if self.lv >= 99 || need == 0 {
             0
         } else {
-            (d.i("exp_table", self.lv + 1, "total_exp") - self.exp).max(0)
+            (need - self.exp).max(0)
         }
     }
     /// Adds experience; returns how many levels were gained.
     pub fn gain_exp(&mut self, d: &Data, n: i32, rng: &mut Rng) -> i32 {
+        // FFII has no levels: its people grow by what they do.
+        if d.game == 2 {
+            return 0;
+        }
         self.exp = (self.exp + n).min(9_999_999);
         let mut up = 0;
-        while self.lv < 99 && self.exp >= d.i("exp_table", self.lv + 1, "total_exp") {
-            self.level_up(d, rng);
+        loop {
+            let need = self.exp_at(d, self.lv + 1);
+            if self.lv >= 99 || need == 0 || self.exp < need {
+                break;
+            }
+            if d.game == 1 {
+                self.level_up(d, rng);
+            } else {
+                self.level_up_table(d, rng);
+            }
             up += 1;
         }
         up
+    }
+    /// FFIII to FFVI: each level's row says what grows. Kind 1 adds the first
+    /// value, kind 2 adds a random amount between the two, kind 3 sets a base
+    /// that the game scales by stamina (FFV). Estimated from the tables' shape.
+    fn level_up_table(&mut self, d: &Data, rng: &mut Rng) {
+        self.lv += 1;
+        let t = d.t("growth_curve");
+        let group = self.growth.max(1);
+        let Some(row) = t.ids.iter().copied().find(|&i| t.i(i, "group_id") == group && t.i(i, "lv") == self.lv) else { return };
+        let grow = |kind: i32, a: i32, b: i32, now: i32, base: i32, rng: &mut Rng| match kind {
+            2 => now + rng.range(a.min(b), a.max(b)),
+            3 => (a * (base + 32) / 32).max(now),
+            _ => now + a,
+        };
+        let k = t.i(row, "insert_type_1");
+        let (old_h, old_m) = (self.mhp, self.mmp);
+        self.mhp = grow(k, t.i(row, "hp_value1"), t.i(row, "hp_value2"), self.mhp, self.vit, rng).min(9999);
+        self.mmp = grow(k, t.i(row, "mp_value1"), t.i(row, "mp_value2"), self.mmp, self.magic, rng).min(999);
+        self.hp = (self.hp + self.mhp - old_h).min(self.mhp);
+        self.mp = (self.mp + self.mmp - old_m).min(self.mmp);
+        self.str_ = (self.str_ + t.i(row, "strength")).min(99);
+        self.vit = (self.vit + t.i(row, "vitality")).min(99);
+        self.agi = (self.agi + t.i(row, "agility")).min(99);
+        self.int = (self.int + t.i(row, "intelligence")).min(99);
+        self.spirit = (self.spirit + t.i(row, "spirit")).min(99);
+        self.magic = (self.magic + t.i(row, "magic")).min(99);
+        self.luck = (self.luck + t.i(row, "luck")).min(99);
+        self.acc = (self.acc + t.i(row, "accuracy_rate")).min(255);
+        self.meva = (self.meva + t.i(row, "magic_evasion_rate")).min(255);
+        self.learn_by_level(d);
     }
     fn level_up(&mut self, d: &Data, rng: &mut Rng) {
         self.lv += 1;
@@ -237,6 +470,15 @@ pub fn is_empty_gear(d: &Data, content: i32) -> bool {
 }
 
 /// Which slot a piece of equipment goes in.
+/// Whether this can go in that place.  FFIV's two hands each hold a weapon
+/// or a shield.
+pub fn fits(d: &Data, slot: usize, content: i32) -> bool {
+    if d.game == 4 && slot < 2 {
+        return matches!(slot_of(d, content), Some(0 | 1));
+    }
+    slot_of(d, content) == Some(slot)
+}
+
 pub fn slot_of(d: &Data, content: i32) -> Option<usize> {
     match d.kind(content) {
         Kind::Weapon(_) => Some(0),
@@ -254,7 +496,7 @@ pub fn promoted(job: i32) -> i32 {
     }
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Debug)]
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Debug, Default)]
 pub struct Place {
     pub map: i32,
     pub x: i32,
@@ -279,22 +521,45 @@ pub struct Options {
     pub battle_speed: i32,
     /// The small map in the corner while walking.
     pub minimap: bool,
+    /// Which scale the volumes are on: 1 is the original's (5 and 5 by
+    /// default, measured to sound as loud); files from before had none.
+    pub levels: u8,
 }
 impl Default for Options {
     fn default() -> Self {
-        Options { bgm: 7, se: 8, run: false, fast: false, encounters: true, exp: 2, gil: 2, battle_speed: 1, minimap: true }
+        Options { bgm: 5, se: 5, run: false, fast: false, encounters: true, exp: 2, gil: 2, battle_speed: 1, minimap: true, levels: 1 }
     }
 }
 
-#[derive(Clone, Serialize, Deserialize, Debug)]
+#[derive(Clone, Serialize, Deserialize, Debug, Default)]
+#[serde(default)]
 pub struct State {
     pub party: Vec<Char>,
+    /// FFIV: front (1) or back (2) for each of the five places
+    /// (`Last.Defaine.User.CorpsId`); empty until set, the game's
+    /// `INIT_CORPS_n` then.
+    pub corps: Vec<i32>,
+    /// The scripts' ScenarioVariable values, kept with the game (FFIII's
+    /// opening counts its scenes with the first).
+    pub svars: Vec<i32>,
+    /// Members who have left for now; they come back as they were.
+    pub reserve: Vec<Char>,
     pub gil: i32,
     pub items: Vec<(i32, i32)>,
     pub flags: BTreeSet<(u8, i32)>,
     pub at: Place,
-    /// 1 on foot, 2 canoe, 3 airship, 4 ship.
+    /// 1 on foot, 2 canoe, 3 airship, 4 ship, 5 a chocobo (FFV).
     pub ride: i32,
+    /// The game's own transportation id of the chocobo (FFV: 3, Boko).
+    pub mount: i32,
+    /// Where the chocobo waits while the party walks.
+    pub chocobo: Option<(i32, i32)>,
+    /// The machine the party walks in on any map (FFVI's Magitek armor,
+    /// transportation 6); 0 on foot.
+    pub armor: i32,
+    /// The last vehicle a scene set out (SetVehicle).
+    #[serde(skip)]
+    pub set_vehicle: i32,
     pub ship: Option<(i32, i32)>,
     pub airship: Option<(i32, i32)>,
     pub canoe: bool,
@@ -313,13 +578,20 @@ impl State {
     pub fn new(d: &Data, party: Vec<Char>) -> State {
         State {
             party,
-            gil: d.i("initialize_data", 5, "value1"),
+            corps: vec![],
+            svars: vec![],
+            reserve: Vec::new(),
+            gil: d.init("INIT_GIL").0,
             items: Vec::new(),
             flags: BTreeSet::new(),
             at: Place { map: 1, x: 145, y: 157, layer: 2, dir: 1 },
             ride: 1,
             ship: None,
             airship: None,
+            mount: 0,
+            chocobo: None,
+            armor: 0,
+            set_vehicle: 0,
             canoe: false,
             events: Vec::new(),
             telepo: Vec::new(),
@@ -329,6 +601,30 @@ impl State {
             kills: Default::default(),
             opt: Options::default(),
         }
+    }
+    /// Someone joins: as they were when they left, or fresh from the table.
+    pub fn join(&mut self, d: &Data, cid: i32) {
+        if self.party.iter().any(|c| c.cid == cid) {
+            return;
+        }
+        let c = match self.reserve.iter().position(|c| c.cid == cid) {
+            Some(k) => self.reserve.remove(k),
+            None => Char::from_status(d, cid, &Char::default_name(d, cid)),
+        };
+        self.party.push(c);
+    }
+    /// Someone leaves the party for now.
+    pub fn leave(&mut self, cid: i32) {
+        if let Some(k) = self.party.iter().position(|c| c.cid == cid) {
+            if self.party.len() > 1 {
+                let c = self.party.remove(k);
+                self.reserve.push(c);
+            }
+        }
+    }
+    /// The name a character goes by now (party, reserve or their usual name).
+    pub fn name_of(&self, d: &Data, cid: i32) -> String {
+        self.party.iter().chain(&self.reserve).find(|c| c.cid == cid).map_or_else(|| Char::default_name(d, cid), |c| c.name.clone())
     }
     pub fn flag(&self, cat: u8, i: i32) -> bool {
         self.flags.contains(&(cat, i))
@@ -392,8 +688,16 @@ impl State {
                 .items
                 .iter()
                 .map(|i| i.0)
-                .filter(|&c| slot_of(d, c) == Some(slot) && self.party[who].can_equip(d, c))
+                .filter(|&c| fits(d, slot, c) && self.party[who].can_equip(d, c))
+                // FFIV: the favoured hand takes a weapon, the other a shield.
+                .filter(|&c| d.game != 4 || slot > 1 || matches!(d.kind(c), Kind::Weapon(_)) == (slot == self.party[who].favored_slot(d)))
                 .max_by_key(|&c| score(c));
+            if d.game == 4 {
+                if let Some(b) = best.filter(|&b| score(b) > score(now)) {
+                    self.equip(who, slot, b);
+                }
+                continue;
+            }
             if let Some(b) = best {
                 // Bare hands can beat a weapon for high-level monks.
                 let mut t = self.party[who].clone();

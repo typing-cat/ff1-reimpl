@@ -81,6 +81,49 @@ impl Test {
         g.p.hit |= b;
         g.p.held |= b;
     }
+    /// Through the naming screens: a suggested name for everyone, then
+    /// "Done". True while on one of them.
+    pub fn naming(g: &mut Game, n: u64) -> bool {
+        match g.screen {
+            // FFII and FFIII's naming: a suggested name, Done, and OK for
+            // the note that asks for the names still missing.
+            "party" if !g.probe.contains_key("party_next") => {
+                match n % 36 {
+                    0 => Self::press(g, pad::AUTO),
+                    12 => Self::press(g, pad::MENU),
+                    24 => Self::press(g, pad::OK),
+                    _ => {}
+                }
+                true
+            }
+            "party" => {
+                if n % 12 == 0 {
+                    let at = g.probe.get("party_sel").copied().unwrap_or(0);
+                    match g.probe.get("party_next").copied().unwrap_or(-1) {
+                        -1 if at == 8 => Self::press(g, pad::OK),
+                        -1 => Self::press(g, pad::MENU),
+                        to if to == at => Self::press(g, pad::AUTO),
+                        to if to / 4 != at / 4 || at % 2 == 1 => Self::press(g, pad::DOWN),
+                        _ => Self::press(g, pad::RIGHT),
+                    }
+                }
+                true
+            }
+            "confirm" => {
+                if n % 12 == 0 {
+                    Self::press(g, if g.probe.get("yes") == Some(&1) { pad::OK } else { pad::LEFT });
+                }
+                true
+            }
+            "name" => {
+                if n % 6 == 0 {
+                    Self::press(g, pad::BACK);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
 }
 impl Driver for Test {
     fn no_saves(&self) -> bool {
@@ -108,21 +151,11 @@ impl Driver for Test {
             self.write();
             return false;
         }
+        if Self::naming(g, self.n) {
+            return true;
+        }
         match screen {
             "title" if self.n % 30 == 0 => Self::press(g, pad::OK),
-            "party" if self.n % 12 == 0 => {
-                // Take a suggested name for everyone, then "Done".
-                let at = g.probe.get("party_sel").copied().unwrap_or(0);
-                match g.probe.get("party_next").copied().unwrap_or(-1) {
-                    -1 if at == 8 => Self::press(g, pad::OK),
-                    -1 => Self::press(g, pad::MENU),
-                    to if to == at => Self::press(g, pad::AUTO),
-                    to if to / 4 != at / 4 || at % 2 == 1 => Self::press(g, pad::DOWN),
-                    _ => Self::press(g, pad::RIGHT),
-                }
-            }
-            "confirm" if self.n % 12 == 0 => Self::press(g, if g.probe.get("yes") == Some(&1) { pad::OK } else { pad::LEFT }),
-            "name" if self.n % 6 == 0 => Self::press(g, pad::BACK),
             "battle" => {
                 // For looking at a fight frame by frame: FF1_SHOTS=<folder>.
                 if let Some(dir) = std::env::var_os("FF1_SHOTS") {
@@ -153,7 +186,9 @@ impl Driver for Test {
                 if !self.moved.passed && at != start && self.walk_frames > 2 {
                     self.moved = Step { passed: true, detail: format!("holding a direction moved the party from {},{} to {},{} on map {}", start.1, start.2, at.1, at.2, at.0) };
                 }
-                if self.act.passed {
+                // A scene's own battle (FFII's Black Knights) may come before
+                // any walking: walk until the party has moved all the same.
+                if self.act.passed && (self.moved.passed || self.walk_frames > 3000) {
                     if self.menu_open == 0 {
                         Self::press(g, pad::MENU);
                         self.menu_open = self.n;
@@ -161,14 +196,23 @@ impl Driver for Test {
                 } else {
                     // Back and forth over the plain until monsters come.
                     // First a few steps south, away from the town gate, then side to side.
+                    // Where south leads nowhere (FFVI's Narshe sends the
+                    // party back up), north instead, until it has moved.
                     let d = if self.walk_frames < 80 {
                         pad::DOWN
+                    } else if !self.moved.passed || self.walk_frames < 400 && start.2 > at.2 {
+                        pad::UP
                     } else if ((self.walk_frames - 80) / 90) % 2 == 0 {
                         pad::RIGHT
                     } else {
                         pad::LEFT
                     };
                     g.p.held |= d;
+                    // Monsters leave a chocobo alone (FFV starts on Boko): get off.
+                    if g.s.ride == 5 && self.moved.passed && self.walk_frames % 60 == 0 {
+                        g.p.held &= !d;
+                        Self::press(g, pad::OK);
+                    }
                     if self.walk_frames > 20_000 {
                         self.act.detail = "no battle started while walking".into();
                         self.write();
@@ -278,12 +322,17 @@ impl Driver for Tour {
             }
             // Two directions can be held at once: `hold up+right 60`.
             "trace" => (self.trace, self.hold) = (true, (a(1).split('+').map(Self::button).sum(), n(2) as u64)),
-            "set" => match a(1) {
-                "fast" => g.settings.fast = n(2) != 0,
-                _ => g.settings.run = n(2) != 0,
-            },
+            "set" => {
+                match a(1) {
+                    "fast" => g.settings.fast = n(2) != 0,
+                    "bgm" => g.settings.bgm = n(2),
+                    "se" => g.settings.se = n(2),
+                    _ => g.settings.run = n(2) != 0,
+                }
+                g.volumes();
+            }
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
-            "where" => println!("at {},{} facing {} on map {}, ride {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.steps),
+            "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps),
             "ride" => g.s.ride = n(1),
             // Marks a step of the story as done (a scenario flag).
             "story" => {
@@ -292,7 +341,8 @@ impl Driver for Tour {
             // Presses confirm now and then until a screen comes up.
             "until" => {
                 if g.screen != a(1) {
-                    if a(2) != "quiet" && self.left % 15 == 0 {
+                    // Naming goes the self-test's way: suggested names, Done.
+                    if a(2) != "quiet" && !Test::naming(g, g.frame as u64) && self.left % 15 == 0 {
                         Test::press(g, pad::OK);
                     }
                     self.orders.push_front(o);
@@ -312,6 +362,8 @@ impl Driver for Tour {
             "flag" => {
                 g.probe.insert(if a(1) == "shop" { "go_shop" } else if a(1) == "fight" { "go_fight" } else if a(1) == "boss" { "go_boss" } else { "go_map" }, n(2) * 1000 + n(3));
             }
+            // Plays a scene: `scene MAP ENTRANCE AIR SCRIPT` (AIR 1: seen from the air).
+            "scene" => g.jump = Some((n(1), n(2), n(3) == 1, a(4).to_string())),
             // Plays a battle effect: number, and who does it to whom (0-4).
             "effect" => {
                 g.probe.insert("show_fx", n(1) * 10 + n(2));

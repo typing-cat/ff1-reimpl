@@ -392,7 +392,7 @@ fn put(d: &mut u32, s: [f32; 4], b: Blend, keeps: bool) {
 }
 
 /// Paints the rows `y0..` of a picture `w` dots wide that `dst` holds.
-fn rows(scene: &Scene, dst: &mut [u32], w: usize, y0: i32) {
+fn rows(scene: &Scene, dst: &mut [u32], w: usize, y0: i32, ox: f32) {
     let y1 = y0 + (dst.len() / w) as i32;
     for b in &scene.batches {
         let Some(tex) = b.look.tex.clone() else { continue };
@@ -402,7 +402,11 @@ fn rows(scene: &Scene, dst: &mut [u32], w: usize, y0: i32) {
         }
         let plain = b.look.pixel <= 0.0 && b.look.noise.is_none() && b.look.mask.is_none();
         for t in &scene.tris[b.tris.clone()] {
-            let p = t.map(|i| scene.v[i as usize]);
+            let p = t.map(|i| {
+                let mut v = scene.v[i as usize];
+                v.x += ox;
+                v
+            });
             if plain {
                 tri::<true>(&b.look, &tex, p, dst, w, y0, y1);
             } else {
@@ -519,15 +523,17 @@ pub fn paint(scene: &Scene, dst: &mut Img, apart: Option<&mut Vec<u32>>) {
         return;
     }
     let (w, h) = (dst.w as usize, dst.h as usize);
+    // Effects are placed in the middle zone of a wider picture.
+    let ox = dst.ox as f32;
     let hands = if load(scene) > 6000.0 { std::thread::available_parallelism().map_or(1, |n| n.get()).min(4) } else { 1 };
     // Several strips per helper, handed out in turn, keep them all busy.
     let strips = if hands == 1 { 1 } else { hands * 3 };
     let tall = h.div_ceil(strips);
     let done = |d: &mut [u32], sheet: Option<&mut [u32]>, y: usize| match sheet {
-        None => rows(scene, d, w, y as i32),
+        None => rows(scene, d, w, y as i32, ox),
         Some(s) => {
             s.fill(0);
-            rows(scene, s, w, y as i32);
+            rows(scene, s, w, y as i32, ox);
             for (d, s) in d.iter_mut().zip(s.iter()) {
                 if *s != 0 {
                     put_sheet(d, *s);
