@@ -276,6 +276,8 @@ fn camera_step(g: &mut Game) {
 
 /// Tiles a second the view from the air flies at speed 1 when it flies by itself.
 const FLIGHT_TILES: f32 = 6.0;
+/// Seconds for Cid's health to drop a point (FFVI; estimated).
+const CID_SECS: f32 = 2.0;
 /// The tag the place's own sound plays under.
 const ENV_SE: i32 = -7000;
 fn pos_of(g: &mut Game, who: i32) -> (f32, f32) {
@@ -792,6 +794,35 @@ impl Game {
                         c.hp = (c.hp - r[0] as i32).max(1);
                     }
                 }
+                // FFVI: who is in party n (character numbers; -2 an empty seat).
+                "OrganizePartySlot" if self.d.game == 6 => {
+                    let n = i[0].max(1) as usize;
+                    let cids: Vec<i32> = i[1..5].iter().copied().filter(|&c| c > 0).collect();
+                    while self.s.slots.len() < n {
+                        self.s.slots.push((vec![], None));
+                    }
+                    self.s.slots[n - 1].0 = cids.clone();
+                    if self.s.slot == n || self.s.slot == 0 && n == 1 {
+                        let (s, d) = (&mut self.s, &self.d);
+                        s.take_party(d, &cids);
+                        self.rebuild_men();
+                    }
+                }
+                // FFVI: play party n; the second number 1 keeps the party
+                // where it stands, 0 goes to where that party was left.
+                "ChangePartySlot" if self.d.game == 6 => self.switch_slot(i[0].max(1) as usize, i[1] == 1),
+                // FFVI stretches the map picture: to [w, h] in r2 seconds,
+                // about the point (r3, r4) given as fractions of the screen
+                // (our reading of the numbers; [1, 1, 0] puts it back).
+                "ChangeMapRenderArea" => {
+                    let now = self.f.zoom.map_or((1.0, 1.0), |z| z.0);
+                    let to = (r[0].max(0.0), r[1].max(0.0));
+                    let far = (to.0 - now.0).abs().max((to.1 - now.1).abs());
+                    let rate = if r[2] > 0.0 { far / r[2] } else { f32::INFINITY };
+                    let now = if r[2] > 0.0 { now } else { to };
+                    self.f.zoom = Some((now, to, rate));
+                    self.f.zoom_at = (r[3].clamp(0.0, 1.0), r[4].clamp(0.0, 1.0));
+                }
                 "SetTimer" => {
                     self.f.timer = Some((r[0], op.s[0].clone()));
                     (self.f.timer_hidden, self.f.timer_held) = (i[0] == 1, false);
@@ -1267,7 +1298,28 @@ impl Game {
                     self.s.chocobo = Some((op.i[2], op.i[3]));
                     self.load_vehicles();
                 }
+                // FFVI's airships (type 8): where one is parked on a world map.
+                "SetVehicle" if self.d.game == 6 && self.d.i("transportation", op.i[0], "type_id") == 8 => {
+                    self.s.set_vehicle = op.i[0];
+                    self.s.airship_kind = op.i[0];
+                    self.s.airship = Some((op.i[2], op.i[3]));
+                    self.load_vehicles();
+                }
                 "SetVehicle" => self.s.set_vehicle = op.i[0],
+                // FFVI: the airship the party is aboard (4 Blackjack, 5 Falcon).
+                "OnTheVehicle" if self.d.game == 6 => {
+                    self.s.airship_kind = op.i[0];
+                    self.load_vehicles();
+                }
+                "SwitchVehicleActive" => self.s.airship_hidden = op.i[0] == 0,
+                "ChangeGpsData" => self.s.gps = op.i[0],
+                // Whether the leader's touch scripts run (0 off, 1 on) while
+                // the airship scenes play; ours run the scenes' own scripts
+                // regardless, so this changes nothing here.
+                "ChangeScriptAtOnTrigger" => {}
+                // The chocobo's rider-only poses (FFVI): ours draws the rider
+                // and the bird as one.
+                "SetAnimOnlyJockey" | "ResetAnimOnlyJockey" => {}
                 // The chocobo is left behind for good ("Boko, wait here").
                 "LoseVehicle" if op.i[0] == self.s.mount && self.s.mount > 0 => {
                     self.s.mount = 0;
@@ -1431,8 +1483,21 @@ impl Game {
         // "Form a party" (FFVI).  Two and three parties (the Narshe defence,
         // Kefka's Tower) and the opera's are formed as one for now.
         if name.starts_with("パーティ編成") && self.d.game == 6 {
-            self.party_select();
+            let n = if name.contains('３') { 3 } else if name.contains('２') { 2 } else { 1 };
+            if n > 1 {
+                self.form_parties(n);
+            } else {
+                self.party_select();
+            }
             self.rebuild_men();
+            return None;
+        }
+        // "RTS: switch the party being played" (the field's party key runs
+        // sc_sht_corps, which calls this between a fade out and in).
+        if name == "RTS：操作パーティ切替" {
+            if let Some(n) = self.s.next_slot() {
+                self.switch_slot(n, false);
+            }
             return None;
         }
         // "Get on the vehicle: Magitek armor" (FFVI's opening).
@@ -1452,6 +1517,13 @@ impl Game {
                     (e.alpha, e.alpha_to) = (1.0, 1.0);
                 }
             }
+        }
+        // FFVI's airships: on board in the view from the air, and off again
+        // where it then waits.
+        if self.d.game == 6 && name.starts_with("乗り物に乗る") && (name.contains("ブラックジャック") || name.contains("ファルコン")) {
+            self.s.airship_kind = if name.contains("ファルコン") { 5 } else { 4 };
+            self.load_vehicles();
+            return None;
         }
         // "Get on the vehicle: chocobo" (FFV, Bartz on Boko at the start).
         if name.starts_with("乗り物に乗る") && name.contains("チョコボ") && self.s.chocobo.is_some() {
@@ -1499,6 +1571,176 @@ impl Game {
                 self.f.storm_to = 1.0;
             }
             "砂嵐非表示" => self.f.storm_to = 0.0,
+            // FFVI's scene pictures.  Layer scrolls slide the far picture
+            // (pixels a second, estimated: the speeds live in native code).
+            n if n.starts_with("レイヤースクロール：") => {
+                let what = &n["レイヤースクロール：".len()..];
+                let v = match what {
+                    "発車" => Some((120.0, 0.0)),
+                    "停車準備" => Some((40.0, 0.0)),
+                    "砂漠" | "EV" | "フィガロ城" => Some((60.0, 0.0)),
+                    "バレンの滝１" => Some((0.0, 240.0)),
+                    "バレンの滝２" => Some((0.0, 480.0)),
+                    "ブラックジャック１" => Some((60.0, 0.0)),
+                    "ブラックジャック２" => Some((180.0, 0.0)),
+                    "魔大陸出現" | "モブリズの村崩落" => Some((0.0, -40.0)),
+                    w if w.starts_with("魔大陸脱出") => Some((0.0, 120.0)),
+                    w if w.contains("上げる") => Some((0.0, 120.0)),
+                    w if w.contains("落とす") => Some((0.0, -120.0)),
+                    w if w.contains("初期化") => {
+                        self.f.far_shift = (0.0, 0.0);
+                        Some((0.0, 0.0))
+                    }
+                    // stop, stopped, halt, interrupted ...; uncoupling
+                    // the train cars leaves the picture as it was.
+                    "切り離し" => None,
+                    _ => Some((0.0, 0.0)),
+                };
+                if let Some(v) = v {
+                    self.f.far_speed = v;
+                }
+            }
+            "全レイヤーのスクロールリセット" => {
+                self.f.far_speed = (0.0, 0.0);
+                self.f.far_shift = (0.0, 0.0);
+            }
+            n if n.starts_with("背景変更：") => self.f.far_hidden = n.contains("黒") || n.ends_with("FO"),
+            n if n.starts_with("瓦礫の塔頂上背景変更：") => self.f.far_hidden = n.contains("消去") || n.ends_with("フェードアウト"),
+            "カメラターゲット変更：カメラ" => {
+                let (cx, cy) = self.f.cam.unwrap_or_else(|| self.f.men.first().map_or((0.0, 0.0), |e| (e.x, e.y)));
+                self.f.cam = Some((cx, cy));
+            }
+            "カメラターゲット変更：プレイヤー" => self.f.cam = None,
+            "UI非表示" => self.f.no_ui = true,
+            "ミニマップ表示" => self.f.no_ui = false,
+            "セピア中めまい開始" | "セピア中めまい再生中" => self.f.dizzy = true,
+            "セピア中めまい終了" => self.f.dizzy = false,
+            "タイルカラー変更：白色" => {
+                self.f.wash = (0xffffffff, 0.6);
+                self.f.wash_to = (0.6, 0.0);
+            }
+            "タイルカラー変更：原色" => {
+                self.f.wash = (0xffffffff, 0.0);
+                self.f.wash_to = (0.0, 0.0);
+            }
+            // FFVI's ending: each hero's name fades or slides in and out,
+            // faces of those who join late, and the staff roll in seven
+            // pieces, each played and then waited for.
+            n if n.starts_with("ED名前") => {
+                let who = self.d.ja_names.iter().filter(|(_, j)| n.contains(j.as_str())).max_by_key(|(_, j)| j.chars().count()).map(|p| p.0);
+                match (n.get("ED名前".len().."ED名前".len() + 2), who) {
+                    (Some("SI" | "FI"), Some(cid)) => self.f.ed_name = Some((cid, 0.0, 1.0)),
+                    (Some("SO" | "FO"), Some(_)) => {
+                        if let Some(e) = &mut self.f.ed_name {
+                            e.2 = 0.0;
+                        }
+                    }
+                    _ => self.f.ed_name = None,
+                }
+            }
+            n if n.starts_with("顔グラ表示") => {
+                self.f.face = n.strip_prefix("顔グラ表示：").and_then(|w| self.d.ja_names.iter().find(|(_, j)| w.contains(j.as_str())).map(|p| p.0));
+            }
+            n if n.starts_with("スタッフロール再生：") => {
+                let k: usize = n["スタッフロール再生：".len()..].chars().filter_map(|c| c.to_digit(10).or_else(|| "０１２３４５６７８９".chars().position(|d| d == c).map(|d| d as u32))).fold(0, |a, d| a * 10 + d as usize);
+                let parts = read_roll(&self.d.root.join("message").join("roll"), 7);
+                if let Some(lines) = parts.get(k.max(1) - 1).filter(|l| !l.is_empty()) {
+                    self.f.roll = Some((lines.clone(), self.time));
+                }
+            }
+            "スタッフロール終了待ち" => {
+                while self.f.roll.is_some() && !self.skipping {
+                    self.field_frame();
+                    self.end_frame();
+                }
+                self.f.roll = None;
+            }
+            n if n.starts_with("スタッフロール") || n == "ED上下マスクのみ終了" => {}
+            // The mine cart and the Serpent Trench ride along paths kept in
+            // the game's code, in the view from the air; ours flies on ahead
+            // for the time the rides take (estimated), and the airship's
+            // flights to a destination likewise.
+            n if n.starts_with("トロッコ移動：") || n.starts_with("蛇の道移動：") || n.starts_with("飛空艇目的地移動：") => {
+                let secs = if n.starts_with("トロッコ") { 8.0 } else if n.starts_with("蛇の道") { 16.0 } else { 4.0 };
+                let tiles = secs * FLIGHT_TILES;
+                self.f.cam_mv = Some(Mv { dx: 0.0, dy: -1.0, left: tiles, secs: secs / tiles });
+                if !n.starts_with("トロッコ") {
+                    self.wait(secs);
+                }
+            }
+            "トロッコ移動終了待" => {
+                let left = self.f.cam_mv.as_ref().map_or(0.0, |m| m.left * m.secs);
+                self.wait(left);
+            }
+            // Cid's health on the island is ScenarioVariable 2 (the care
+            // script feeds him fish: +32, +12, -8, -32; 29 or less and he
+            // dies, over 255 and he is well).  The clock that wears it down
+            // is in the game's code: one point every CID_SECS (estimated).
+            "シドタイマー：再開" => self.s.cid_on = true,
+            "シドタイマー：一時停止" => self.s.cid_on = false,
+            "シドタイマー：HPチェック" | "シドタイマー：タイマーチェック" => {
+                let lost = (self.s.cid_secs / CID_SECS) as i32;
+                self.s.cid_secs -= lost as f32 * CID_SECS;
+                if self.s.svars.len() < 3 {
+                    self.s.svars.resize(3, 0);
+                }
+                self.s.svars[2] = (self.s.svars[2] - lost).max(0);
+            }
+            // Shadow's wait on the Floating Continent: the countdown itself
+            // is the script's SetTimer; whether Shadow is waited for is told
+            // by the flags the scripts set, so nothing more is kept here.
+            "シャドウタイマー設定" | "シャドウタイマー解除" => {}
+            // The opera: assets loaded and released, the stage NPCs swapped
+            // in (パペット入れ替え) and the singers' entrance party; the
+            // scenes themselves are ordinary scripts we play.
+            n if n.starts_with("オペラ") => {}
+            // FFVI: everyone's (or the reserve's) equipment back into the
+            // bag, and the strongest put on everyone.
+            "全員の装備を外す" | "控えメンバーの装備を外す" => {
+                let all = name == "全員の装備を外す";
+                let mut back = Vec::new();
+                let members = self.s.reserve.iter_mut().chain(if all { Some(self.s.party.iter_mut()) } else { None }.into_iter().flatten());
+                for c in members {
+                    for g in c.gear.iter_mut().filter(|g| **g != 0) {
+                        back.push(std::mem::take(g));
+                    }
+                }
+                for g in back {
+                    self.s.give(g, 1);
+                }
+            }
+            "最強装備" => {
+                for k in 0..self.s.party.len() {
+                    let (s, d) = (&mut self.s, &self.d);
+                    s.equip_best(d, k);
+                }
+            }
+            "マップUI全て表示" => self.f.no_ui = false,
+            "タイマー表示" => self.f.timer_hidden = false,
+            "魔大陸遠景１のみ表示" | "魔大陸遠景２のみ表示" => self.f.far_hidden = false,
+            "魔大陸遠景１フェードアウト" => self.f.far_hidden = true,
+            // "Wait for a key or the tune's end": OK goes on at once.
+            "キー入力、BGM再生終了待ち" => {
+                let until = self.time + 30.0;
+                while !self.skipping && self.time < until && !self.hit(crate::platform::OK) {
+                    self.field_frame();
+                    self.end_frame();
+                }
+            }
+            // Fixed routines with nothing to show in ours: the opera's and
+            // the field's leader swaps and party placement, the back-row
+            // placing of the last battle's line-up, the bestiary, the demo
+            // flag, the airship landing's own show, the bird view's saved
+            // settings, smoke following, the map manager and the ending's
+            // stand-in copies of the heroes.
+            n if n.starts_with("パペット入れ替え") || n.starts_with("パーティ配置") || n == "後列配置" => {}
+            "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "獣ヶ原にいる" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
+            n if n.starts_with("バードビュー情報を") || n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
+            // Known and left out: the near layer (we draw no near
+            // pictures), the path of light in the dream, Owzer's painting
+            // puzzle and the like, and status effect sparkles on the map.
+            n if n.starts_with("近景１") || n.starts_with("瓦礫の塔頂上近景変更") || n == "瓦礫の塔近景１スクロール" => {}
+            n if n.starts_with("光の道") || n.starts_with("ギミック") || n == "状態異常エフェクト" || n == "謎の幻獣戦バトルUI非表示" => {}
             "屋根(開く)" => {
                 self.f.show_roof = Some(false);
                 self.f.roof = 0.0;
@@ -1743,39 +1985,103 @@ fn six_shop(place: &str) -> Option<i32> {
 /// with `<color="#rrggbb">` and `<b>` marks and `\n` between lines.
 fn read_staff(path: &std::path::Path) -> Vec<Vec<(String, u32)>> {
     let Ok(text) = std::fs::read_to_string(path) else { return vec![] };
-    let mut cards = vec![];
-    for row in text.lines() {
-        let Some((_, body)) = row.split_once('\t') else { continue };
-        let mut lines: Vec<(String, u32)> = vec![(String::new(), 0xffffffff)];
-        let (mut colour, mut stack) = (0xffffffffu32, vec![]);
-        let mut rest = body.trim_end();
-        while !rest.is_empty() {
-            if let Some(r) = rest.strip_prefix("\\n") {
-                lines.push((String::new(), colour));
-                rest = r;
-            } else if rest.starts_with('<') {
-                let end = rest.find('>').unwrap_or(rest.len() - 1);
-                let tag = &rest[1..end];
-                if let Some(hex) = tag.strip_prefix("color=\"#").map(|h| h.trim_end_matches('"')) {
-                    stack.push(colour);
-                    colour = 0xff000000 | u32::from_str_radix(hex, 16).unwrap_or(0xffffff);
-                } else if tag == "/color" {
-                    colour = stack.pop().unwrap_or(0xffffffff);
-                }
-                rest = &rest[end + 1..];
-            } else {
-                let ch = rest.chars().next().unwrap();
-                let last = lines.last_mut().unwrap();
-                if last.0.is_empty() {
-                    last.1 = colour;
-                }
-                last.0.push(ch);
-                rest = &rest[ch.len_utf8()..];
-            }
-        }
-        lines.retain(|l| !l.0.trim().is_empty());
-        cards.push(lines);
-    }
     // The last card is empty: nothing shows while it would.
-    cards
+    text.lines().filter_map(|row| row.split_once('\t')).map(|(_, body)| staff_lines(body)).collect()
+}
+
+/// One staff entry's lines with their colours (<color="#rrggbb"> tags,
+/// \n between lines; other tags such as <b> are dropped).
+fn staff_lines(body: &str) -> Vec<(String, u32)> {
+    let mut lines: Vec<(String, u32)> = vec![(String::new(), 0xffffffff)];
+    let (mut colour, mut stack) = (0xffffffffu32, vec![]);
+    let mut rest = body.trim_end();
+    while !rest.is_empty() {
+        if let Some(r) = rest.strip_prefix("\\n") {
+            lines.push((String::new(), colour));
+            rest = r;
+        } else if rest.starts_with('<') {
+            let end = rest.find('>').unwrap_or(rest.len() - 1);
+            let tag = &rest[1..end];
+            if let Some(hex) = tag.strip_prefix("color=\"#").map(|h| h.trim_end_matches('"')) {
+                stack.push(colour);
+                colour = 0xff000000 | u32::from_str_radix(hex, 16).unwrap_or(0xffffff);
+            } else if tag == "/color" {
+                colour = stack.pop().unwrap_or(0xffffffff);
+            }
+            rest = &rest[end + 1..];
+        } else {
+            let ch = rest.chars().next().unwrap();
+            let last = lines.last_mut().unwrap();
+            if last.0.is_empty() {
+                last.1 = colour;
+            }
+            last.0.push(ch);
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    lines.retain(|l| !l.0.trim().is_empty());
+    lines
+}
+
+/// The ending's staff roll, as the game's pages list it (message/roll):
+/// every page's names in order, blank lines where a page has STUFF_SIGN,
+/// shared out over the `parts` pieces the ending plays one by one.  The
+/// pages' columns and logos are left out; the names run in one column.
+pub fn read_roll(dir: &std::path::Path, parts: usize) -> Vec<Vec<(String, u32)>> {
+    let Ok(names) = std::fs::read_to_string(dir.join("stuff_ja.txt")) else { return vec![] };
+    let names: std::collections::HashMap<&str, &str> = names.lines().filter_map(|l| l.split_once('\t')).collect();
+    let mut pages: Vec<std::path::PathBuf> = std::fs::read_dir(dir)
+        .map(|r| r.flatten().map(|e| e.path()).filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.as_bytes().first().is_some_and(u8::is_ascii_digit))).collect())
+        .unwrap_or_default();
+    pages.sort();
+    let mut out = vec![vec![]; parts.max(1)];
+    let n = pages.len().max(1);
+    for (k, p) in pages.iter().enumerate() {
+        let part = &mut out[k * parts.max(1) / n];
+        let Ok(text) = std::fs::read_to_string(p) else { continue };
+        let mut rest = text.as_str();
+        while let Some(i) = rest.find("\"STUFF_") {
+            let tail = &rest[i + 1..];
+            let end = tail.find('"').unwrap_or(tail.len());
+            let id = &tail[..end];
+            match names.get(id) {
+                Some(body) if id != "STUFF_SIGN" => part.extend(staff_lines(body)),
+                _ => part.push((String::new(), 0)),
+            }
+            rest = &tail[end..];
+        }
+        part.extend([(String::new(), 0), (String::new(), 0)]);
+    }
+    out
+}
+
+impl Game {
+    /// FFVI: leaves the party being played where it stands and takes up
+    /// party `n` (where it was left, unless `stay`).
+    pub fn switch_slot(&mut self, n: usize, stay: bool) {
+        self.s.store_slot();
+        while self.s.slots.len() < n {
+            self.s.slots.push((vec![], None));
+        }
+        self.s.slot = n;
+        let (cids, at) = self.s.slots[n - 1].clone();
+        if !cids.is_empty() {
+            let (s, d) = (&mut self.s, &self.d);
+            s.take_party(d, &cids);
+        }
+        match at {
+            Some(at) if !stay && at != self.s.at => {
+                let m = match &self.f.map {
+                    Some(m) if m.id == at.map => m.clone(),
+                    _ => match crate::map::Map::load(&self.d, at.map) {
+                        Ok(m) => std::rc::Rc::new(m),
+                        Err(_) => return,
+                    },
+                };
+                self.put_on_map(m, at);
+            }
+            _ => {}
+        }
+        self.rebuild_men();
+    }
 }

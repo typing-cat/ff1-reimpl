@@ -295,9 +295,38 @@ pub struct Field {
     /// How many times faster the darkening and flickers of an attack in the
     /// sepia memory play, and its waits; 0 or 1 is the usual pace.
     pub brisk: f32,
+    /// FFVI's layer scrolls (SysCall レイヤースクロール：*): the far picture
+    /// slides by this many pixels a second, and how far it has gone.
+    pub far_speed: (f32, f32),
+    pub far_shift: (f32, f32),
+    /// The far picture taken away (背景変更：黒 and the like).
+    pub far_hidden: bool,
+    /// The corner map and hint hidden during a scene (UI非表示).
+    pub no_ui: bool,
+    /// The picture sways row by row (セピア中めまい: Terra's dizzy spell).
+    pub dizzy: bool,
+    /// The map picture stretched (ChangeMapRenderArea [w, h, seconds]):
+    /// the size now, the size it heads for, and how much it moves a second.
+    /// Read as a scale about the point zoom_at (estimated).
+    pub zoom: Option<((f32, f32), (f32, f32), f32)>,
+    pub zoom_at: (f32, f32),
+    /// The ending's name over each hero's scene (ED名前*): who, how much
+    /// it shows, and what it heads for.
+    pub ed_name: Option<(i32, f32, f32)>,
+    /// A hero's face shown in the ending (顔グラ表示).
+    pub face: Option<i32>,
+    /// The ending's staff roll: this piece's lines and when it began.
+    pub roll: Option<(Vec<(String, u32)>, f32)>,
 }
 
 pub const LEADER: i32 = -1001;
+/// The staff roll's pace: pixels a second and between lines (estimated).
+pub const ROLL_SPEED: f32 = 40.0;
+pub const ROLL_LINE: f32 = 22.0;
+/// How long a piece of the staff roll takes to rise off the top.
+pub fn roll_secs(lines: usize) -> f32 {
+    (crate::game::H as f32 + lines as f32 * ROLL_LINE + 20.0) / ROLL_SPEED
+}
 
 /// Scenes park people and craft just off the edge of a map until they are
 /// needed (the soldiers beside the Red Wings' deck, the airships of the world
@@ -530,12 +559,13 @@ impl Game {
     fn show_field(&mut self) {
         self.draw_field();
         self.draw_staff();
+        self.draw_ending();
         self.skip_sign();
         if let Some((who, lines, bare, shown)) = self.f.open_msg.take() {
             self.draw_message_as(who.as_deref(), &lines, shown as usize, bare);
             self.f.open_msg = Some((who, lines, bare, shown + 1.5));
         }
-        if self.screen == "walk" && !self.f.event && self.f.fade.1 <= 0.0 {
+        if self.screen == "walk" && !self.f.event && !self.f.no_ui && self.f.fade.1 <= 0.0 {
             self.hud();
         }
         if let Some((t, _)) = self.f.timer.as_ref().filter(|_| !self.f.timer_hidden) {
@@ -583,6 +613,15 @@ impl Game {
             }
         }
         self.play_effects();
+        if self.s.cid_on && !self.f.event {
+            self.s.cid_secs += dt;
+        }
+        if let Some((_, a, to)) = &mut self.f.ed_name {
+            *a += (*to - *a).clamp(-dt * 1.5, dt * 1.5);
+        }
+        if self.f.roll.as_ref().is_some_and(|r| self.time - r.1 > roll_secs(r.0.len())) {
+            self.f.roll = None;
+        }
         let toward = |v: &mut (u32, f32), to: (f32, f32)| {
             let d = (to.0 - v.1).clamp(-to.1 * dt, to.1 * dt);
             v.1 += d;
@@ -591,6 +630,16 @@ impl Game {
         toward(&mut self.f.fade, a);
         toward(&mut self.f.wash, b);
         self.f.storm += (self.f.storm_to - self.f.storm).clamp(-dt * 2.0, dt * 2.0);
+        self.f.far_shift.0 += self.f.far_speed.0 * dt;
+        self.f.far_shift.1 += self.f.far_speed.1 * dt;
+        if let Some((now, to, rate)) = &mut self.f.zoom {
+            let step = |v: &mut f32, t: f32| *v += (t - *v).clamp(-*rate * dt, *rate * dt);
+            step(&mut now.0, to.0);
+            step(&mut now.1, to.1);
+            if *now == (1.0, 1.0) && *to == (1.0, 1.0) {
+                self.f.zoom = None;
+            }
+        }
         let step = dt / crate::bird::TILT_SECS;
         self.f.tilt += (self.f.tilt_to - self.f.tilt).clamp(-step, step);
         // Tilted all the way down the map is the flat one again.
@@ -883,6 +932,33 @@ impl Game {
             self.hi.text_m(x + 1, y, line, col);
         }
     }
+    /// The ending's pieces over the scene: a hero's face and name, and the
+    /// staff roll rising from the bottom (sizes and pace estimated).
+    fn draw_ending(&mut self) {
+        let (w, h) = (crate::game::W, crate::game::H);
+        if let Some(cid) = self.f.face {
+            self.face(cid, (w - 96) / 2, h / 2 - 130, 96);
+        }
+        if let Some((cid, a, _)) = self.f.ed_name.filter(|e| e.1 > 0.0) {
+            let name = self.s.name_of(&self.d, cid);
+            let col = ((a.clamp(0.0, 1.0) * 255.0) as u32) << 24 | 0xffffff;
+            let x = (w - gfx::text_w_k(&name, gfx::MEDIUM)) / 2;
+            self.hi.text_m(x, h - 110, &name, col);
+            self.hi.text_m(x + 1, h - 110, &name, col);
+        }
+        if let Some((lines, start)) = &self.f.roll {
+            let rise = (self.time - start) * ROLL_SPEED;
+            let lines = lines.clone();
+            for (i, (line, c)) in lines.iter().enumerate() {
+                let y = h as f32 + i as f32 * ROLL_LINE - rise;
+                if line.is_empty() || y < -20.0 || y > h as f32 {
+                    continue;
+                }
+                let x = (w - gfx::text_w_k(line, gfx::MEDIUM)) / 2;
+                self.hi.text_m(x, y as i32, line, *c);
+            }
+        }
+    }
     /// Which hidden passage the party leader stands in, for the map to show.
     fn reveal_passage(&self, m: &Map) {
         let p = self.f.men.first().map_or(0, |e| m.passage_at(e.x.round() as i32, e.y.round() as i32));
@@ -897,7 +973,8 @@ impl Game {
         let ms = (self.time * 1000.0) as u32;
         let mut lo = std::mem::replace(&mut self.lo, gfx::Img::new(0, 0));
         self.reveal_passage(&m);
-        m.draw_far(&mut lo, cx, cy, self.time, self.f.rough);
+        let far = (!self.f.far_hidden).then_some(self.f.far_shift);
+        m.draw_far(&mut lo, cx, cy, self.time, self.f.rough, far);
         let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
         let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
             None => -1,
@@ -972,6 +1049,12 @@ impl Game {
         }
         if self.f.mono {
             crate::gfx::grey(&mut lo);
+        }
+        if self.f.dizzy {
+            crate::gfx::sway(&mut lo, self.time);
+        }
+        if let Some((now, _, _)) = self.f.zoom {
+            crate::gfx::stretch(&mut lo, now.0, now.1, self.f.zoom_at);
         }
         self.lo = lo;
     }
@@ -1072,7 +1155,8 @@ impl Game {
         }
         if layer == 2 && m.id == 1 {
             // The ship and the airship wait where they were left.
-            for (ride, p) in [(4, self.s.ship), (3, self.s.airship), (5, self.s.chocobo)] {
+            let airship = self.s.airship.filter(|_| !self.s.airship_hidden);
+            for (ride, p) in [(4, self.s.ship), (3, airship), (5, self.s.chocobo)] {
                 if let (Some((sx, sy)), true) = (p, self.s.ride != ride) {
                     let mut e = Ent::blank(0);
                     (e.x, e.y, e.dir) = (sx as f32, sy as f32, 3);
@@ -1091,7 +1175,7 @@ impl Game {
     }
     /// Reads the pictures of the party's machine and the chocobo, if any.
     pub fn load_vehicles(&mut self) {
-        for t in [self.s.armor, self.s.mount] {
+        for t in [self.s.armor, self.s.mount, self.s.airship_kind] {
             if t > 0 {
                 let asset = self.d.i("transportation", t, "asset_id");
                 let name = self.d.s("field_character_asset", asset, "asset_name").to_string();
@@ -1103,7 +1187,12 @@ impl Game {
         self.draw_vehicle(lo, self.s.ride, e, x, y, self.f.air);
     }
     fn draw_vehicle(&self, lo: &mut gfx::Img, ride: i32, e: &Ent, x: f32, y: f32, air: f32) {
-        let ride = if ride == 5 { self.s.mount } else { ride };
+        let ride = match ride {
+            5 => self.s.mount,
+            // FFVI's airships are transportation 4 and 5, not 3.
+            3 if self.s.airship_kind > 0 => self.s.airship_kind,
+            r => r,
+        };
         let asset = self.d.i("transportation", ride, "asset_id");
         let name = self.d.s("field_character_asset", asset, "asset_name");
         let Some(s) = self.sheets.peek(name) else { return };
@@ -1416,6 +1505,11 @@ impl Game {
                 continue;
             }
             // Shortcuts used only when pictures of a screen are wanted.
+            if let Some(n) = self.probe.remove("go_parties") {
+                self.form_parties(n as usize);
+                self.rebuild_men();
+                continue;
+            }
             if let Some(n) = self.probe.remove("go_shop") {
                 self.shop(n / 1000, "", "");
                 continue;
@@ -1469,6 +1563,18 @@ impl Game {
             }
             if self.hit(pad::MAP) {
                 self.world_view();
+                continue;
+            }
+            // FFVI with two or three parties: the party key plays the next
+            // one, as the original's sc_sht_corps and sc_sht_corps_after do.
+            if self.d.game == 6 && self.s.slots.iter().filter(|s| !s.0.is_empty()).count() > 1 && self.hit(pad::AUTO) {
+                // Their own steps: fade out, switch, the map's music, fade in.
+                if let Some(n) = self.s.next_slot() {
+                    self.fade_out(0xff000000, 0.3);
+                    self.switch_slot(n, false);
+                    self.music(self.field_music());
+                    self.fade_in(0.3);
+                }
                 continue;
             }
             if self.hit(pad::PGUP) || self.hit(pad::PGDN) {
@@ -1530,7 +1636,9 @@ impl Game {
             5 => FAST,
             _ => {
                 let usual = if self.settings.fast { FAST } else { WALK };
-                let hurry = self.s.at.map != 1 && self.held(pad::BACK) != self.settings.run;
+                // FFVI's Sprint Shoes: twice the walking speed.
+                let sprint = self.s.party.iter().any(|c| c.wears(&self.d, crate::rules::relic::SPRINT_SHOES) > 0);
+                let hurry = self.s.at.map != 1 && self.held(pad::BACK) != self.settings.run || sprint;
                 if hurry { usual / 2.0 } else { usual }
             }
         }
@@ -1624,6 +1732,11 @@ impl Game {
                 if c.cond.contains(&POISON()) && c.hp > 1 {
                     c.hp -= 1;
                     hurt = true;
+                }
+                // FFVI's Tintinnabulum: a little HP back with each step
+                // (estimated: 1/32 of the maximum).
+                if c.wears(&self.d, crate::rules::relic::TINTINNABULUM) > 0 && c.alive() {
+                    c.hp = (c.hp + (c.mhp / 32).max(1)).min(c.mhp);
                 }
             }
             if hurt && self.s.steps % 4 == 0 {
@@ -1791,6 +1904,13 @@ impl Game {
         if set <= 0 {
             return Flow::Go;
         }
+        // FFVI's Molulu's Charm keeps random battles away; the Ward Bangle
+        // halves how often they come (SNES rule, estimated).
+        let wears = |r: i32| self.s.party.iter().any(|c| c.wears(&self.d, r) > 0);
+        if wears(crate::rules::relic::MOLULUS_CHARM) {
+            return Flow::Go;
+        }
+        let sub = if wears(crate::rules::relic::WARD_BANGLE) { sub / 2 } else { sub };
         self.f.walked += sub;
         if self.f.walked < self.f.need {
             return Flow::Go;
@@ -1828,7 +1948,7 @@ impl Game {
                     self.s.ride = 1;
                     return Flow::Go;
                 }
-                _ if self.s.airship == Some((self.s.at.x, self.s.at.y)) => {
+                _ if self.s.airship == Some((self.s.at.x, self.s.at.y)) && !self.s.airship_hidden => {
                     self.s.ride = 3;
                     self.se(941);
                     while self.f.air < 1.0 {

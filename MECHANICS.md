@@ -750,3 +750,14 @@ See `docs/ff6/BATTLE.md`.
 - **Monster scripts** run as a jump program (docs/ff6/BATTLE.md). 696 is "do nothing". Several Act lines in a table take turns (estimated).
 - **Throw and Jump** hit at 1.5 × (estimated). 1000 Needles is 1000 × power. Traveler is steps ÷ power. Gil Toss costs level × 30 per foe and does twice that (estimated).
 
+
+## FFVI: parties, relics, rows, openings and scenes (2026-12-24, third pass)
+
+- **Parties.** パーティ編成：２/３パーティ forms two or three parties (MSG_SYSTEM_326–328). Each slot keeps its members and where it was left. X or the scripts' ChangePartySlot and OrganizePartySlot switch between them.
+- **Relics.** There are two relic places. The amounts follow the SNES rules (estimated): Earring and Hero's Ring +25 % magic, Gigas Glove and Hero's Ring +25 % physical, Hyper Wrist vigor × 1.5, Gauntlet × 1.5, Master's Scroll four blows at half, Thief's Bracer steal × 2, Ward Bangle half the encounters, Molulu's Charm none, Tintinnabulum 1/32 max HP a step, Growth Egg × 2 experience, Dragon Horn 2–4 falls, Sprint Shoes run speed, HP/MP +50 %, MP half or 1. The auto-statuses come from `wear_condition_group_id`.
+- **Rows.** The back row halves the damage of blows, given and taken, unless the weapon reaches (`weapon.back_flag`).
+- **Openings.** `monster_party.battle_pattern1-6` allow normal, back, surrounded, side and first strike; a formation that allows one always opens with it. The weights are 240/8/8/8/16 (estimated); the Alarm Earring removes back and surrounded, and the Gale Hairpin doubles first strike.
+- **Casting time.** `ability_wait` × 0.1 s (estimated).
+- **Desperation attacks.** 1 in 16 when Attacking below 1/8 HP, once a battle.
+- **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. The Slot reels turn a symbol every 0.09 s. All of these are estimated.
+- **Scenes.** Layer scroll speeds, the dizzy sway, Cid's health (a point every 2 s), the ride times and the staff roll's pace are estimated (see mechanics.json).

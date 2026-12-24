@@ -343,6 +343,11 @@ impl Driver for Tour {
                 let rest: Vec<_> = g.s.party.drain(1..).collect();
                 g.s.reserve.extend(rest);
             }
+            // FFVI: forms N parties (the screens are then answered by the tour).
+            "parties" => {
+                g.probe.insert("go_parties", n(1));
+            }
+            "slots" => println!("slot {} of {:?}", g.s.slot, g.s.slots.iter().map(|s| (s.0.clone(), s.1.map(|p| (p.map, p.x, p.y)))).collect::<Vec<_>>()),
             // The leader made hard to fell, to watch a fight's scripts play out.
             "strong" => {
                 if let Some(c) = g.s.party.first_mut() {
@@ -356,6 +361,22 @@ impl Driver for Tour {
                     c.esper = n(1);
                 }
             }
+            // FFVI: the leader wears relic N (armor id) in the first relic
+            // place; learns ability N; monster N counts as beaten (Rage).
+            "relic" => {
+                let t = g.d.t("content");
+                let id = t.ids.iter().copied().find(|&i| t.i(i, "type_id") == 3 && t.i(i, "type_value") == n(1)).unwrap_or(0);
+                if let Some(c) = g.s.party.first_mut() {
+                    c.gear[4] = id;
+                }
+            }
+            "learn" => {
+                let who = if a(2).is_empty() { 0 } else { n(2) as usize };
+                if let Some(c) = g.s.party.get_mut(who) {
+                    c.known.push(n(1));
+                }
+            }
+            "beaten" => *g.s.kills.entry(n(1)).or_insert(0) += 1,
             "join" => {
                 let (s, d) = (&mut g.s, &g.d);
                 s.join(d, n(1));

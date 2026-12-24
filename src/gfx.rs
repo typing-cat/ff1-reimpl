@@ -611,6 +611,46 @@ pub fn wrap(s: &str, w: i32) -> Vec<String> {
 }
 
 /// Grey by brightness (FFVI's monochrome filter, モノクロフィルター).
+/// Rows slid sideways along a slow wave: FFVI's dizzy spell in the sepia
+/// memory (セピア中めまい).  Amount and pace are estimated.
+pub fn sway(img: &mut Img, time: f32) {
+    let w = img.w as usize;
+    let mut row = vec![0u32; w];
+    for y in 0..img.h as usize {
+        let dx = ((y as f32 * 0.09 + time * 3.0).sin() * 4.0) as i32;
+        if dx == 0 {
+            continue;
+        }
+        let line = &mut img.px[y * w..(y + 1) * w];
+        row.copy_from_slice(line);
+        for (x, p) in line.iter_mut().enumerate() {
+            *p = row[(x as i32 - dx).clamp(0, w as i32 - 1) as usize];
+        }
+    }
+}
+
+/// The picture scaled by (sx, sy) about a point given as fractions of its
+/// size, black where nothing falls (ChangeMapRenderArea).
+pub fn stretch(img: &mut Img, sx: f32, sy: f32, at: (f32, f32)) {
+    if (sx - 1.0).abs() < 0.001 && (sy - 1.0).abs() < 0.001 {
+        return;
+    }
+    let src = img.px.clone();
+    let (w, h) = (img.w, img.h);
+    let (mx, my) = (w as f32 * at.0, h as f32 * at.1);
+    for y in 0..h {
+        let v = my + (y as f32 + 0.5 - my) / sy.max(0.001);
+        for x in 0..w {
+            let u = mx + (x as f32 + 0.5 - mx) / sx.max(0.001);
+            img.px[(y * w + x) as usize] = if u >= 0.0 && v >= 0.0 && (u as i32) < w && (v as i32) < h {
+                src[(v as i32 * w + u as i32) as usize]
+            } else {
+                0xff000000
+            };
+        }
+    }
+}
+
 pub fn grey(img: &mut Img) {
     for p in img.px.iter_mut() {
         let l = ((*p >> 16 & 255) * 77 + (*p >> 8 & 255) * 150 + (*p & 255) * 29) >> 8;

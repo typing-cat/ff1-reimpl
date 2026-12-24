@@ -49,13 +49,13 @@ The owner asked for a full picture of the original FFVI, documented, with ours a
 - [x] #28 Countdowns carry across maps; unseen ones; pause and resume.
 - [x] #29 Four at most in the party; the party-forming screen.
 - [x] #30 Monster AI turn tables in order.
-- [ ] #31 Multi-party scenes.
+- [x] #31 Multi-party scenes.
 - [x] #32 The remaining hero commands: Throw, Tools, Jump, Sketch, Slot, Mimic, Gil Toss, Shock, Runic, Trance, Revert, Leap; command-changing relics. Left over: #42.
-- [ ] #33 Espers done (magicite, Magic AP, learning, summons, bonuses estimated); relics' own code, a second relic slot, desperation attacks and casting time open.
+- [x] #33 Espers done (magicite, Magic AP, learning, summons, bonuses estimated); relics' own code, a second relic slot, desperation attacks and casting time open.
 - [x] #34 Monster AI: the scripts run as the original's jump program, with counters and last attacks. Left over: #41.
-- [ ] #35 Scene visuals (layer scrolling, backgrounds, camera, swirl).
-- [ ] #36 Set pieces (opera, ending, mine cart, Serpent Trench).
-- [ ] #37 Countdowns now run and show in battle; vehicles and world-map marks open.
+- [x] #35 Scene visuals (layer scrolling, backgrounds, camera, swirl).
+- [x] #36 Set pieces (opera, ending, mine cart, Serpent Trench).
+- [x] #37 Countdowns run and show in battle; vehicles and world-map marks.
 
 Second pass (same day): "Continue the deep dive: fix the remaining issues, and also include weapons, armor, accessories, espers, items."
 
@@ -63,7 +63,14 @@ Second pass (same day): "Continue the deep dive: fix the remaining issues, and a
 - [x] #38 FFII–FFVI used FFI's condition numbers (Death didn't kill, Break confused).
 - [x] #39 Items in battle showed no effect in any game (misspelt column).
 - [x] #40 Four-figure HP overlapped in FFVI's battle window.
-- [ ] #41 Monster scripts: timed attacks, boss messages, self-changes.
-- [ ] #42 Control, Possess, Dualcast, Row, Blitz input, Bushido gauge, Slot reels.
+- [x] #41 Monster scripts: timed attacks, boss messages, self-changes.
+- [x] #42 Control, Possess, Dualcast, Row, Bushido gauge, Slot reels (Blitz input is native code; see docs/ff6/AUDIT.md).
+
+Third pass (2026-12-24): "Resolve all open tickets, then commit, push, merge, and publish. Then complete a deep dive on FFV …"
+
+- [x] #31, #33, #35, #36, #37, #41, #42 resolved and closed (what each leaves out is in `docs/ff6/AUDIT.md`, "Fixed in the third pass").
+- [x] Staff roll texts copied from end_roll; CREDITS.md lists them.
+- [x] Published as v0.4.0.
+- [ ] FFV deep dive (`docs/ff5/`).
 
 ## Notes

@@ -25,7 +25,6 @@ The SEAD sound-bank layout and stream key come from AudioMog by Yoraiz0r
 
 Install folder `FINAL FANTASY PR`, bundles in `FINAL FANTASY_Data/StreamingAssets/aa/StandaloneWindows64/`.
 
-
 - `battle_assets_all_9f6f917cbafb496b153b89eb5ee17bd8.bundle`
   - Assets/GameAssets/Serial/Res/Chara/Battle/shadow_bt.png
 
@@ -1084,6 +1083,22 @@ Install folder `FINAL FANTASY PR`, bundles in `FINAL FANTASY_Data/StreamingAsset
 
 - `encount_screenscale_assets_all_b13bce126a5e645916b3e99a161b27d6.bundle`
   - opening of a fight
+
+- `end_roll_assets_all_c1c369888fbea0c9c077b117bacd13ae.bundle`
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF1_sqex_dev.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/02_FF1_tose.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF1_sqex_01.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/04_FF1_sqex_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/05_FF1_art.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/06_FF1_tose_partner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/07_FF1_ptw_ja.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/08_FF1_sound.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/09_FF1_sqex_sea.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/10_FF1_sqex_see.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/11_FF1_ptw_uk.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/12_FF1_lhw.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/13_FF1_sqex_owner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/stuff_ja.txt
 
 - `ff0_battle_effect_assets_all_1625cf11d1a785b81e729af74f1845c4.bundle`
   - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se001_white.sab.bytes
@@ -3950,7 +3965,6 @@ Install folder `FINAL FANTASY PR`, bundles in `FINAL FANTASY_Data/StreamingAsset
 
 Install folder `FINAL FANTASY II PR`, bundles in `FINAL FANTASY II_Data/StreamingAssets/aa/StandaloneWindows64/`.
 
-
 - `battle_assets_all_9f6f917cbafb496b153b89eb5ee17bd8.bundle`
   - Assets/GameAssets/Serial/Res/Chara/Battle/shadow_bt.png
 
@@ -5197,80 +5211,84 @@ Install folder `FINAL FANTASY II PR`, bundles in `FINAL FANTASY II_Data/Streamin
 
 - `encount_bossec_assets_all_327b30f81a1d545957d896b773494063.bundle`
   - opening of a fight
-  - encount_bossec_ef_ring02_yn
-  - encount_bossec_ef_flash12_yn
   - encount_bossec_ef_bossgradation00_ny
+  - encount_bossec_ef_ring02_yn
   - encount_bossec_ef_flash13_yn
+  - encount_bossec_ef_flash12_yn
 
 - `encount_dungeon_assets_all_e8125aa1d7511fba5a6f3d6992a11787.bundle`
   - opening of a fight
-  - encount_dungeon_ef_white_ny
   - encount_dungeon_ef_mask_01
+  - encount_dungeon_ef_white_ny
 
 - `encount_screenscale_assets_all_b13bce126a5e645916b3e99a161b27d6.bundle`
   - opening of a fight
 
+- `end_roll_assets_all_96abfea87ef6f2fb28fdca77d2559313.bundle`
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF2_sqex_dev.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/02_FF2_tose.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF2_sqex_01.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/04_FF2_sqex_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/05_FF2_art.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/06_FF2_tose_partner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/07_FF2_ptw_ja.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/08_FF2_sound.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/09_FF2_sqex_sea.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/10_FF2_sqex_see.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/11_FF2_ptw_uk.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/12_FF2_lhw.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/13_FF2_sqex_owner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/stuff_ja.txt
+
+- `fa_ff2_p001_assets_all_ab1d36f5f0ba1395dbfa9a51482d9b74.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P001/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P001/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P001/Toad_00.png
+
+- `fa_ff2_p002_assets_all_cb32e97a0d5fd4e72e3b9a2a1d80cc16.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P002/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P002/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P002/Toad_00.png
+
+- `fa_ff2_p003_assets_all_021d4ee14bcf3375784e17e79932028e.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P003/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P003/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P003/Toad_00.png
+
+- `fa_ff2_p004_assets_all_0996996f709b4aa6c3928062d9283b47.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P004/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P004/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P004/Toad_00.png
+
+- `fa_ff2_p005_assets_all_837fe817e7ebe9d0fe25d94245726061.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P005/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P005/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P005/Toad_00.png
+
+- `fa_ff2_p006_assets_all_568e616b3587bd764eba6164b3eca1e6.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P006/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P006/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P006/Toad_00.png
+
+- `fa_ff2_p007_assets_all_42d3efac28ec02209a52000d637aaf95.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P007/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P007/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P007/Toad_00.png
+
+- `fa_ff2_p008_assets_all_11938954348b20044eb5308d1a52530d.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P008/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P008/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P008/Toad_00.png
+
+- `fa_ff2_p009_assets_all_7f1da03b4b995eeef4c3e6725c3fbd18.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P009/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P009/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF2_P009/Toad_00.png
+
 - `ff0_battle_effect_assets_all_cfc63980a3e31911792ebaab92b4abec.bundle`
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se039_holy.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se081_flare.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se112_blaze.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se122_shell.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se127_esuna.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se129_mini.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se137_toad.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se138_drain_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se138_drain_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se139_osmose_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se139_osmose_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se140_berserk.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se142_selfdistruct_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se142_selfdistruct_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se145_badbreath_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se145_badbreath_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se147_charm.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se157_cross.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se158_maidenskiss.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se161_aero.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se163_aeroga_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se163_aeroga_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se164_libra.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se165_reflect.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se166_tornado.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se167_poison.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se170_bio.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se171_meteor.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se175_shadowflare.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se176_cavein.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se178_whirlpool.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se183_focus.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se196_wavecannon.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se197_wallchange.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se202_float.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se245_smoke.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se247_mirage.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se249_bigwave.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se250_flamethrower.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se253_vampire_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se253_vampire_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se258_doom.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se260_digestiveacid_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se260_digestiveacid_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se261_darkbreath.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se264_panacea.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se266_magneticradiation.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se273_slap.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se275_blaster_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se275_blaster_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se277_embrace.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se278_entangle.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se279_maelstrom.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se450_hitslashlpurple.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se451_hitslashlred.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se470_hitlyellow.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se499_hitclawred.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se568_spiderweb.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se575_arrow_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se575_arrow_02.sab.bytes
 
 - `ff0_field_assets_all_0e152e7e5d176fd3c83912ad504d7a0e.bundle`
   - 37 sounds (shared)
@@ -5329,12 +5347,6 @@ Install folder `FINAL FANTASY II PR`, bundles in `FINAL FANTASY II_Data/Streamin
   - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se484_hitcrescentspurple.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se493_hitsideslashlorange.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se494_hitsideslashlgreen.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se509_hitstabwhite.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se510_hitstabblue.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se511_hitstablwhite.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se512_hitstabfire.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se513_hitstabice.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se514_hitstabthunder.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se515_hitarrowfire.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se516_hitarrowice.sab.bytes
 
@@ -8089,8 +8101,7 @@ Install folder `FINAL FANTASY II PR`, bundles in `FINAL FANTASY II_Data/Streamin
   - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF2_054/MN_FF2_054_C00.png
 
 - `mn_ff4_049_assets_all_a9aea5c8f3e1bcd50bd62783bc629ebc.bundle`
-  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_049/MN_FF4_049_C02.png
-  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_049/MN_FF4_049_Shadow.png
+  - pictures (shared)
 
 - `mo_ff2_b001_c00_assets_all_940640475a02e0c978609d666440b30d.bundle`
   - 8 pictures (mo_ff2_b001_c00)
@@ -8569,7 +8580,6 @@ Install folder `FINAL FANTASY II PR`, bundles in `FINAL FANTASY II_Data/Streamin
   - pictures (shared)
 
 - `mo_ff4_n001_c00_assets_all_68250c4d6cb797fdc98eb5be63264821.bundle`
-  - 7 pictures (mo_ff4_n001_c00)
   - pictures (shared)
 
 - `monster_ai_assets_all_f62ad16df8d42d2bbd715e5a4baab4d7.bundle`
@@ -8892,7 +8902,6 @@ Install folder `FINAL FANTASY II PR`, bundles in `FINAL FANTASY II_Data/Streamin
 ## FINAL FANTASY III: files used
 
 Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/StreamingAssets/aa/StandaloneWindows64/`.
-
 
 - `battle_assets_all_9f6f917cbafb496b153b89eb5ee17bd8.bundle`
   - Assets/GameAssets/Serial/Res/Chara/Battle/shadow_bt.png
@@ -10237,18 +10246,34 @@ Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/Stream
 
 - `encount_bossec_assets_all_af6dddc15aecf6881f82c6a085d4510d.bundle`
   - opening of a fight
-  - encount_bossec_ef_ring02_yn
   - encount_bossec_ef_flash12_yn
   - encount_bossec_ef_bossgradation00_ny
+  - encount_bossec_ef_ring02_yn
   - encount_bossec_ef_flash13_yn
 
 - `encount_dungeon_assets_all_e8125aa1d7511fba5a6f3d6992a11787.bundle`
   - opening of a fight
-  - encount_dungeon_ef_mask_01
   - encount_dungeon_ef_white_ny
+  - encount_dungeon_ef_mask_01
 
 - `encount_screenscale_assets_all_b13bce126a5e645916b3e99a161b27d6.bundle`
   - opening of a fight
+
+- `end_roll_assets_all_6f8c60615093ef12e5fefb7eb593c683.bundle`
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF3_sqex_dev.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/02_FF3_tose.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF3_sqex_01.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/04_FF3_sqex_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/05_FF3_art.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/06_FF3_tose_partner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/07_FF3_ptw_ja.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/08_FF3_sound.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/09_FF3_sqex_sea.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/10_FF3_sqex_see.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/11_FF3_ptw_uk.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/12_FF3_lhw.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/13_FF3_sqex_owner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/stuff_ja.txt
 
 - `ff0_field_assets_all_0e152e7e5d176fd3c83912ad504d7a0e.bundle`
   - 37 sounds (shared)
@@ -10276,7 +10301,6 @@ Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/Stream
   - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se168_shade.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se169_erase.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se172_leviathc.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se173_scan.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se174_bahamurc_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se174_bahamurc_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se189_scare.sab.bytes
@@ -10337,6 +10361,10 @@ Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/Stream
 - `ff3_bgm_assets_all_3894905c9f4028087b8dc7778f80286f.bundle`
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_01.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_02.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_03a.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_03b.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_54a.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_54b.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_04.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_05.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_06.win.mab.bytes
@@ -10387,10 +10415,6 @@ Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/Stream
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_51.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_52.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_53.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_03a.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_03b.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_54a.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_54b.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_43a.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_43b.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff3_bgm/SWAV_BGM_FF3_43c.win.mab.bytes
@@ -10461,37 +10485,19 @@ Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/Stream
 
 - `ff4_battle_effect_assets_all_9f4735b9563ae8d90024eb7fb96e5872.bundle`
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se005_summon.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se500_hitclawyellow.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se502_hitclaworange.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se517_hitthrow.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se518_hitslashspyellow.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se519_hitslashspblue.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se520_hitslashspbyellow.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se521_hitslashspwhite.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se522_hitslashspearblue.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se567_mallet.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se584_throwring_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se584_throwring_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_kick_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_kick_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se596_throwvshape_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se596_throwvshape_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se597_hitsoundorange.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se598_hitsoundpurple.sab.bytes
 
 - `ff4_se_assets_all_2325832fcd2324a92ceb34166687abb3.bundle`
-  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se043_jump_attack.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se044_jump_start.sab.bytes
+  - 2 sounds (shared)
 
 - `ff5_battle_effect_assets_all_baf26d200872331ff8faf58361b32403.bundle`
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se345_bottomlessbog.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se346_sonicboom_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se346_sonicboom_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se432_quicksand.sab.bytes
+  - 4 sounds (shared)
 
 - `ff5_se_assets_all_33e736e400d6983b7a8368d32a06dafe.bundle`
-  - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se091_jump_attack.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se092_jump_start.sab.bytes
+  - 2 sounds (shared)
 
 - `hit_sprite_assets_all_6380dd1917bb4b39bda7a83852ce0447.bundle`
   - Battle_Common_DamageNumber_HITS_2
@@ -14619,11 +14625,9 @@ Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/Stream
   - pictures (shared)
 
 - `mo_ff4_n120_c03_assets_all_6e973379de703d35867a8ad6ce66cad8.bundle`
-  - 10 pictures (mo_ff4_n120_c03)
   - pictures (shared)
 
 - `mo_ff4_n122_c01_assets_all_40f45337edcf72a09eec13327462280b.bundle`
-  - 10 pictures (mo_ff4_n122_c01)
   - pictures (shared)
 
 - `monster_ai_assets_all_ace27d00d95ba2baf247278414d7a480.bundle`
@@ -15063,133 +15067,101 @@ Install folder `FINAL FANTASY III PR`, bundles in `FINAL FANTASY III_Data/Stream
   - pictures (shared)
 
 - `wp_ff5_ax00_c00_assets_all_11c1237ffeecc0e4e158de69af06eed8.bundle`
-  - 1 pictures (wp_ff5_ax00_c00)
   - pictures (shared)
 
 - `wp_ff5_be00_c00_assets_all_8d715ac8dcb9fef035f9fd96404a4e5e.bundle`
-  - 1 pictures (wp_ff5_be00_c00)
   - pictures (shared)
 
 - `wp_ff5_be01_c00_assets_all_f5308b4b656e6998341b1699a93de188.bundle`
-  - 1 pictures (wp_ff5_be01_c00)
   - pictures (shared)
 
 - `wp_ff5_be01_c01_assets_all_5e9b8681ec8315f346b5875bd63c8732.bundle`
-  - 1 pictures (wp_ff5_be01_c01)
   - pictures (shared)
 
 - `wp_ff5_bw00_c01_assets_all_a53fceab21609a210710625d40942e73.bundle`
-  - 2 pictures (wp_ff5_bw00_c01)
   - pictures (shared)
 
 - `wp_ff5_bw01_c00_assets_all_d503555235542c2b3bb0d16c58636dd3.bundle`
-  - 2 pictures (wp_ff5_bw01_c00)
   - pictures (shared)
 
 - `wp_ff5_fa00_c01_assets_all_90fdad9b4ca5a33fbb5a56b3a904b027.bundle`
-  - 2 pictures (wp_ff5_fa00_c01)
   - pictures (shared)
 
 - `wp_ff5_ha00_c01_assets_all_7bc6c9e3ceee3628de0364dea3a44c3f.bundle`
-  - 1 pictures (wp_ff5_ha00_c01)
   - pictures (shared)
 
 - `wp_ff5_hm00_c01_assets_all_281b0910a59112474fc518a598ddc792.bundle`
-  - 1 pictures (wp_ff5_hm00_c01)
   - pictures (shared)
 
 - `wp_ff5_ka00_c00_assets_all_1d5056281bc4596ff38fa0ef651c7f11.bundle`
-  - 2 pictures (wp_ff5_ka00_c00)
   - pictures (shared)
 
 - `wp_ff5_ka01_c00_assets_all_5dba8fa69ea38611bf5c9d5e81f85598.bundle`
-  - 2 pictures (wp_ff5_ka01_c00)
   - pictures (shared)
 
 - `wp_ff5_kn00_c00_assets_all_0463221dee5fc099cc7361912d7112c7.bundle`
-  - 1 pictures (wp_ff5_kn00_c00)
   - pictures (shared)
 
 - `wp_ff5_kn00_c01_assets_all_fbe92828eb6580fb1a95109eee6dea40.bundle`
-  - 1 pictures (wp_ff5_kn00_c01)
   - pictures (shared)
 
 - `wp_ff5_kn00_c02_assets_all_093d2e5b5a74cc88ba0af6293539be36.bundle`
-  - 1 pictures (wp_ff5_kn00_c02)
   - pictures (shared)
 
 - `wp_ff5_kn00_c03_assets_all_fa6985192623375c6d9ebb4c6e7fcd52.bundle`
-  - 1 pictures (wp_ff5_kn00_c03)
   - pictures (shared)
 
 - `wp_ff5_kn01_c00_assets_all_bc4771650a92c5aa2fecfee775d0591d.bundle`
-  - 2 pictures (wp_ff5_kn01_c00)
   - pictures (shared)
 
 - `wp_ff5_ro00_c00_assets_all_ef7b773099999d4af3fe7808b0484bc7.bundle`
-  - 3 pictures (wp_ff5_ro00_c00)
   - pictures (shared)
 
 - `wp_ff5_ro00_c01_assets_all_b1fb68f46666dd4df388e6093eb3cad3.bundle`
-  - 3 pictures (wp_ff5_ro00_c01)
   - pictures (shared)
 
 - `wp_ff5_ro00_c02_assets_all_857540769d3536204b02a0c3f530c64a.bundle`
-  - 3 pictures (wp_ff5_ro00_c02)
   - pictures (shared)
 
 - `wp_ff5_ro00_c03_assets_all_b95bde2c869bcbe4f7e509ef83edd484.bundle`
-  - 3 pictures (wp_ff5_ro00_c03)
   - pictures (shared)
 
 - `wp_ff5_st00_c00_assets_all_e7b24c645911a0868f80a8779980c04d.bundle`
-  - 3 pictures (wp_ff5_st00_c00)
   - pictures (shared)
 
 - `wp_ff5_sw00_c00_assets_all_75e166bc0dbe06d401a3fd145f5ca9ee.bundle`
-  - 1 pictures (wp_ff5_sw00_c00)
   - pictures (shared)
 
 - `wp_ff5_sw00_c01_assets_all_9b658abf0e795fdcd1ff680d0b3145ca.bundle`
-  - 1 pictures (wp_ff5_sw00_c01)
   - pictures (shared)
 
 - `wp_ff5_sw02_c00_assets_all_6558f3bc4ca2144c522c3bfc25819349.bundle`
-  - 1 pictures (wp_ff5_sw02_c00)
   - pictures (shared)
 
 - `wp_ff5_sw03_c00_assets_all_e37e746621a38b90182b0f62e1853179.bundle`
-  - 1 pictures (wp_ff5_sw03_c00)
   - pictures (shared)
 
 - `wp_ff5_sw04_c00_assets_all_2d08352e63fc2a966c3f620974edc870.bundle`
-  - 1 pictures (wp_ff5_sw04_c00)
   - pictures (shared)
 
 - `wp_ff5_sw06_c00_assets_all_a9d615b76a98400dbbac624c891c3e35.bundle`
-  - 2 pictures (wp_ff5_sw06_c00)
   - pictures (shared)
 
 - `wp_ff5_sw07_c00_assets_all_a08b98b650ec764de6d5a57f86771f6a.bundle`
-  - 2 pictures (wp_ff5_sw07_c00)
   - pictures (shared)
 
 - `wp_ff5_sw08_c00_assets_all_dcd95c1116260ee39895d1f3c7e405a4.bundle`
-  - 2 pictures (wp_ff5_sw08_c00)
   - pictures (shared)
 
 - `wp_ff5_th01_c00_assets_all_f023bec994c1ccdd18b6f0add19333d6.bundle`
-  - 1 pictures (wp_ff5_th01_c00)
   - pictures (shared)
 
 - `wp_ff5_th02_c00_assets_all_aa9579afb84ceda328d1b5ef55c9568d.bundle`
-  - 1 pictures (wp_ff5_th02_c00)
   - pictures (shared)
 
 ## FINAL FANTASY IV: files used
 
 Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/StreamingAssets/aa/StandaloneWindows64/`.
-
 
 - `battle_assets_all_9f6f917cbafb496b153b89eb5ee17bd8.bundle`
   - Assets/GameAssets/Serial/Res/Chara/Battle/shadow_bt.png
@@ -17051,9 +17023,9 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
 
 - `encount_bossec_assets_all_7829f2fc062dc2ce0bc12a8f1be3ba6e.bundle`
   - opening of a fight
-  - encount_bossec_ef_flash13_yn
-  - encount_bossec_ef_bossgradation00_ny
   - encount_bossec_ef_ring02_yn
+  - encount_bossec_ef_bossgradation00_ny
+  - encount_bossec_ef_flash13_yn
   - encount_bossec_ef_flash12_yn
 
 - `encount_dungeon_assets_all_e8125aa1d7511fba5a6f3d6992a11787.bundle`
@@ -17064,10 +17036,105 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
 - `encount_screenscale_assets_all_b13bce126a5e645916b3e99a161b27d6.bundle`
   - opening of a fight
 
-- `ff0_battle_effect_assets_all_1f0734ab226b812c4c1ea8c097b61ec1.bundle`
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se596_normalchange.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se597_shakechange.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se598_updownchange.sab.bytes
+- `end_roll_assets_all_c86628bfa00c48105f70e7f060f89115.bundle`
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF4_sqex_dev.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/02_FF4_tose.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF4_sqex_01.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/04_FF4_sqex_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/05_FF4_art.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/06_FF4_tose_partner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/07_FF4_ptw_ja.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/08_FF4_sound.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/09_FF4_sqex_sea.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/10_FF4_sqex_see.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/11_FF4_ptw_uk.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/12_FF4_lhw.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/13_FF4_sqex_owner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/stuff_ja.txt
+
+- `fa_ff4_p001_assets_all_e45e95c3873c164d3717ab40c370d66f.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P001/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P001/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P001/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P001/Toad_00.png
+
+- `fa_ff4_p002_assets_all_d08da7b53ea169fd0c74eb18b47bb11e.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P002/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P002/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P002/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P002/Toad_00.png
+
+- `fa_ff4_p003_assets_all_b87aba54f7701fa26f0c5183d1a8e091.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P003/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P003/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P003/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P003/Toad_00.png
+
+- `fa_ff4_p004_assets_all_ba8dc668f10b3cd13fb920b97b3a1e46.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P004/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P004/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P004/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P004/Toad_00.png
+
+- `fa_ff4_p005_assets_all_61395e2a180250de8de19bb2e6427cc2.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P005/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P005/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P005/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P005/Toad_00.png
+
+- `fa_ff4_p006_assets_all_92adc438fc3e1958eee8d2c9171722f6.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P006/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P006/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P006/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P006/Toad_00.png
+
+- `fa_ff4_p007_assets_all_27444abaa9836c20e19cd0e86bf173ba.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P007/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P007/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P007/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P007/Toad_00.png
+
+- `fa_ff4_p008_assets_all_008f16df95e3b37a5f1c7690bf363ecf.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P008/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P008/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P008/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P008/Toad_00.png
+
+- `fa_ff4_p009_assets_all_0ebab0d664c99f5b50bf56337038059a.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P009/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P009/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P009/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P009/Toad_00.png
+
+- `fa_ff4_p010_assets_all_a2b39a7680d4d8fec108f81729afabbc.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P010/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P010/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P010/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P010/Toad_00.png
+
+- `fa_ff4_p011_assets_all_2d11b893bc58bdd313a8aedb8989993a.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P011/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P011/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P011/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P011/Toad_00.png
+
+- `fa_ff4_p012_assets_all_56a243ada57679cc999137701dbcfada.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P012/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P012/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P012/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P012/Toad_00.png
+
+- `fa_ff4_p013_assets_all_f135b455824d8fa4e3d1629722ef9223.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P013/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P013/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P013/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P013/Toad_00.png
+
+- `fa_ff4_p014_assets_all_78606e018d508e21594d62796a2a61d9.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P014/Default_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P014/Mini_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P014/Pig_00.png
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF4_P014/Toad_00.png
 
 - `ff0_field_assets_all_0e152e7e5d176fd3c83912ad504d7a0e.bundle`
   - 37 sounds (shared)
@@ -17092,7 +17159,6 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
 
 - `ff4_battle_effect_assets_all_067664da0206f2748bb7e7d771c0697f.bundle`
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se002_white.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se010_sing.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se021_reraise.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se192_zantetsuken.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se200_megaflare.sab.bytes
@@ -17122,7 +17188,6 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se256_blackfang.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se257_whisper.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se259_icebind.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se262_search.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se263_explode.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se265_coldmist.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se267_piercinglaser_01.sab.bytes
@@ -17136,21 +17201,8 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se276_blackhole.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se280_ray_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se280_ray_02.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se281_poisonpowder.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se282_laser.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se283_whirl.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se452_hitslashlcyan.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se463_hitsorange.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se464_hitspurple.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se471_hitlorange.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se472_hitlred.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se487_hitcrescentlblue.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se488_hitcrescentlred.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se489_hitcrescentlgreen.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se498_hitclawblue.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se501_hitclawgreen.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se503_hitclawwhite.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se523_hitslashspearwhite.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se565_bluefang.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se566_whitefang.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se574_alermclock.sab.bytes
@@ -17170,16 +17222,12 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se593_asuracureda_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se593_asuracureda_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se594_darkness_start.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_throwaxe_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_throwaxe_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se599_demon.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se599_magicarrow_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se599_magicarrow_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se600_dancedagger_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se600_dancedagger_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se600_lastevent.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se601_zantetsuken.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se602_megaflare.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se604_crystalmis.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se605_crystal.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se611_arrows_01.sab.bytes
@@ -17287,7 +17335,6 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Serial/Res/Audio/ff4_bgm/SWAV_BGM_FF4_63.win.mab.bytes
 
 - `ff4_se_assets_all_06ddf6c620421b3244aa5197ed1f0b88.bundle`
-  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se001_last_boss_thunder.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se002_explosion.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se003_punch_from_character.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se004_fire.sab.bytes
@@ -17308,7 +17355,6 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se019_black_hole.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se020_bom_ring.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se021_chocobo_flute.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se022_fire_post.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se023_hit_cheek.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se024_tweet.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se025_earthquake.sab.bytes
@@ -17352,16 +17398,10 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se065_anger.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se066_last_revival.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se067_last_die.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se068_last_die_battle.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se069_dragon_summon.sab.bytes
 
 - `ff5_battle_effect_assets_all_a0e145f68b02c8bf273a973dc5787d34.bundle`
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se368_regen.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se657_hitwhipwhite.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se658_hitwhipyellow.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se659_hitwhipred.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_615_scthrowsoot_01.sab.bytes
-  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_615_scthrowsoot_02.sab.bytes
+  - 6 sounds (shared)
 
 - `hit_sprite_assets_all_6380dd1917bb4b39bda7a83852ce0447.bundle`
   - Battle_Common_DamageNumber_HITS_2
@@ -20436,8 +20476,7 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_008/MN_FF4_008_Shadow.png
 
 - `mn_ff4_009_assets_all_6b8485ab8336d5ec030d344fbd9e2e1a.bundle`
-  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_009/MN_FF4_009_C00.png
-  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_009/MN_FF4_009_Shadow.png
+  - pictures (shared)
 
 - `mn_ff4_010_assets_all_2755eb81c6dba6fcce0c470b0b892d8a.bundle`
   - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_010/MN_FF4_010_C00.png
@@ -21014,251 +21053,189 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_152/MN_FF4_152_Shadow_S.png
 
 - `mo_ff4_b001_c00_assets_all_0fa4a2c11104cb4b792f91c1f42d1deb.bundle`
-  - 1 pictures (mo_ff4_b001_c00)
   - pictures (shared)
 
 - `mo_ff4_b002_c00_assets_all_ad93933ff1f33054421dfb634db402f8.bundle`
-  - 1 pictures (mo_ff4_b002_c00)
   - pictures (shared)
 
 - `mo_ff4_b003_c00_assets_all_3482970e61148175e50cf957179aa9f2.bundle`
-  - 5 pictures (mo_ff4_b003_c00)
   - pictures (shared)
 
 - `mo_ff4_b004_c00_assets_all_021af8bf1ad5c78b83332fbaa45a2716.bundle`
-  - 9 pictures (mo_ff4_b004_c00)
   - pictures (shared)
 
 - `mo_ff4_b005_c00_assets_all_39436e3580ba0eae37ce6fc32b2395d2.bundle`
-  - 1 pictures (mo_ff4_b005_c00)
   - pictures (shared)
 
 - `mo_ff4_b006_c00_assets_all_fa7c62fefde81752f8ad06fb3a9596b7.bundle`
-  - 9 pictures (mo_ff4_b006_c00)
   - pictures (shared)
 
 - `mo_ff4_b006_c01_assets_all_999fd71492bc5697e5bf7da4a23e9cbd.bundle`
-  - 9 pictures (mo_ff4_b006_c01)
   - pictures (shared)
 
 - `mo_ff4_b006_c02_assets_all_8c0bce598b387452360d82d292f16248.bundle`
-  - 6 pictures (mo_ff4_b006_c02)
   - pictures (shared)
 
 - `mo_ff4_b007_c00_assets_all_e11ee33ddd7df058985d6f9f97dd6b26.bundle`
-  - 9 pictures (mo_ff4_b007_c00)
   - pictures (shared)
 
 - `mo_ff4_b008_c00_assets_all_571494d1ddaee4f934c3d2a2e63805dc.bundle`
-  - 9 pictures (mo_ff4_b008_c00)
   - pictures (shared)
 
 - `mo_ff4_b009_c00_assets_all_8bc4ddf8e6a50c72d1fea253eb8d2d72.bundle`
-  - 1 pictures (mo_ff4_b009_c00)
   - pictures (shared)
 
 - `mo_ff4_b010_c00_assets_all_2ef8d9ae752f493229bfcf45451e0877.bundle`
-  - 2 pictures (mo_ff4_b010_c00)
   - pictures (shared)
 
 - `mo_ff4_b011_c00_assets_all_23f0cf38323ad9ef5d41ffa619bdc188.bundle`
-  - 1 pictures (mo_ff4_b011_c00)
   - pictures (shared)
 
 - `mo_ff4_b012_c00_assets_all_91674bcebc948eadb3030977f6dcebec.bundle`
-  - 1 pictures (mo_ff4_b012_c00)
   - pictures (shared)
 
 - `mo_ff4_b013_c00_assets_all_6a0af0d5f98b47a68d71360858711029.bundle`
-  - 1 pictures (mo_ff4_b013_c00)
   - pictures (shared)
 
 - `mo_ff4_b014_c00_assets_all_b01d5c505d02d9dab68796f42699ffcd.bundle`
-  - 1 pictures (mo_ff4_b014_c00)
   - pictures (shared)
 
 - `mo_ff4_b015_c00_assets_all_3043b57071535dc999068b86a7a3e74d.bundle`
-  - 1 pictures (mo_ff4_b015_c00)
   - pictures (shared)
 
 - `mo_ff4_b016_c00_assets_all_4d62e39dc571a5cbe3d3c95e413238f2.bundle`
-  - 1 pictures (mo_ff4_b016_c00)
   - pictures (shared)
 
 - `mo_ff4_b017_c00_assets_all_e8ae48d7868eed61f37a235454cc63d9.bundle`
-  - 2 pictures (mo_ff4_b017_c00)
   - pictures (shared)
 
 - `mo_ff4_b018_c00_assets_all_f7995bd678826a1c617001f6b670f1e8.bundle`
-  - 2 pictures (mo_ff4_b018_c00)
   - pictures (shared)
 
 - `mo_ff4_b019_c00_assets_all_232e6cfea5301166f3a7af4510069e51.bundle`
-  - 1 pictures (mo_ff4_b019_c00)
   - pictures (shared)
 
 - `mo_ff4_b020_c00_assets_all_06078f430faca722c7ca34552bbfd81e.bundle`
-  - 1 pictures (mo_ff4_b020_c00)
   - pictures (shared)
 
 - `mo_ff4_b021_c00_assets_all_6df7d6e91bb2deea772dd035c5ecd0fa.bundle`
-  - 1 pictures (mo_ff4_b021_c00)
   - pictures (shared)
 
 - `mo_ff4_b022_c00_assets_all_71786e98954e1b4844523148b9f9627f.bundle`
-  - 2 pictures (mo_ff4_b022_c00)
   - pictures (shared)
 
 - `mo_ff4_b023_c00_assets_all_d2808ab294b550389dc229fdbaf0cc2f.bundle`
-  - 1 pictures (mo_ff4_b023_c00)
   - pictures (shared)
 
 - `mo_ff4_b024_c00_assets_all_09e64e4202ecdcdc207f90be164ab3a2.bundle`
-  - 2 pictures (mo_ff4_b024_c00)
   - pictures (shared)
 
 - `mo_ff4_b024_c01_assets_all_169084d3186cb2661911c79a4c23693a.bundle`
-  - 2 pictures (mo_ff4_b024_c01)
   - pictures (shared)
 
 - `mo_ff4_b024_c02_assets_all_12d84fa0c54ceaaabe35a26bcbdbff81.bundle`
-  - 2 pictures (mo_ff4_b024_c02)
   - pictures (shared)
 
 - `mo_ff4_b025_c00_assets_all_614e577c86b93461efb8b509cb5c60bd.bundle`
-  - 1 pictures (mo_ff4_b025_c00)
   - pictures (shared)
 
 - `mo_ff4_b025_c01_assets_all_13bcc2ea3ff74ec99084881264e3e017.bundle`
-  - 1 pictures (mo_ff4_b025_c01)
   - pictures (shared)
 
 - `mo_ff4_b025_c02_assets_all_353244037626190b2482b7f464604d0a.bundle`
-  - 1 pictures (mo_ff4_b025_c02)
   - pictures (shared)
 
 - `mo_ff4_b026_c00_assets_all_3450d692008ae0000bda4a3b138bab4f.bundle`
-  - 2 pictures (mo_ff4_b026_c00)
   - pictures (shared)
 
 - `mo_ff4_b027_c00_assets_all_a3f049f3e6964dc2722066a65d966743.bundle`
-  - 2 pictures (mo_ff4_b027_c00)
   - pictures (shared)
 
 - `mo_ff4_b028_c00_assets_all_d4c847e045998875092ee45ded8a4cb8.bundle`
-  - 1 pictures (mo_ff4_b028_c00)
   - pictures (shared)
 
 - `mo_ff4_b029_c00_assets_all_386ebacbd93afa31581f63c7172fe01d.bundle`
-  - 20 pictures (mo_ff4_b029_c00)
   - pictures (shared)
 
 - `mo_ff4_b030_c00_assets_all_038694ed0e557954d1a04ded08f8b64e.bundle`
-  - 3 pictures (mo_ff4_b030_c00)
   - pictures (shared)
 
 - `mo_ff4_b031_c00_assets_all_6b489f61aae7fdd4128cc1ef4ba7c476.bundle`
-  - 1 pictures (mo_ff4_b031_c00)
   - pictures (shared)
 
 - `mo_ff4_b032_c00_assets_all_4318141ca864d979a53ee0dd9ef8749f.bundle`
-  - 1 pictures (mo_ff4_b032_c00)
   - pictures (shared)
 
 - `mo_ff4_b033_c00_assets_all_b028178b7fd40a7d812d05c239145a73.bundle`
-  - 1 pictures (mo_ff4_b033_c00)
   - pictures (shared)
 
 - `mo_ff4_b034_c00_assets_all_8100daf9a09f81844dbbe0ff81822524.bundle`
-  - 1 pictures (mo_ff4_b034_c00)
   - pictures (shared)
 
 - `mo_ff4_b035_c00_assets_all_7fe6b02da256d60c0a2a636013079b61.bundle`
-  - 1 pictures (mo_ff4_b035_c00)
   - pictures (shared)
 
 - `mo_ff4_b036_c00_assets_all_03c8e197c3d7af0648ca50ba8b145b3a.bundle`
-  - 2 pictures (mo_ff4_b036_c00)
   - pictures (shared)
 
 - `mo_ff4_b037_c00_assets_all_07423ae7efdef11f47783efb6ba59f22.bundle`
-  - 1 pictures (mo_ff4_b037_c00)
   - pictures (shared)
 
 - `mo_ff4_b038_c00_assets_all_f98d864c5dac8ffe855982508b6403f0.bundle`
-  - 1 pictures (mo_ff4_b038_c00)
   - pictures (shared)
 
 - `mo_ff4_b039_c00_assets_all_a371436978e9d9c9f262e1f8c0eb5b83.bundle`
-  - 2 pictures (mo_ff4_b039_c00)
   - pictures (shared)
 
 - `mo_ff4_b039_c01_assets_all_b32791352861a0e3fa7e5744585008a8.bundle`
-  - 2 pictures (mo_ff4_b039_c01)
   - pictures (shared)
 
 - `mo_ff4_b039_c02_assets_all_fb39647256329362b35f2065c9a41b57.bundle`
-  - 2 pictures (mo_ff4_b039_c02)
   - pictures (shared)
 
 - `mo_ff4_b040_c00_assets_all_fe75caf6728b19cc1534cdc6433dd622.bundle`
-  - 2 pictures (mo_ff4_b040_c00)
   - pictures (shared)
 
 - `mo_ff4_b041_c00_assets_all_c0e41f0978f4308eadfb21c076007933.bundle`
-  - 2 pictures (mo_ff4_b041_c00)
   - pictures (shared)
 
 - `mo_ff4_b042_c00_assets_all_5983b7ad3a90c39779140f45f7800745.bundle`
-  - 2 pictures (mo_ff4_b042_c00)
   - pictures (shared)
 
 - `mo_ff4_b043_c00_assets_all_c8d88f2c2677dc9ce0f7d90b45870d36.bundle`
-  - 2 pictures (mo_ff4_b043_c00)
   - pictures (shared)
 
 - `mo_ff4_b044_c00_assets_all_c2d662282c839fd203d2754954464aaa.bundle`
-  - 1 pictures (mo_ff4_b044_c00)
   - pictures (shared)
 
 - `mo_ff4_b045_c00_assets_all_14b4f387710397b3587b0a13e68e9cc6.bundle`
-  - 1 pictures (mo_ff4_b045_c00)
   - pictures (shared)
 
 - `mo_ff4_b046_c00_assets_all_1f8a666c7950e146bc076b0b97191894.bundle`
-  - 1 pictures (mo_ff4_b046_c00)
   - pictures (shared)
 
 - `mo_ff4_b047_c00_assets_all_66afe5b3ef118b75b90a022f4e18f947.bundle`
-  - 2 pictures (mo_ff4_b047_c00)
   - pictures (shared)
 
 - `mo_ff4_b048_c00_assets_all_f92f7a554ee058793e96057afd8b5487.bundle`
-  - 1 pictures (mo_ff4_b048_c00)
   - pictures (shared)
 
 - `mo_ff4_b049_c00_assets_all_f84443d3e97b8b7ad05dd7591af2d6f8.bundle`
-  - 1 pictures (mo_ff4_b049_c00)
   - pictures (shared)
 
 - `mo_ff4_b050_c00_assets_all_c8556001157b8b8ceb74542a3f425896.bundle`
-  - 1 pictures (mo_ff4_b050_c00)
   - pictures (shared)
 
 - `mo_ff4_b051_c00_assets_all_fd239c73bcc33b904baecb23e1a95005.bundle`
-  - 1 pictures (mo_ff4_b051_c00)
   - pictures (shared)
 
 - `mo_ff4_b052_c00_assets_all_411f634c278ea36c63048b6ecdc50ea1.bundle`
-  - 1 pictures (mo_ff4_b052_c00)
   - pictures (shared)
 
 - `mo_ff4_b053_c00_assets_all_9d20ccdb8e944af47dba855860ff2ebf.bundle`
-  - 1 pictures (mo_ff4_b053_c00)
   - pictures (shared)
 
 - `mo_ff4_b054_c00_assets_all_2e2b814b2edd636c2d99a993492a4427.bundle`
-  - 17 pictures (mo_ff4_b054_c00)
   - pictures (shared)
 
 - `mo_ff4_b055_c00_assets_all_37abfbbc8a05962f342ea4715c592284.bundle`
@@ -21270,95 +21247,72 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - pictures (shared)
 
 - `mo_ff4_e001_c00_assets_all_43290bbbcdb2b0fa90da7c5ad647dc0c.bundle`
-  - 3 pictures (mo_ff4_e001_c00)
   - pictures (shared)
 
 - `mo_ff4_e002_c00_assets_all_c86592d21ccba464085d5d62f2ae5259.bundle`
-  - 2 pictures (mo_ff4_e002_c00)
   - pictures (shared)
 
 - `mo_ff4_e003_c00_assets_all_ec800f12ec532855e23ab87a85bf6d3f.bundle`
-  - 2 pictures (mo_ff4_e003_c00)
   - pictures (shared)
 
 - `mo_ff4_e004_c00_assets_all_deac0332cbb6d05456369f285db0f0b5.bundle`
-  - 2 pictures (mo_ff4_e004_c00)
   - pictures (shared)
 
 - `mo_ff4_e005_c00_assets_all_e61bd3b0b704bba070e48eb6ca7470ef.bundle`
-  - 3 pictures (mo_ff4_e005_c00)
   - pictures (shared)
 
 - `mo_ff4_e006_c00_assets_all_be4766d54e123bee7cccebe3f4898d02.bundle`
-  - 2 pictures (mo_ff4_e006_c00)
   - pictures (shared)
 
 - `mo_ff4_e007_c00_assets_all_d2a6d3cf3973db2d6e28919fb4866873.bundle`
-  - 4 pictures (mo_ff4_e007_c00)
   - pictures (shared)
 
 - `mo_ff4_e007_c01_assets_all_d48485fa571b71d87b83f92e561d5031.bundle`
-  - 4 pictures (mo_ff4_e007_c01)
   - pictures (shared)
 
 - `mo_ff4_e007_c02_assets_all_5ffb1f333fc857f3704387fa22ad0695.bundle`
-  - 4 pictures (mo_ff4_e007_c02)
   - pictures (shared)
 
 - `mo_ff4_e008_c00_assets_all_1a94f9a6cd5c01101b15ece234b90e7b.bundle`
-  - 4 pictures (mo_ff4_e008_c00)
   - pictures (shared)
 
 - `mo_ff4_e009_c00_assets_all_87a0944c0c4235ef3fe0070b734816fc.bundle`
-  - 3 pictures (mo_ff4_e009_c00)
   - pictures (shared)
 
 - `mo_ff4_e010_c00_assets_all_945e58dd5bc89d459142343c6ef6932b.bundle`
-  - 3 pictures (mo_ff4_e010_c00)
   - pictures (shared)
 
 - `mo_ff4_e011_c00_assets_all_3ec914e7a96fa042ad772772474891eb.bundle`
-  - 2 pictures (mo_ff4_e011_c00)
   - pictures (shared)
 
 - `mo_ff4_e012_c00_assets_all_d748b906074c858f1ea845341c4aa48a.bundle`
-  - 1 pictures (mo_ff4_e012_c00)
   - pictures (shared)
 
 - `mo_ff4_e013_c00_assets_all_05e80a4b75d062ae46ae637a7f3c50e6.bundle`
-  - 2 pictures (mo_ff4_e013_c00)
   - pictures (shared)
 
 - `mo_ff4_e014_c00_assets_all_b31869608291d2c26ac53fc8ac3b15db.bundle`
-  - 2 pictures (mo_ff4_e014_c00)
   - pictures (shared)
 
 - `mo_ff4_e015_c00_assets_all_e371867a6b70e97c0f8cb5821b372586.bundle`
-  - 2 pictures (mo_ff4_e015_c00)
   - pictures (shared)
 
 - `mo_ff4_e016_c00_assets_all_9f17673dfafe382ec9b6ba71a9c98954.bundle`
-  - 2 pictures (mo_ff4_e016_c00)
   - pictures (shared)
 
 - `mo_ff4_e017_c00_assets_all_9028f0337469beaa2379b73fe599752a.bundle`
-  - 2 pictures (mo_ff4_e017_c00)
   - pictures (shared)
 
 - `mo_ff4_e018_c00_assets_all_ae6493edcd5fd1856e427683f8b73f23.bundle`
-  - 2 pictures (mo_ff4_e018_c00)
   - pictures (shared)
 
 - `mo_ff4_e019_c00_assets_all_7b681ad04d9738ab807a8d6dd2b5acb3.bundle`
-  - 5 pictures (mo_ff4_e019_c00)
   - pictures (shared)
 
 - `mo_ff4_e020_c00_assets_all_02f3fe8c92085436848df04472512421.bundle`
-  - 4 pictures (mo_ff4_e020_c00)
   - pictures (shared)
 
 - `mo_ff4_e021_c00_assets_all_248381a448b178b4aaa9956c054d12d0.bundle`
-  - 10 pictures (mo_ff4_e021_c00)
   - pictures (shared)
 
 - `mo_ff4_e022_c00_assets_all_db36ab1f6ccc00c74f634b72cd0c7120.bundle`
@@ -21373,294 +21327,222 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - pictures (shared)
 
 - `mo_ff4_n002_c00_assets_all_ded518482ce1298351cbf0647b92e4ae.bundle`
-  - 10 pictures (mo_ff4_n002_c00)
   - pictures (shared)
 
 - `mo_ff4_n003_c00_assets_all_a4010f8d7c76e5cccde3cee1927487a7.bundle`
-  - 6 pictures (mo_ff4_n003_c00)
   - pictures (shared)
 
 - `mo_ff4_n003_c01_assets_all_dc9ebb261690c80c143dec8c9c73466e.bundle`
-  - 6 pictures (mo_ff4_n003_c01)
   - pictures (shared)
 
 - `mo_ff4_n003_c02_assets_all_b4ad3e222cc20856b9180c28ac2f3db1.bundle`
-  - 6 pictures (mo_ff4_n003_c02)
   - pictures (shared)
 
 - `mo_ff4_n004_c00_assets_all_58a88c10fbdb16a69789b7a93975d767.bundle`
-  - 6 pictures (mo_ff4_n004_c00)
   - pictures (shared)
 
 - `mo_ff4_n004_c01_assets_all_ee6ed9fb190362386ded45dcb8a2d48e.bundle`
-  - 8 pictures (mo_ff4_n004_c01)
   - pictures (shared)
 
 - `mo_ff4_n004_c02_assets_all_0b1e9102e18e15dcc6206081ac0d1f54.bundle`
-  - 6 pictures (mo_ff4_n004_c02)
   - pictures (shared)
 
 - `mo_ff4_n005_c00_assets_all_5e391017f693d06319002d2adb8d454d.bundle`
-  - 6 pictures (mo_ff4_n005_c00)
   - pictures (shared)
 
 - `mo_ff4_n005_c01_assets_all_c0240b1a7564942d2a163a6e742b17b6.bundle`
-  - 6 pictures (mo_ff4_n005_c01)
   - pictures (shared)
 
 - `mo_ff4_n005_c02_assets_all_1c400aadeff2591dc64e76fa94852002.bundle`
-  - 6 pictures (mo_ff4_n005_c02)
   - pictures (shared)
 
 - `mo_ff4_n006_c00_assets_all_80ce7bde2cb18c23ba8869b5573e8ac4.bundle`
-  - 6 pictures (mo_ff4_n006_c00)
   - pictures (shared)
 
 - `mo_ff4_n006_c01_assets_all_47479798a4932623e66d3f6ae8b81658.bundle`
-  - 6 pictures (mo_ff4_n006_c01)
   - pictures (shared)
 
 - `mo_ff4_n006_c02_assets_all_03748e3619a3b251faf45d3b8d0d8b2d.bundle`
-  - 6 pictures (mo_ff4_n006_c02)
   - pictures (shared)
 
 - `mo_ff4_n007_c00_assets_all_ed83ad22a72eceaab4159ac4ce93a57f.bundle`
-  - 2 pictures (mo_ff4_n007_c00)
   - pictures (shared)
 
 - `mo_ff4_n007_c01_assets_all_747562f0acfd4aecef3ce4eff40257fa.bundle`
-  - 2 pictures (mo_ff4_n007_c01)
   - pictures (shared)
 
 - `mo_ff4_n007_c02_assets_all_5299fc4bbda88f19a8dcb420d488a8da.bundle`
-  - 2 pictures (mo_ff4_n007_c02)
   - pictures (shared)
 
 - `mo_ff4_n008_c00_assets_all_214f4674c871713d5c6c60a808f45cf7.bundle`
-  - 1 pictures (mo_ff4_n008_c00)
   - pictures (shared)
 
 - `mo_ff4_n008_c01_assets_all_ea7376e1c99f7a5a28c24308a2485bed.bundle`
-  - 1 pictures (mo_ff4_n008_c01)
   - pictures (shared)
 
 - `mo_ff4_n008_c02_assets_all_08c3f5321fa002bb0b5a33864d5edf0a.bundle`
-  - 1 pictures (mo_ff4_n008_c02)
   - pictures (shared)
 
 - `mo_ff4_n009_c00_assets_all_42f640f503b4fc3c308078986ec75ef9.bundle`
-  - 6 pictures (mo_ff4_n009_c00)
   - pictures (shared)
 
 - `mo_ff4_n009_c01_assets_all_fcb9250c2cabc8365cbaa55334530a25.bundle`
-  - 6 pictures (mo_ff4_n009_c01)
   - pictures (shared)
 
 - `mo_ff4_n009_c02_assets_all_3b75aec92d965534fab4ffe78e49c0f9.bundle`
-  - 6 pictures (mo_ff4_n009_c02)
   - pictures (shared)
 
 - `mo_ff4_n010_c00_assets_all_76f460124823067422df9df76346ce18.bundle`
-  - 6 pictures (mo_ff4_n010_c00)
   - pictures (shared)
 
 - `mo_ff4_n010_c01_assets_all_feba2d572b2158e333d7a8c396c000a0.bundle`
-  - 6 pictures (mo_ff4_n010_c01)
   - pictures (shared)
 
 - `mo_ff4_n010_c02_assets_all_562d0386bc4e4e3bad23aa52da514b0a.bundle`
-  - 6 pictures (mo_ff4_n010_c02)
   - pictures (shared)
 
 - `mo_ff4_n011_c00_assets_all_c690ec4c8dada2f2a8dfbcee4d8a60a4.bundle`
-  - 6 pictures (mo_ff4_n011_c00)
   - pictures (shared)
 
 - `mo_ff4_n011_c01_assets_all_fce42c428fecf61281aeb73aacb88284.bundle`
-  - 6 pictures (mo_ff4_n011_c01)
   - pictures (shared)
 
 - `mo_ff4_n011_c02_assets_all_12ef6b2732a2bf688db09710e88efc2a.bundle`
-  - 6 pictures (mo_ff4_n011_c02)
   - pictures (shared)
 
 - `mo_ff4_n011_c03_assets_all_92663dd017f39643ba4aab64bd5b62a5.bundle`
-  - 6 pictures (mo_ff4_n011_c03)
   - pictures (shared)
 
 - `mo_ff4_n011_c04_assets_all_1b67198ac545067cbedf40141fe638e3.bundle`
-  - 6 pictures (mo_ff4_n011_c04)
   - pictures (shared)
 
 - `mo_ff4_n011_c05_assets_all_c9ec1d1cfd6ee5ddd88c5278427866c3.bundle`
-  - 6 pictures (mo_ff4_n011_c05)
   - pictures (shared)
 
 - `mo_ff4_n012_c00_assets_all_ca455dded3c42ddf0edb77f4764f6f59.bundle`
-  - 6 pictures (mo_ff4_n012_c00)
   - pictures (shared)
 
 - `mo_ff4_n012_c01_assets_all_5f4f7255a17aeb535f36813e53b6c04d.bundle`
-  - 6 pictures (mo_ff4_n012_c01)
   - pictures (shared)
 
 - `mo_ff4_n012_c02_assets_all_e31e1a9ea32b1a653f51b30cb7ff384d.bundle`
-  - 6 pictures (mo_ff4_n012_c02)
   - pictures (shared)
 
 - `mo_ff4_n013_c00_assets_all_b8452af66e20726a645303d24c8e1693.bundle`
-  - 6 pictures (mo_ff4_n013_c00)
   - pictures (shared)
 
 - `mo_ff4_n013_c01_assets_all_5e5634a6f0279c11c5c575fe65727e3f.bundle`
   - pictures (shared)
 
 - `mo_ff4_n013_c02_assets_all_b15ffd24d7dab617e5f645b354f15d85.bundle`
-  - 6 pictures (mo_ff4_n013_c02)
   - pictures (shared)
 
 - `mo_ff4_n013_c03_assets_all_5fc1ab7140492688f0731a3d40a45745.bundle`
-  - 6 pictures (mo_ff4_n013_c03)
   - pictures (shared)
 
 - `mo_ff4_n013_c04_assets_all_df4596c360b619b5134947bf63b974c1.bundle`
-  - 6 pictures (mo_ff4_n013_c04)
   - pictures (shared)
 
 - `mo_ff4_n013_c05_assets_all_c62c347ca65c29f078226dc394f198d7.bundle`
-  - 6 pictures (mo_ff4_n013_c05)
   - pictures (shared)
 
 - `mo_ff4_n013_c06_assets_all_df97c83055055f911061686ec5abb1ac.bundle`
-  - 6 pictures (mo_ff4_n013_c06)
   - pictures (shared)
 
 - `mo_ff4_n013_c07_assets_all_8d3e2ff4ae502a5989b7306b91cabbdc.bundle`
-  - 6 pictures (mo_ff4_n013_c07)
   - pictures (shared)
 
 - `mo_ff4_n014_c00_assets_all_af20247c980c69ed24f2261828857ae0.bundle`
-  - 2 pictures (mo_ff4_n014_c00)
   - pictures (shared)
 
 - `mo_ff4_n014_c01_assets_all_e748fc079ff68f0e8db6d22e98eaa955.bundle`
-  - 2 pictures (mo_ff4_n014_c01)
   - pictures (shared)
 
 - `mo_ff4_n014_c02_assets_all_dd04034ac95748f1236b6fbc02de5676.bundle`
-  - 2 pictures (mo_ff4_n014_c02)
   - pictures (shared)
 
 - `mo_ff4_n015_c00_assets_all_5bfd6d1cff53a4019e3596fc1d473a4b.bundle`
-  - 6 pictures (mo_ff4_n015_c00)
   - pictures (shared)
 
 - `mo_ff4_n016_c00_assets_all_4a85dd442346d276184092288b36a5f1.bundle`
-  - 2 pictures (mo_ff4_n016_c00)
   - pictures (shared)
 
 - `mo_ff4_n017_c00_assets_all_7c0aaec99a36f15f09f28268211ebfcc.bundle`
-  - 6 pictures (mo_ff4_n017_c00)
   - pictures (shared)
 
 - `mo_ff4_n018_c00_assets_all_be6955a9cec8f1f7005ea54495215ac0.bundle`
-  - 2 pictures (mo_ff4_n018_c00)
   - pictures (shared)
 
 - `mo_ff4_n018_c01_assets_all_11053f8d0ca0289ad51b626ce345f271.bundle`
-  - 2 pictures (mo_ff4_n018_c01)
   - pictures (shared)
 
 - `mo_ff4_n018_c02_assets_all_4ba9cd3189d3ee11a9137406f01134f8.bundle`
-  - 2 pictures (mo_ff4_n018_c02)
   - pictures (shared)
 
 - `mo_ff4_n019_c00_assets_all_1a864843c6d2012fe4e2f79d86742070.bundle`
-  - 6 pictures (mo_ff4_n019_c00)
   - pictures (shared)
 
 - `mo_ff4_n019_c01_assets_all_fc8a5c4ca2fd10de3ae69e428a683bdc.bundle`
-  - 7 pictures (mo_ff4_n019_c01)
   - pictures (shared)
 
 - `mo_ff4_n020_c00_assets_all_b23dae50709ca57681881a7c595a50fd.bundle`
-  - 6 pictures (mo_ff4_n020_c00)
   - pictures (shared)
 
 - `mo_ff4_n021_c00_assets_all_431518138093fef76d199371f98b409b.bundle`
-  - 2 pictures (mo_ff4_n021_c00)
   - pictures (shared)
 
 - `mo_ff4_n022_c00_assets_all_03ff7928496d254fa3619d1061240697.bundle`
-  - 4 pictures (mo_ff4_n022_c00)
   - pictures (shared)
 
 - `mo_ff4_n023_c00_assets_all_8ee32d693fd7dc8cc26270b8b3de9517.bundle`
-  - 2 pictures (mo_ff4_n023_c00)
   - pictures (shared)
 
 - `mo_ff4_n024_c00_assets_all_e4f0e079aae9d11fc6c95aa78cce115d.bundle`
-  - 6 pictures (mo_ff4_n024_c00)
   - pictures (shared)
 
 - `mo_ff4_n025_c00_assets_all_a1337f26f7bf5f9171c63f29f69f37c7.bundle`
-  - 2 pictures (mo_ff4_n025_c00)
   - pictures (shared)
 
 - `mo_ff4_n026_c00_assets_all_2ead0bfd03e42e55822ccf82b26b8134.bundle`
-  - 1 pictures (mo_ff4_n026_c00)
   - pictures (shared)
 
 - `mo_ff4_n026_c01_assets_all_1a8cac712c700783cd700c3724812feb.bundle`
-  - 1 pictures (mo_ff4_n026_c01)
   - pictures (shared)
 
 - `mo_ff4_n027_c00_assets_all_9ab389626d2a8c386e56bfef1b13f5be.bundle`
-  - 1 pictures (mo_ff4_n027_c00)
   - pictures (shared)
 
 - `mo_ff4_n028_c00_assets_all_61ea9cab383ae506798882c191125265.bundle`
-  - 3 pictures (mo_ff4_n028_c00)
   - pictures (shared)
 
 - `mo_ff4_n029_c00_assets_all_f2f1bd69c74263ea23dced29d47ed2d5.bundle`
-  - 2 pictures (mo_ff4_n029_c00)
   - pictures (shared)
 
 - `mo_ff4_n030_c00_assets_all_be0d783b454ac83c14e00398396cb776.bundle`
-  - 6 pictures (mo_ff4_n030_c00)
   - pictures (shared)
 
 - `mo_ff4_n031_c00_assets_all_14605fddd898b50a273be84148c1b3bb.bundle`
-  - 2 pictures (mo_ff4_n031_c00)
   - pictures (shared)
 
 - `mo_ff4_n032_c00_assets_all_f2e80f2d0b7e95e0e069777d77e20d97.bundle`
-  - 6 pictures (mo_ff4_n032_c00)
   - pictures (shared)
 
 - `mo_ff4_n032_c01_assets_all_f7754eed99e2fa3bc29d580e3244c54b.bundle`
-  - 6 pictures (mo_ff4_n032_c01)
   - pictures (shared)
 
 - `mo_ff4_n033_c00_assets_all_c9ca7299acee270053171a286e043469.bundle`
-  - 1 pictures (mo_ff4_n033_c00)
   - pictures (shared)
 
 - `mo_ff4_n034_c00_assets_all_2b4be8fd3d0f067924f2dd64a9704610.bundle`
-  - 2 pictures (mo_ff4_n034_c00)
   - pictures (shared)
 
 - `mo_ff4_n035_c00_assets_all_c99af5e014c3f8f0c2602ab70a2d3312.bundle`
-  - 2 pictures (mo_ff4_n035_c00)
   - pictures (shared)
 
 - `mo_ff4_n035_c01_assets_all_39d1ad8a4191995a53f819573e0bb96b.bundle`
-  - 2 pictures (mo_ff4_n035_c01)
   - pictures (shared)
 
 - `mo_ff4_n036_c00_assets_all_b48eb5db942be6f684840ca161314ce7.bundle`
-  - 1 pictures (mo_ff4_n036_c00)
   - pictures (shared)
 
 - `mo_ff4_n036_c01_assets_all_cba51b1e8dd7fb6bdf812d6b5d47a057.bundle`
@@ -21668,35 +21550,27 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - pictures (shared)
 
 - `mo_ff4_n037_c00_assets_all_70e79a1e4949f73bbb0ccd449ca218d9.bundle`
-  - 1 pictures (mo_ff4_n037_c00)
   - pictures (shared)
 
 - `mo_ff4_n038_c00_assets_all_853a6fcd990a6926c354a14b8de19c09.bundle`
-  - 2 pictures (mo_ff4_n038_c00)
   - pictures (shared)
 
 - `mo_ff4_n038_c01_assets_all_53706494322fa78fc96ce54b12ad3215.bundle`
-  - 2 pictures (mo_ff4_n038_c01)
   - pictures (shared)
 
 - `mo_ff4_n039_c00_assets_all_564cdca65995bc1be817d8d154f40276.bundle`
-  - 7 pictures (mo_ff4_n039_c00)
   - pictures (shared)
 
 - `mo_ff4_n040_c00_assets_all_8be54614121896b6978429d89a2f1f13.bundle`
-  - 18 pictures (mo_ff4_n040_c00)
   - pictures (shared)
 
 - `mo_ff4_n041_c00_assets_all_8ff1f3e6988a4738e9e60665019965f1.bundle`
-  - 6 pictures (mo_ff4_n041_c00)
   - pictures (shared)
 
 - `mo_ff4_n042_c00_assets_all_d8a2b08ff8e135210a919d670b3c2d3c.bundle`
-  - 15 pictures (mo_ff4_n042_c00)
   - pictures (shared)
 
 - `mo_ff4_n043_c00_assets_all_10d1934cb1b75ad7617449ce3e0cb8ee.bundle`
-  - 16 pictures (mo_ff4_n043_c00)
   - pictures (shared)
 
 - `mo_ff4_n044_c00_assets_all_d6d43d5173a86a6d34b32326bbaa0000.bundle`
@@ -21708,308 +21582,234 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - pictures (shared)
 
 - `mo_ff4_n101_c00_assets_all_ce3ca440cc53d3b01791556940413215.bundle`
-  - 7 pictures (mo_ff4_n101_c00)
   - pictures (shared)
 
 - `mo_ff4_n101_c01_assets_all_227affd2c24c08def11944dd1d195fdc.bundle`
-  - 7 pictures (mo_ff4_n101_c01)
   - pictures (shared)
 
 - `mo_ff4_n101_c02_assets_all_8c70030faa7ef9d41a30f86abe3af5cd.bundle`
-  - 7 pictures (mo_ff4_n101_c02)
   - pictures (shared)
 
 - `mo_ff4_n102_c00_assets_all_4dbcb06a47b4bffce2751d949d6c9042.bundle`
-  - 6 pictures (mo_ff4_n102_c00)
   - pictures (shared)
 
 - `mo_ff4_n102_c01_assets_all_e9607e829a6566046e725d8b6a428ba8.bundle`
-  - 6 pictures (mo_ff4_n102_c01)
   - pictures (shared)
 
 - `mo_ff4_n102_c02_assets_all_78941d9370794ad52cb5ae9c09b18f35.bundle`
-  - 6 pictures (mo_ff4_n102_c02)
   - pictures (shared)
 
 - `mo_ff4_n103_c00_assets_all_b84c7721057f5ebe15db5d444caf5fe0.bundle`
-  - 9 pictures (mo_ff4_n103_c00)
   - pictures (shared)
 
 - `mo_ff4_n103_c01_assets_all_6909693641b8ec5dc105dcf24c76ca96.bundle`
-  - 6 pictures (mo_ff4_n103_c01)
   - pictures (shared)
 
 - `mo_ff4_n103_c02_assets_all_223423fd8455018fedebcd9155c4c1a5.bundle`
-  - 6 pictures (mo_ff4_n103_c02)
   - pictures (shared)
 
 - `mo_ff4_n104_c00_assets_all_9c1ed9b381bccee056af97cea20dc02f.bundle`
-  - 6 pictures (mo_ff4_n104_c00)
   - pictures (shared)
 
 - `mo_ff4_n104_c01_assets_all_d7f41511631b18097fc69f540609ebb9.bundle`
-  - 6 pictures (mo_ff4_n104_c01)
   - pictures (shared)
 
 - `mo_ff4_n104_c02_assets_all_b481e3beb42dc8617327dd410f408ee2.bundle`
-  - 6 pictures (mo_ff4_n104_c02)
   - pictures (shared)
 
 - `mo_ff4_n104_c03_assets_all_343ebe71dd8fe71f2f67a20a95655ec4.bundle`
-  - 6 pictures (mo_ff4_n104_c03)
   - pictures (shared)
 
 - `mo_ff4_n104_c04_assets_all_cee1f91701392a1dd21b94a609f89045.bundle`
-  - 6 pictures (mo_ff4_n104_c04)
   - pictures (shared)
 
 - `mo_ff4_n105_c00_assets_all_8f95826ddfa9d61c1254a03d9dc89b3b.bundle`
-  - 6 pictures (mo_ff4_n105_c00)
   - pictures (shared)
 
 - `mo_ff4_n105_c01_assets_all_d2cb7bf2d9ac936c14496136dd0f9280.bundle`
-  - 6 pictures (mo_ff4_n105_c01)
   - pictures (shared)
 
 - `mo_ff4_n105_c02_assets_all_2e6d38a8f49db41c99c99c9d5b918b93.bundle`
-  - 6 pictures (mo_ff4_n105_c02)
   - pictures (shared)
 
 - `mo_ff4_n105_c03_assets_all_3c106130516031fd2520efd5412b9fc5.bundle`
-  - 6 pictures (mo_ff4_n105_c03)
   - pictures (shared)
 
 - `mo_ff4_n106_c00_assets_all_ef5081b02cdfe5426337dd334d7dce82.bundle`
-  - 6 pictures (mo_ff4_n106_c00)
   - pictures (shared)
 
 - `mo_ff4_n106_c01_assets_all_a0fb87303c3f109bab11809d986dd194.bundle`
-  - 6 pictures (mo_ff4_n106_c01)
   - pictures (shared)
 
 - `mo_ff4_n106_c02_assets_all_9d0005b4518dd97b359e4138242bf202.bundle`
-  - 6 pictures (mo_ff4_n106_c02)
   - pictures (shared)
 
 - `mo_ff4_n107_c00_assets_all_e0409a498d1a22becba416e4762d9d33.bundle`
-  - 6 pictures (mo_ff4_n107_c00)
   - pictures (shared)
 
 - `mo_ff4_n107_c01_assets_all_344dec6ac8786f29980073f5e93d4648.bundle`
-  - 6 pictures (mo_ff4_n107_c01)
   - pictures (shared)
 
 - `mo_ff4_n107_c02_assets_all_5ca063e5b245cce6b5e031851e23894a.bundle`
-  - 6 pictures (mo_ff4_n107_c02)
   - pictures (shared)
 
 - `mo_ff4_n107_c03_assets_all_5038421dee6607a25662e6fa24e2b529.bundle`
   - pictures (shared)
 
 - `mo_ff4_n109_c00_assets_all_f77a82090f03a3cce791212496bd192e.bundle`
-  - 6 pictures (mo_ff4_n109_c00)
   - pictures (shared)
 
 - `mo_ff4_n109_c01_assets_all_672db53aad7f85a634214f8aa35f67aa.bundle`
-  - 6 pictures (mo_ff4_n109_c01)
   - pictures (shared)
 
 - `mo_ff4_n109_c02_assets_all_fc0985fad7ff5bba0389d09034a7bb99.bundle`
-  - 6 pictures (mo_ff4_n109_c02)
   - pictures (shared)
 
 - `mo_ff4_n110_c00_assets_all_5638d93980073b9d860bc86c72d506f4.bundle`
-  - 6 pictures (mo_ff4_n110_c00)
   - pictures (shared)
 
 - `mo_ff4_n110_c01_assets_all_2403ed8dd09262774449ecc1d552f87f.bundle`
-  - 6 pictures (mo_ff4_n110_c01)
   - pictures (shared)
 
 - `mo_ff4_n112_c00_assets_all_fbba4e9844ae79ab75b919a784b7da3d.bundle`
-  - 6 pictures (mo_ff4_n112_c00)
   - pictures (shared)
 
 - `mo_ff4_n112_c01_assets_all_3b702db934ba39631019a662153f2139.bundle`
-  - 6 pictures (mo_ff4_n112_c01)
   - pictures (shared)
 
 - `mo_ff4_n112_c02_assets_all_6c7364cf6079df9aa9e3c4d74232c0bf.bundle`
-  - 6 pictures (mo_ff4_n112_c02)
   - pictures (shared)
 
 - `mo_ff4_n114_c00_assets_all_ce9c834f39637cd0e0eb1ca73e379337.bundle`
-  - 6 pictures (mo_ff4_n114_c00)
   - pictures (shared)
 
 - `mo_ff4_n114_c01_assets_all_db9baf26f4f91a875176c7a17e024908.bundle`
-  - 6 pictures (mo_ff4_n114_c01)
   - pictures (shared)
 
 - `mo_ff4_n114_c02_assets_all_ef855c4c492c2632a3cc4b9b1cf6d376.bundle`
-  - 6 pictures (mo_ff4_n114_c02)
   - pictures (shared)
 
 - `mo_ff4_n116_c00_assets_all_fa689540aac98916163a9ab22f88cce8.bundle`
-  - 6 pictures (mo_ff4_n116_c00)
   - pictures (shared)
 
 - `mo_ff4_n116_c01_assets_all_93339b30fd1dc15bd0874b19f4a77470.bundle`
-  - 6 pictures (mo_ff4_n116_c01)
   - pictures (shared)
 
 - `mo_ff4_n116_c02_assets_all_f322f05a39a00cc26122dafae4e8d1ea.bundle`
-  - 6 pictures (mo_ff4_n116_c02)
   - pictures (shared)
 
 - `mo_ff4_n116_c03_assets_all_206f4c716c8c7ffdb8b6fbd649ef7690.bundle`
-  - 6 pictures (mo_ff4_n116_c03)
   - pictures (shared)
 
 - `mo_ff4_n116_c04_assets_all_cfc00645b521abbb945113845d70dd2c.bundle`
-  - 6 pictures (mo_ff4_n116_c04)
   - pictures (shared)
 
 - `mo_ff4_n117_c00_assets_all_11f082c96d6cd774d572df2ac0c1b423.bundle`
-  - 6 pictures (mo_ff4_n117_c00)
   - pictures (shared)
 
 - `mo_ff4_n117_c01_assets_all_9b5b651695f86bca65fe3477cbee7d2f.bundle`
-  - 8 pictures (mo_ff4_n117_c01)
   - pictures (shared)
 
 - `mo_ff4_n118_c00_assets_all_c155c9ce84102d6613aa05c81d6f22bc.bundle`
-  - 6 pictures (mo_ff4_n118_c00)
   - pictures (shared)
 
 - `mo_ff4_n118_c01_assets_all_a83a2398bd01d49d45687e82b1ce2f69.bundle`
-  - 8 pictures (mo_ff4_n118_c01)
   - pictures (shared)
 
 - `mo_ff4_n120_c00_assets_all_f6fea582cbe4a0269edebbe2eb58a0e0.bundle`
-  - 10 pictures (mo_ff4_n120_c00)
   - pictures (shared)
 
 - `mo_ff4_n120_c01_assets_all_6e41356083fa804e2bc0749cfced6391.bundle`
-  - 10 pictures (mo_ff4_n120_c01)
   - pictures (shared)
 
 - `mo_ff4_n120_c02_assets_all_fb38261d0729c8fdf5cab876d7fc3321.bundle`
-  - 10 pictures (mo_ff4_n120_c02)
   - pictures (shared)
 
 - `mo_ff4_n120_c03_assets_all_1a3f3b790ebe17d38e3d32c2789be056.bundle`
   - pictures (shared)
 
 - `mo_ff4_n120_c04_assets_all_bcd79f4401485020e553773ee86fb0f3.bundle`
-  - 10 pictures (mo_ff4_n120_c04)
   - pictures (shared)
 
 - `mo_ff4_n122_c00_assets_all_3907a69f437114d88e1ebc89569068ed.bundle`
-  - 10 pictures (mo_ff4_n122_c00)
   - pictures (shared)
 
 - `mo_ff4_n122_c01_assets_all_573e44d64db9e5cbeb3480ece365ce88.bundle`
   - pictures (shared)
 
 - `mo_ff4_n122_c02_assets_all_cb4ba729ef83239719ca1ad18d1cc959.bundle`
-  - 10 pictures (mo_ff4_n122_c02)
   - pictures (shared)
 
 - `mo_ff4_n122_c03_assets_all_1266a767226f9b078f213daecf1db800.bundle`
-  - 10 pictures (mo_ff4_n122_c03)
   - pictures (shared)
 
 - `mo_ff4_p001_c00_assets_all_3ef0af5f9d096eac79eea7e794b047a9.bundle`
-  - 10 pictures (mo_ff4_p001_c00)
   - pictures (shared)
 
 - `mo_ff4_p002_c00_assets_all_0c03d4200ff1f6f8cf57f936ba932480.bundle`
-  - 12 pictures (mo_ff4_p002_c00)
   - pictures (shared)
 
 - `mo_ff4_p002_c01_assets_all_9a58012029c1d0cfa700120b8760a321.bundle`
-  - 12 pictures (mo_ff4_p002_c01)
   - pictures (shared)
 
 - `mo_ff4_p003_c00_assets_all_a5101b806f68da21077fdeb4aac7da62.bundle`
-  - 14 pictures (mo_ff4_p003_c00)
   - pictures (shared)
 
 - `mo_ff4_p004_c00_assets_all_bb4dbd4b032aa52e5569cdb8f7e8f8ad.bundle`
-  - 10 pictures (mo_ff4_p004_c00)
   - pictures (shared)
 
 - `mo_ff4_p005_c00_assets_all_0f97f14f746a166e07de28eb3a3b52d3.bundle`
-  - 10 pictures (mo_ff4_p005_c00)
   - pictures (shared)
 
 - `mo_ff4_p006_c00_assets_all_1d2f2758beffc380a65f47445068fd4f.bundle`
-  - 10 pictures (mo_ff4_p006_c00)
   - pictures (shared)
 
 - `mo_ff4_p007_c00_assets_all_de212ca23806b98f57da74c1d4055b1e.bundle`
-  - 12 pictures (mo_ff4_p007_c00)
   - pictures (shared)
 
 - `mo_ff4_p008_c00_assets_all_f316f35f87af9cc51483730d3309a5cd.bundle`
-  - 10 pictures (mo_ff4_p008_c00)
   - pictures (shared)
 
 - `mo_ff4_p009_c00_assets_all_c0f89b953a3520072389112dfcae8da0.bundle`
-  - 10 pictures (mo_ff4_p009_c00)
   - pictures (shared)
 
 - `mo_ff4_p010_c00_assets_all_876f19b30ddd7b2c23f423d36fd83694.bundle`
-  - 10 pictures (mo_ff4_p010_c00)
   - pictures (shared)
 
 - `mo_ff4_p011_c00_assets_all_6039221b3224bd49b0e35822b699843a.bundle`
-  - 10 pictures (mo_ff4_p011_c00)
   - pictures (shared)
 
 - `mo_ff4_p012_c00_assets_all_0bee93c452421ad3fd39ca207617829d.bundle`
-  - 10 pictures (mo_ff4_p012_c00)
   - pictures (shared)
 
 - `mo_ff4_p013_c00_assets_all_89fc2f0569fcc1ca0307c097bbef1162.bundle`
-  - 12 pictures (mo_ff4_p013_c00)
   - pictures (shared)
 
 - `mo_ff4_p014_c00_assets_all_bd05e1aae617a4a88e2bcef837703d17.bundle`
-  - 10 pictures (mo_ff4_p014_c00)
   - pictures (shared)
 
 - `mo_ff4_v001_c00_assets_all_0328abdd28122734e22c933deef0784f.bundle`
-  - 6 pictures (mo_ff4_v001_c00)
   - pictures (shared)
 
 - `mo_ff4_v002_c00_assets_all_ca1349fc29d3b9ea67316fc7c5a3e81e.bundle`
-  - 7 pictures (mo_ff4_v002_c00)
   - pictures (shared)
 
 - `mo_ff4_v003_c00_assets_all_7e241092307dee38fb8ec81f246b2f9c.bundle`
-  - 13 pictures (mo_ff4_v003_c00)
   - pictures (shared)
 
 - `mo_ff4_v003_c01_assets_all_779e9d61d2eb227b6ccfee3d0ec4ea50.bundle`
-  - 8 pictures (mo_ff4_v003_c01)
   - pictures (shared)
 
 - `mo_ff4_v004_c00_assets_all_cb148eb48a0a4a0bd956cfb2ba75367a.bundle`
-  - 17 pictures (mo_ff4_v004_c00)
   - pictures (shared)
 
 - `mo_ff4_v005_c00_assets_all_81ea08368616e7aec5ed91185d1ee137.bundle`
-  - 12 pictures (mo_ff4_v005_c00)
   - pictures (shared)
 
 - `mo_ff4_v006_c00_assets_all_1e55bc7e132e6592ace5c1e9285ec39a.bundle`
-  - 20 pictures (mo_ff4_v006_c00)
   - pictures (shared)
 
 - `mo_ff4_v007_c00_assets_all_b5e115895855fb8e95acc0a829a7fa31.bundle`
-  - 11 pictures (mo_ff4_v007_c00)
   - pictures (shared)
 
 - `monster_ai_assets_all_8a7590eb6eea481e8af953846245cdcd.bundle`
@@ -22309,7 +22109,6 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
   - pictures (shared)
 
 - `wp_ff1_sh01_c00_assets_all_374579722b6059d7b4336231febd5132.bundle`
-  - 1 pictures (wp_ff1_sh01_c00)
   - pictures (shared)
 
 - `wp_ff4_ar00_c00_assets_all_5281facf639912dc76b20ec6a66f9602.bundle`
@@ -22651,7 +22450,6 @@ Install folder `FINAL FANTASY IV PR`, bundles in `FINAL FANTASY IV_Data/Streamin
 ## FINAL FANTASY V: files used
 
 Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingAssets/aa/StandaloneWindows64/`.
-
 
 - `battle_assets_all_9f6f917cbafb496b153b89eb5ee17bd8.bundle`
   - Assets/GameAssets/Serial/Res/Chara/Battle/shadow_bt.png
@@ -26301,21 +26099,97 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
 
 - `encount_bossec_assets_all_ab324289e63f96c6c6152da43504c463.bundle`
   - opening of a fight
-  - encount_bossec_ef_flash12_yn
-  - encount_bossec_ef_ring02_yn
-  - encount_bossec_ef_bossgradation00_ny
   - encount_bossec_ef_flash13_yn
+  - encount_bossec_ef_bossgradation00_ny
+  - encount_bossec_ef_ring02_yn
+  - encount_bossec_ef_flash12_yn
 
 - `encount_dungeon_assets_all_e8125aa1d7511fba5a6f3d6992a11787.bundle`
   - opening of a fight
-  - encount_dungeon_ef_mask_01
   - encount_dungeon_ef_white_ny
+  - encount_dungeon_ef_mask_01
 
 - `encount_screenscale_assets_all_b13bce126a5e645916b3e99a161b27d6.bundle`
   - opening of a fight
 
+- `end_roll_assets_all_36b9777f3a7af9a9e8c0076b48f3cf0e.bundle`
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF5_sqex_dev.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/02_FF5_tose.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF5_sqex_01_01.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF5_sqex_01_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/04_FF5_sqex_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/05_FF5_art.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/06_FF5_tose_partner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/07_FF5_ptw_ja.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/08_FF5_sound.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/09_FF5_sqex_sea.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/10_FF5_sqex_see.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/11_FF5_ptw_uk.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/12_FF5_lhw.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/13_FF5_sqex_owner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/stuff_ja.txt
+
 - `ff0_battle_effect_assets_all_2bb6b9473204843020cb335365a8c039.bundle`
-  - 134 sounds (shared)
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se039_holy.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se081_flare.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se112_blaze.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se122_shell.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se127_esuna.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se129_mini.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se137_toad.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se138_drain_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se138_drain_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se139_osmose_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se139_osmose_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se140_berserk.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se142_selfdistruct_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se142_selfdistruct_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se147_charm.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se158_maidenskiss.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se161_aero.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se163_aeroga_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se163_aeroga_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se164_libra.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se165_reflect.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se166_tornado.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se167_poison.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se170_bio.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se171_meteor.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se175_shadowflare.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se176_cavein.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se178_whirlpool.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se183_focus.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se196_wavecannon.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se197_wallchange.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se202_float.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se245_smoke.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se247_mirage.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se249_bigwave.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se250_flamethrower.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se253_vampire_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se253_vampire_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se258_doom.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se260_digestiveacid_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se260_digestiveacid_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se261_darkbreath.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se264_panacea.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se266_magneticradiation.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se273_slap.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se275_blaster_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se275_blaster_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se277_embrace.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se278_entangle.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se279_maelstrom.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se450_hitslashlpurple.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se451_hitslashlred.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se470_hitlyellow.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se499_hitclawred.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se568_spiderweb.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se575_arrow_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se575_arrow_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se596_normalchange.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se597_shakechange.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff0_battle_effect/SWAV_ff0_se598_updownchange.sab.bytes
 
 - `ff0_field_assets_all_91690414ffeb8f9b61e0a977df5448bd.bundle`
   - Assets/GameAssets/Common/Res/Audio/ff0_field/SWAV_ff0_se011_breeze.sab.bytes
@@ -26332,16 +26206,56 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - 3 sounds (shared)
 
 - `ff2_battle_effect_assets_all_5f24f8d29013f1cad588609595f91644.bundle`
-  - 6 sounds (shared)
+  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se509_hitstabwhite.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se510_hitstabblue.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se511_hitstablwhite.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se512_hitstabfire.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se513_hitstabice.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff2_battle_effect/SWAV_ff2_se514_hitstabthunder.sab.bytes
 
 - `ff3_battle_effect_assets_all_4a68144639cbf9620c211ec7789e6bac.bundle`
-  - 1 sounds (shared)
+  - Assets/GameAssets/Common/Res/Audio/ff3_battle_effect/SWAV_ff3_se173_scan.sab.bytes
 
 - `ff4_battle_effect_assets_all_f07d129cbf5be1df68c4c5df825d28b7.bundle`
-  - 32 sounds (shared)
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se010_sing.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se262_search.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se281_poisonpowder.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se452_hitslashlcyan.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se463_hitsorange.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se464_hitspurple.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se471_hitlorange.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se472_hitlred.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se487_hitcrescentlblue.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se488_hitcrescentlred.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se489_hitcrescentlgreen.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se498_hitclawblue.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se500_hitclawyellow.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se501_hitclawgreen.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se502_hitclaworange.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se503_hitclawwhite.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se517_hitthrow.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se518_hitslashspyellow.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se519_hitslashspblue.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se520_hitslashspbyellow.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se521_hitslashspwhite.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se522_hitslashspearblue.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se523_hitslashspearwhite.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se584_throwring_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se584_throwring_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_kick_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_kick_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_throwaxe_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se595_throwaxe_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se597_hitsoundorange.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se601_zantetsuken.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_battle_effect/SWAV_ff4_se602_megaflare.sab.bytes
 
 - `ff4_se_assets_all_8bbeb483f590b6184a2a547883f3e74e.bundle`
-  - 5 sounds (shared)
+  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se001_last_boss_thunder.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se022_fire_post.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se043_jump_attack.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se044_jump_start.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff4_se/SWAV_ff4_se068_last_die_battle.sab.bytes
 
 - `ff5_battle_effect_assets_all_7401b8c1f419d0825bb7326c69fdb230.bundle`
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se006_summon.sab.bytes
@@ -26416,6 +26330,9 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se342_leafswirl.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se343_sandstorm.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se344_stalactite.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se345_bottomlessbog.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se346_sonicboom_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se346_sonicboom_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se347_bindweed.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se348_desertstorm.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se349_gust_01.sab.bytes
@@ -26441,6 +26358,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se365_mysteriouswaltz.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se366_temptingtango.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se367_speed.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se368_regen.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se369_mute.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se370_gravity_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se370_gravity_02.sab.bytes
@@ -26505,6 +26423,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se430_missile_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se431_transfusion_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se431_transfusion_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se432_quicksand.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se433_agingmissile_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se433_agingmissile_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se434_rocketpunch_01.sab.bytes
@@ -26558,6 +26477,9 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se655_hitarrowyoichi_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se656_hitarrowartemis_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se656_hitarrowartemis_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se657_hitwhipwhite.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se658_hitwhipyellow.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se659_hitwhipred.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se660_hitslashdowngreen.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se661_firaga.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se662_mindblast.sab.bytes
@@ -26581,6 +26503,8 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_613_scthrowstar_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_614_scthrowfuhmastar_01.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_614_scthrowfuhmastar_02.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_615_scthrowsoot_01.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_615_scthrowsoot_02.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_616_catch.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_617_acttimespace.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_battle_effect/SWAV_ff5_se_618_weaponwakeup.sab.bytes
@@ -26610,6 +26534,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_21.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_22.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_23.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_23b.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_24.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_25.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_26.win.mab.bytes
@@ -26654,7 +26579,6 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_65.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_66.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_67.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff5_bgm/SWAV_BGM_FF5_23b.win.mab.bytes
 
 - `ff5_se_assets_all_15f396781755c0254db06ac63877ae80.bundle`
   - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se001_dead01.sab.bytes
@@ -26746,6 +26670,8 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se088_ramuh_item.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se089_catoblepas_item.sab.bytes
   - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se090_golem_item.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se091_jump_attack.sab.bytes
+  - Assets/GameAssets/Common/Res/Audio/ff5_se/SWAV_ff5_se092_jump_start.sab.bytes
 
 - `ff6_battle_effect_assets_all_dc8caa7b9e37a2aee647d9fe2f2e523c.bundle`
   - Assets/GameAssets/Common/Res/Audio/ff6_battle_effect/SWAV_ff6_se722_bushidragon_01.sab.bytes
@@ -33509,10 +33435,14 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Serial/Data/Message/system_zht.txt
 
 - `mn_ff4_009_assets_all_6b8485ab8336d5ec030d344fbd9e2e1a.bundle`
-  - pictures (shared)
+  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_009/MN_FF4_009_C00.png
+  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_009/MN_FF4_009_Shadow.png
 
 - `mn_ff4_049_assets_all_cf0c490e28854973a4047ac8c085ddea.bundle`
-  - pictures (shared)
+  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_049/MN_FF4_049_C00.png
+  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_049/MN_FF4_049_C01.png
+  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_049/MN_FF4_049_C02.png
+  - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF4_049/MN_FF4_049_Shadow.png
 
 - `mn_ff5_001_assets_all_0d59977b238aa370841956c42450862a.bundle`
   - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF5_001/MN_FF5_001_C00.png
@@ -34273,732 +34203,974 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - Assets/GameAssets/Serial/Res/Battle/Monster/MN_FF5_999/MN_FF5_999_C00.png
 
 - `mo_ff4_b001_c00_assets_all_0fa4a2c11104cb4b792f91c1f42d1deb.bundle`
+  - 1 pictures (mo_ff4_b001_c00)
   - pictures (shared)
 
 - `mo_ff4_b002_c00_assets_all_ad93933ff1f33054421dfb634db402f8.bundle`
+  - 1 pictures (mo_ff4_b002_c00)
   - pictures (shared)
 
 - `mo_ff4_b003_c00_assets_all_3482970e61148175e50cf957179aa9f2.bundle`
+  - 5 pictures (mo_ff4_b003_c00)
   - pictures (shared)
 
 - `mo_ff4_b004_c00_assets_all_1acaeaead894ea4af303323b42bb60e7.bundle`
+  - 1 pictures (mo_ff4_b004_c00)
   - pictures (shared)
 
 - `mo_ff4_b005_c00_assets_all_27069b8b3368604a1b6fa7d7c0e2e616.bundle`
+  - 1 pictures (mo_ff4_b005_c00)
   - pictures (shared)
 
 - `mo_ff4_b006_c00_assets_all_e5ab0ab4fe1de885f25029bbc88fb9cd.bundle`
+  - 6 pictures (mo_ff4_b006_c00)
   - pictures (shared)
 
 - `mo_ff4_b006_c01_assets_all_8229cb57f4636627f622c7696a1d7fc8.bundle`
+  - 6 pictures (mo_ff4_b006_c01)
   - pictures (shared)
 
 - `mo_ff4_b006_c02_assets_all_dd4ed61d72e5f85986488085dd159d3c.bundle`
+  - 6 pictures (mo_ff4_b006_c02)
   - pictures (shared)
 
 - `mo_ff4_b007_c00_assets_all_e06f59a7e370f0e00b2166e906045f57.bundle`
+  - 1 pictures (mo_ff4_b007_c00)
   - pictures (shared)
 
 - `mo_ff4_b008_c00_assets_all_07339436a4c23cb398743cfe4d521cdc.bundle`
+  - 6 pictures (mo_ff4_b008_c00)
   - pictures (shared)
 
 - `mo_ff4_b009_c00_assets_all_8bc4ddf8e6a50c72d1fea253eb8d2d72.bundle`
+  - 1 pictures (mo_ff4_b009_c00)
   - pictures (shared)
 
 - `mo_ff4_b010_c00_assets_all_2ef8d9ae752f493229bfcf45451e0877.bundle`
+  - 2 pictures (mo_ff4_b010_c00)
   - pictures (shared)
 
 - `mo_ff4_b011_c00_assets_all_23f0cf38323ad9ef5d41ffa619bdc188.bundle`
+  - 1 pictures (mo_ff4_b011_c00)
   - pictures (shared)
 
 - `mo_ff4_b012_c00_assets_all_91674bcebc948eadb3030977f6dcebec.bundle`
+  - 1 pictures (mo_ff4_b012_c00)
   - pictures (shared)
 
 - `mo_ff4_b013_c00_assets_all_6a0af0d5f98b47a68d71360858711029.bundle`
+  - 1 pictures (mo_ff4_b013_c00)
   - pictures (shared)
 
 - `mo_ff4_b014_c00_assets_all_b01d5c505d02d9dab68796f42699ffcd.bundle`
+  - 1 pictures (mo_ff4_b014_c00)
   - pictures (shared)
 
 - `mo_ff4_b015_c00_assets_all_3043b57071535dc999068b86a7a3e74d.bundle`
+  - 1 pictures (mo_ff4_b015_c00)
   - pictures (shared)
 
 - `mo_ff4_b016_c00_assets_all_4d62e39dc571a5cbe3d3c95e413238f2.bundle`
+  - 1 pictures (mo_ff4_b016_c00)
   - pictures (shared)
 
 - `mo_ff4_b017_c00_assets_all_e8ae48d7868eed61f37a235454cc63d9.bundle`
+  - 2 pictures (mo_ff4_b017_c00)
   - pictures (shared)
 
 - `mo_ff4_b018_c00_assets_all_f7995bd678826a1c617001f6b670f1e8.bundle`
+  - 2 pictures (mo_ff4_b018_c00)
   - pictures (shared)
 
 - `mo_ff4_b019_c00_assets_all_232e6cfea5301166f3a7af4510069e51.bundle`
+  - 1 pictures (mo_ff4_b019_c00)
   - pictures (shared)
 
 - `mo_ff4_b020_c00_assets_all_06078f430faca722c7ca34552bbfd81e.bundle`
+  - 1 pictures (mo_ff4_b020_c00)
   - pictures (shared)
 
 - `mo_ff4_b021_c00_assets_all_f5c63004ba1374b576497717106f75c6.bundle`
+  - 1 pictures (mo_ff4_b021_c00)
   - pictures (shared)
 
 - `mo_ff4_b022_c00_assets_all_71786e98954e1b4844523148b9f9627f.bundle`
+  - 2 pictures (mo_ff4_b022_c00)
   - pictures (shared)
 
 - `mo_ff4_b023_c00_assets_all_d2808ab294b550389dc229fdbaf0cc2f.bundle`
+  - 1 pictures (mo_ff4_b023_c00)
   - pictures (shared)
 
 - `mo_ff4_b024_c00_assets_all_09e64e4202ecdcdc207f90be164ab3a2.bundle`
+  - 2 pictures (mo_ff4_b024_c00)
   - pictures (shared)
 
 - `mo_ff4_b024_c01_assets_all_169084d3186cb2661911c79a4c23693a.bundle`
+  - 2 pictures (mo_ff4_b024_c01)
   - pictures (shared)
 
 - `mo_ff4_b024_c02_assets_all_12d84fa0c54ceaaabe35a26bcbdbff81.bundle`
+  - 2 pictures (mo_ff4_b024_c02)
   - pictures (shared)
 
 - `mo_ff4_b025_c00_assets_all_614e577c86b93461efb8b509cb5c60bd.bundle`
+  - 1 pictures (mo_ff4_b025_c00)
   - pictures (shared)
 
 - `mo_ff4_b025_c01_assets_all_13bcc2ea3ff74ec99084881264e3e017.bundle`
+  - 1 pictures (mo_ff4_b025_c01)
   - pictures (shared)
 
 - `mo_ff4_b025_c02_assets_all_353244037626190b2482b7f464604d0a.bundle`
+  - 1 pictures (mo_ff4_b025_c02)
   - pictures (shared)
 
 - `mo_ff4_b026_c00_assets_all_3450d692008ae0000bda4a3b138bab4f.bundle`
+  - 2 pictures (mo_ff4_b026_c00)
   - pictures (shared)
 
 - `mo_ff4_b027_c00_assets_all_a3f049f3e6964dc2722066a65d966743.bundle`
+  - 2 pictures (mo_ff4_b027_c00)
   - pictures (shared)
 
 - `mo_ff4_b028_c00_assets_all_d4c847e045998875092ee45ded8a4cb8.bundle`
+  - 1 pictures (mo_ff4_b028_c00)
   - pictures (shared)
 
 - `mo_ff4_b029_c00_assets_all_386ebacbd93afa31581f63c7172fe01d.bundle`
+  - 20 pictures (mo_ff4_b029_c00)
   - pictures (shared)
 
 - `mo_ff4_b030_c00_assets_all_038694ed0e557954d1a04ded08f8b64e.bundle`
+  - 3 pictures (mo_ff4_b030_c00)
   - pictures (shared)
 
 - `mo_ff4_b031_c00_assets_all_6b489f61aae7fdd4128cc1ef4ba7c476.bundle`
+  - 1 pictures (mo_ff4_b031_c00)
   - pictures (shared)
 
 - `mo_ff4_b032_c00_assets_all_4318141ca864d979a53ee0dd9ef8749f.bundle`
+  - 1 pictures (mo_ff4_b032_c00)
   - pictures (shared)
 
 - `mo_ff4_b033_c00_assets_all_b028178b7fd40a7d812d05c239145a73.bundle`
+  - 1 pictures (mo_ff4_b033_c00)
   - pictures (shared)
 
 - `mo_ff4_b034_c00_assets_all_8100daf9a09f81844dbbe0ff81822524.bundle`
+  - 1 pictures (mo_ff4_b034_c00)
   - pictures (shared)
 
 - `mo_ff4_b035_c00_assets_all_7fe6b02da256d60c0a2a636013079b61.bundle`
+  - 1 pictures (mo_ff4_b035_c00)
   - pictures (shared)
 
 - `mo_ff4_b036_c00_assets_all_03c8e197c3d7af0648ca50ba8b145b3a.bundle`
+  - 2 pictures (mo_ff4_b036_c00)
   - pictures (shared)
 
 - `mo_ff4_b037_c00_assets_all_07423ae7efdef11f47783efb6ba59f22.bundle`
+  - 1 pictures (mo_ff4_b037_c00)
   - pictures (shared)
 
 - `mo_ff4_b038_c00_assets_all_f98d864c5dac8ffe855982508b6403f0.bundle`
+  - 1 pictures (mo_ff4_b038_c00)
   - pictures (shared)
 
 - `mo_ff4_b039_c00_assets_all_a371436978e9d9c9f262e1f8c0eb5b83.bundle`
+  - 2 pictures (mo_ff4_b039_c00)
   - pictures (shared)
 
 - `mo_ff4_b039_c01_assets_all_b32791352861a0e3fa7e5744585008a8.bundle`
+  - 2 pictures (mo_ff4_b039_c01)
   - pictures (shared)
 
 - `mo_ff4_b039_c02_assets_all_fb39647256329362b35f2065c9a41b57.bundle`
+  - 2 pictures (mo_ff4_b039_c02)
   - pictures (shared)
 
 - `mo_ff4_b040_c00_assets_all_fe75caf6728b19cc1534cdc6433dd622.bundle`
+  - 2 pictures (mo_ff4_b040_c00)
   - pictures (shared)
 
 - `mo_ff4_b041_c00_assets_all_c0e41f0978f4308eadfb21c076007933.bundle`
+  - 2 pictures (mo_ff4_b041_c00)
   - pictures (shared)
 
 - `mo_ff4_b042_c00_assets_all_5983b7ad3a90c39779140f45f7800745.bundle`
+  - 2 pictures (mo_ff4_b042_c00)
   - pictures (shared)
 
 - `mo_ff4_b043_c00_assets_all_c8d88f2c2677dc9ce0f7d90b45870d36.bundle`
+  - 2 pictures (mo_ff4_b043_c00)
   - pictures (shared)
 
 - `mo_ff4_b044_c00_assets_all_c2d662282c839fd203d2754954464aaa.bundle`
+  - 1 pictures (mo_ff4_b044_c00)
   - pictures (shared)
 
 - `mo_ff4_b045_c00_assets_all_14b4f387710397b3587b0a13e68e9cc6.bundle`
+  - 1 pictures (mo_ff4_b045_c00)
   - pictures (shared)
 
 - `mo_ff4_b046_c00_assets_all_1f8a666c7950e146bc076b0b97191894.bundle`
+  - 1 pictures (mo_ff4_b046_c00)
   - pictures (shared)
 
 - `mo_ff4_b047_c00_assets_all_66afe5b3ef118b75b90a022f4e18f947.bundle`
+  - 2 pictures (mo_ff4_b047_c00)
   - pictures (shared)
 
 - `mo_ff4_b048_c00_assets_all_f92f7a554ee058793e96057afd8b5487.bundle`
+  - 1 pictures (mo_ff4_b048_c00)
   - pictures (shared)
 
 - `mo_ff4_b049_c00_assets_all_f84443d3e97b8b7ad05dd7591af2d6f8.bundle`
+  - 1 pictures (mo_ff4_b049_c00)
   - pictures (shared)
 
 - `mo_ff4_b050_c00_assets_all_c8556001157b8b8ceb74542a3f425896.bundle`
+  - 1 pictures (mo_ff4_b050_c00)
   - pictures (shared)
 
 - `mo_ff4_b051_c00_assets_all_51fefa2c3d69ed13f659b4cec29b3152.bundle`
+  - 1 pictures (mo_ff4_b051_c00)
   - pictures (shared)
 
 - `mo_ff4_b052_c00_assets_all_6e9baa337127bf457f5ea8b5daa352d3.bundle`
+  - 1 pictures (mo_ff4_b052_c00)
   - pictures (shared)
 
 - `mo_ff4_b053_c00_assets_all_6d95891584d29a82e9c578e680e77a49.bundle`
+  - 1 pictures (mo_ff4_b053_c00)
   - pictures (shared)
 
 - `mo_ff4_b054_c00_assets_all_2e2b814b2edd636c2d99a993492a4427.bundle`
+  - 17 pictures (mo_ff4_b054_c00)
   - pictures (shared)
 
 - `mo_ff4_e001_c00_assets_all_43290bbbcdb2b0fa90da7c5ad647dc0c.bundle`
+  - 3 pictures (mo_ff4_e001_c00)
   - pictures (shared)
 
 - `mo_ff4_e002_c00_assets_all_c86592d21ccba464085d5d62f2ae5259.bundle`
+  - 2 pictures (mo_ff4_e002_c00)
   - pictures (shared)
 
 - `mo_ff4_e003_c00_assets_all_ec800f12ec532855e23ab87a85bf6d3f.bundle`
+  - 2 pictures (mo_ff4_e003_c00)
   - pictures (shared)
 
 - `mo_ff4_e004_c00_assets_all_deac0332cbb6d05456369f285db0f0b5.bundle`
+  - 2 pictures (mo_ff4_e004_c00)
   - pictures (shared)
 
 - `mo_ff4_e005_c00_assets_all_e61bd3b0b704bba070e48eb6ca7470ef.bundle`
+  - 3 pictures (mo_ff4_e005_c00)
   - pictures (shared)
 
 - `mo_ff4_e006_c00_assets_all_be4766d54e123bee7cccebe3f4898d02.bundle`
+  - 2 pictures (mo_ff4_e006_c00)
   - pictures (shared)
 
 - `mo_ff4_e007_c00_assets_all_d2a6d3cf3973db2d6e28919fb4866873.bundle`
+  - 4 pictures (mo_ff4_e007_c00)
   - pictures (shared)
 
 - `mo_ff4_e007_c01_assets_all_d48485fa571b71d87b83f92e561d5031.bundle`
+  - 4 pictures (mo_ff4_e007_c01)
   - pictures (shared)
 
 - `mo_ff4_e007_c02_assets_all_5ffb1f333fc857f3704387fa22ad0695.bundle`
+  - 4 pictures (mo_ff4_e007_c02)
   - pictures (shared)
 
 - `mo_ff4_e008_c00_assets_all_1a94f9a6cd5c01101b15ece234b90e7b.bundle`
+  - 4 pictures (mo_ff4_e008_c00)
   - pictures (shared)
 
 - `mo_ff4_e009_c00_assets_all_87a0944c0c4235ef3fe0070b734816fc.bundle`
+  - 3 pictures (mo_ff4_e009_c00)
   - pictures (shared)
 
 - `mo_ff4_e010_c00_assets_all_945e58dd5bc89d459142343c6ef6932b.bundle`
+  - 3 pictures (mo_ff4_e010_c00)
   - pictures (shared)
 
 - `mo_ff4_e011_c00_assets_all_3ec914e7a96fa042ad772772474891eb.bundle`
+  - 2 pictures (mo_ff4_e011_c00)
   - pictures (shared)
 
 - `mo_ff4_e012_c00_assets_all_d748b906074c858f1ea845341c4aa48a.bundle`
+  - 1 pictures (mo_ff4_e012_c00)
   - pictures (shared)
 
 - `mo_ff4_e013_c00_assets_all_05e80a4b75d062ae46ae637a7f3c50e6.bundle`
+  - 2 pictures (mo_ff4_e013_c00)
   - pictures (shared)
 
 - `mo_ff4_e014_c00_assets_all_b31869608291d2c26ac53fc8ac3b15db.bundle`
+  - 2 pictures (mo_ff4_e014_c00)
   - pictures (shared)
 
 - `mo_ff4_e015_c00_assets_all_e371867a6b70e97c0f8cb5821b372586.bundle`
+  - 2 pictures (mo_ff4_e015_c00)
   - pictures (shared)
 
 - `mo_ff4_e016_c00_assets_all_9f17673dfafe382ec9b6ba71a9c98954.bundle`
+  - 2 pictures (mo_ff4_e016_c00)
   - pictures (shared)
 
 - `mo_ff4_e017_c00_assets_all_9028f0337469beaa2379b73fe599752a.bundle`
+  - 2 pictures (mo_ff4_e017_c00)
   - pictures (shared)
 
 - `mo_ff4_e018_c00_assets_all_ae6493edcd5fd1856e427683f8b73f23.bundle`
+  - 2 pictures (mo_ff4_e018_c00)
   - pictures (shared)
 
 - `mo_ff4_e019_c00_assets_all_7b681ad04d9738ab807a8d6dd2b5acb3.bundle`
+  - 5 pictures (mo_ff4_e019_c00)
   - pictures (shared)
 
 - `mo_ff4_e020_c00_assets_all_02f3fe8c92085436848df04472512421.bundle`
+  - 4 pictures (mo_ff4_e020_c00)
   - pictures (shared)
 
 - `mo_ff4_e021_c00_assets_all_248381a448b178b4aaa9956c054d12d0.bundle`
+  - 10 pictures (mo_ff4_e021_c00)
   - pictures (shared)
 
 - `mo_ff4_n001_c00_assets_all_d11294fb99e69136be7fe866870f599d.bundle`
+  - 10 pictures (mo_ff4_n001_c00)
   - pictures (shared)
 
 - `mo_ff4_n002_c00_assets_all_2fa4b0397fb8674a20c07e51ca4767d2.bundle`
+  - 10 pictures (mo_ff4_n002_c00)
   - pictures (shared)
 
 - `mo_ff4_n003_c00_assets_all_39781b8d3ef00004dbf18c29d51d2cca.bundle`
+  - 6 pictures (mo_ff4_n003_c00)
   - pictures (shared)
 
 - `mo_ff4_n003_c01_assets_all_3abf8b40f98fdfaeba7246cbfcf2df79.bundle`
+  - 6 pictures (mo_ff4_n003_c01)
   - pictures (shared)
 
 - `mo_ff4_n003_c02_assets_all_02ce50bf090e9138d71193194f337c79.bundle`
+  - 6 pictures (mo_ff4_n003_c02)
   - pictures (shared)
 
 - `mo_ff4_n004_c00_assets_all_364a1c80e6233a61bc50df6fb5130c06.bundle`
+  - 6 pictures (mo_ff4_n004_c00)
   - pictures (shared)
 
 - `mo_ff4_n004_c01_assets_all_9169e4f75349281a37ead36daeb52aa2.bundle`
+  - 8 pictures (mo_ff4_n004_c01)
   - pictures (shared)
 
 - `mo_ff4_n004_c02_assets_all_952a731262386e8e99297d9bd9303276.bundle`
+  - 6 pictures (mo_ff4_n004_c02)
   - pictures (shared)
 
 - `mo_ff4_n005_c00_assets_all_aa4d0d9ef27e280bdf3fad904491d81d.bundle`
+  - 6 pictures (mo_ff4_n005_c00)
   - pictures (shared)
 
 - `mo_ff4_n005_c01_assets_all_1c0c826eab9dcd2a5abe9b636ed7fc40.bundle`
+  - 6 pictures (mo_ff4_n005_c01)
   - pictures (shared)
 
 - `mo_ff4_n005_c02_assets_all_9289a881061cc9d27d90b8f9afcc1fba.bundle`
+  - 6 pictures (mo_ff4_n005_c02)
   - pictures (shared)
 
 - `mo_ff4_n006_c00_assets_all_5c9dc3980f8e19ecc965c89992b6a957.bundle`
+  - 6 pictures (mo_ff4_n006_c00)
   - pictures (shared)
 
 - `mo_ff4_n006_c01_assets_all_8a2e360344dea039d2bed56f4e8d9fe6.bundle`
+  - 6 pictures (mo_ff4_n006_c01)
   - pictures (shared)
 
 - `mo_ff4_n006_c02_assets_all_9bdb00ea5c86f80e1f2c8fae5a8d48ba.bundle`
+  - 6 pictures (mo_ff4_n006_c02)
   - pictures (shared)
 
 - `mo_ff4_n007_c00_assets_all_194390bc44df5c641311564bedbfbe4c.bundle`
+  - 2 pictures (mo_ff4_n007_c00)
   - pictures (shared)
 
 - `mo_ff4_n007_c01_assets_all_0d8437b823ad5caa674a02e0b414fb4f.bundle`
+  - 2 pictures (mo_ff4_n007_c01)
   - pictures (shared)
 
 - `mo_ff4_n007_c02_assets_all_237cacab389e225374861febb9f0d018.bundle`
+  - 2 pictures (mo_ff4_n007_c02)
   - pictures (shared)
 
 - `mo_ff4_n008_c00_assets_all_fdcb4123fbb01c3883d894381ee18b50.bundle`
+  - 1 pictures (mo_ff4_n008_c00)
   - pictures (shared)
 
 - `mo_ff4_n008_c01_assets_all_f4399d5724279b57665341abcf2b5519.bundle`
+  - 1 pictures (mo_ff4_n008_c01)
   - pictures (shared)
 
 - `mo_ff4_n008_c02_assets_all_8a7e1dd4a76af6e6ce98eef0c476def6.bundle`
+  - 1 pictures (mo_ff4_n008_c02)
   - pictures (shared)
 
 - `mo_ff4_n009_c00_assets_all_948e174fccebd521f261e28b20216ebe.bundle`
+  - 6 pictures (mo_ff4_n009_c00)
   - pictures (shared)
 
 - `mo_ff4_n009_c01_assets_all_7c7b9fe7a3152e794f8c9506c54a032b.bundle`
+  - 6 pictures (mo_ff4_n009_c01)
   - pictures (shared)
 
 - `mo_ff4_n009_c02_assets_all_06ebe0c6ff9562b15bed9842ec7c94e0.bundle`
+  - 6 pictures (mo_ff4_n009_c02)
   - pictures (shared)
 
 - `mo_ff4_n010_c00_assets_all_4d0e834f735b68a67bb79351089718fe.bundle`
+  - 6 pictures (mo_ff4_n010_c00)
   - pictures (shared)
 
 - `mo_ff4_n010_c01_assets_all_5872aa095661edccc27b23f141ba21e4.bundle`
+  - 6 pictures (mo_ff4_n010_c01)
   - pictures (shared)
 
 - `mo_ff4_n010_c02_assets_all_9750ccfcf5f6b06ff73c3e6948543951.bundle`
+  - 6 pictures (mo_ff4_n010_c02)
   - pictures (shared)
 
 - `mo_ff4_n011_c00_assets_all_3a52d3d18d9848b312c29e6f071e83a1.bundle`
+  - 6 pictures (mo_ff4_n011_c00)
   - pictures (shared)
 
 - `mo_ff4_n011_c01_assets_all_b1593c4d661d61d4837041f22bae7455.bundle`
+  - 6 pictures (mo_ff4_n011_c01)
   - pictures (shared)
 
 - `mo_ff4_n011_c02_assets_all_33f0eca4dcd1666d53e9cec7bd911b8b.bundle`
+  - 6 pictures (mo_ff4_n011_c02)
   - pictures (shared)
 
 - `mo_ff4_n011_c03_assets_all_ad0c82f23216daabdd07d6641b83d6c3.bundle`
+  - 6 pictures (mo_ff4_n011_c03)
   - pictures (shared)
 
 - `mo_ff4_n011_c04_assets_all_dc184db4e140b194e4a6f4f5a11c10ff.bundle`
+  - 6 pictures (mo_ff4_n011_c04)
   - pictures (shared)
 
 - `mo_ff4_n011_c05_assets_all_4fd38dabbabfbe2dfede59cf0bdea4f0.bundle`
+  - 6 pictures (mo_ff4_n011_c05)
   - pictures (shared)
 
 - `mo_ff4_n012_c00_assets_all_6913be02f6448e7496f6bd76a73dc7ce.bundle`
+  - 6 pictures (mo_ff4_n012_c00)
   - pictures (shared)
 
 - `mo_ff4_n012_c01_assets_all_1f3383a98cdd454c7ad5f43352a18675.bundle`
+  - 6 pictures (mo_ff4_n012_c01)
   - pictures (shared)
 
 - `mo_ff4_n012_c02_assets_all_7946a7a0592d2b8c75aba298462808aa.bundle`
+  - 6 pictures (mo_ff4_n012_c02)
   - pictures (shared)
 
 - `mo_ff4_n013_c00_assets_all_252726da62cb994853a3f2f1e1ee8966.bundle`
+  - 6 pictures (mo_ff4_n013_c00)
   - pictures (shared)
 
 - `mo_ff4_n013_c01_assets_all_aad2d0b702bfe22f35c30d289cdfb687.bundle`
   - pictures (shared)
 
 - `mo_ff4_n013_c02_assets_all_1b85b6f6f4f8c933ddad8abdc51f4663.bundle`
+  - 6 pictures (mo_ff4_n013_c02)
   - pictures (shared)
 
 - `mo_ff4_n013_c03_assets_all_9f3fe29fe79b2665bec01ccef8f5bb33.bundle`
+  - 6 pictures (mo_ff4_n013_c03)
   - pictures (shared)
 
 - `mo_ff4_n013_c04_assets_all_ee36181270aa7456ffa17694248c2cbf.bundle`
+  - 6 pictures (mo_ff4_n013_c04)
   - pictures (shared)
 
 - `mo_ff4_n013_c05_assets_all_36bb61af87b825d99e74f571044928e8.bundle`
+  - 6 pictures (mo_ff4_n013_c05)
   - pictures (shared)
 
 - `mo_ff4_n013_c06_assets_all_ddb4de9f3e01b21f8354cee3da52ad6d.bundle`
+  - 6 pictures (mo_ff4_n013_c06)
   - pictures (shared)
 
 - `mo_ff4_n013_c07_assets_all_b3d9c454b6e35502aba68e1c1df485bd.bundle`
+  - 6 pictures (mo_ff4_n013_c07)
   - pictures (shared)
 
 - `mo_ff4_n014_c00_assets_all_dfec3d108f927be981d53682227840b1.bundle`
+  - 2 pictures (mo_ff4_n014_c00)
   - pictures (shared)
 
 - `mo_ff4_n014_c01_assets_all_ae1751c5c68b5618699c114ac8cd82b8.bundle`
+  - 2 pictures (mo_ff4_n014_c01)
   - pictures (shared)
 
 - `mo_ff4_n014_c02_assets_all_9eaf09ff26d51a023c7f6647b26650d9.bundle`
+  - 2 pictures (mo_ff4_n014_c02)
   - pictures (shared)
 
 - `mo_ff4_n015_c00_assets_all_e7fc516a9fd32a155a71fa45973e75b1.bundle`
+  - 6 pictures (mo_ff4_n015_c00)
   - pictures (shared)
 
 - `mo_ff4_n016_c00_assets_all_a5f195a54971dc753f94b7ceb5d82a5c.bundle`
+  - 2 pictures (mo_ff4_n016_c00)
   - pictures (shared)
 
 - `mo_ff4_n017_c00_assets_all_c52b8fb41a61ea0137e7ea581655f4f3.bundle`
+  - 6 pictures (mo_ff4_n017_c00)
   - pictures (shared)
 
 - `mo_ff4_n018_c00_assets_all_73536f17ba9e4e0f54384fbbb62b852e.bundle`
+  - 2 pictures (mo_ff4_n018_c00)
   - pictures (shared)
 
 - `mo_ff4_n018_c01_assets_all_14d81aec7d8797d2f254f28db7c48c83.bundle`
+  - 2 pictures (mo_ff4_n018_c01)
   - pictures (shared)
 
 - `mo_ff4_n018_c02_assets_all_1b11a415fb67fae49725e94b5477b17d.bundle`
+  - 2 pictures (mo_ff4_n018_c02)
   - pictures (shared)
 
 - `mo_ff4_n019_c00_assets_all_dab285c1d55eacd08eabf85c49b6f447.bundle`
+  - 6 pictures (mo_ff4_n019_c00)
   - pictures (shared)
 
 - `mo_ff4_n019_c01_assets_all_b7c9d6ac59b2361d1089fa771aa54f98.bundle`
+  - 7 pictures (mo_ff4_n019_c01)
   - pictures (shared)
 
 - `mo_ff4_n020_c00_assets_all_d1d5aca72c948a32defacc8bd1707d07.bundle`
+  - 6 pictures (mo_ff4_n020_c00)
   - pictures (shared)
 
 - `mo_ff4_n021_c00_assets_all_a3ef3267c7a83e67ce33e486a0145b7c.bundle`
+  - 2 pictures (mo_ff4_n021_c00)
   - pictures (shared)
 
 - `mo_ff4_n022_c00_assets_all_a1686b7acfe75a537e639438399f817a.bundle`
+  - 4 pictures (mo_ff4_n022_c00)
   - pictures (shared)
 
 - `mo_ff4_n023_c00_assets_all_5ff1df7a6e7952b490406eeb827e41ac.bundle`
+  - 2 pictures (mo_ff4_n023_c00)
   - pictures (shared)
 
 - `mo_ff4_n024_c00_assets_all_456d075fdd995d4353e9fecd836cba0f.bundle`
+  - 6 pictures (mo_ff4_n024_c00)
   - pictures (shared)
 
 - `mo_ff4_n025_c00_assets_all_0140fe43f499e91695068012475d549d.bundle`
+  - 2 pictures (mo_ff4_n025_c00)
   - pictures (shared)
 
 - `mo_ff4_n026_c00_assets_all_22426257909e1837b834fb195cba6069.bundle`
+  - 1 pictures (mo_ff4_n026_c00)
   - pictures (shared)
 
 - `mo_ff4_n026_c01_assets_all_36e77fe2c989b38b552ad1f784e134e3.bundle`
+  - 1 pictures (mo_ff4_n026_c01)
   - pictures (shared)
 
 - `mo_ff4_n027_c00_assets_all_ccd4254fc50790050307f97c6ad40c58.bundle`
+  - 1 pictures (mo_ff4_n027_c00)
   - pictures (shared)
 
 - `mo_ff4_n028_c00_assets_all_86b6139ed6c2b284baa7db10936c0b09.bundle`
+  - 1 pictures (mo_ff4_n028_c00)
   - pictures (shared)
 
 - `mo_ff4_n029_c00_assets_all_7187db5faefff5732ff3d84dc1cf1f10.bundle`
+  - 2 pictures (mo_ff4_n029_c00)
   - pictures (shared)
 
 - `mo_ff4_n030_c00_assets_all_01b43a7cb5a214a114df27ac47cb8eaf.bundle`
+  - 6 pictures (mo_ff4_n030_c00)
   - pictures (shared)
 
 - `mo_ff4_n031_c00_assets_all_3776011ba6bd162f61c00f1a6fa78f4c.bundle`
+  - 2 pictures (mo_ff4_n031_c00)
   - pictures (shared)
 
 - `mo_ff4_n032_c00_assets_all_fa35a654c2b94e1ec97bbb220f0c6b71.bundle`
+  - 6 pictures (mo_ff4_n032_c00)
   - pictures (shared)
 
 - `mo_ff4_n032_c01_assets_all_ffff2a1ba1d1d1cecc03a8d0ce9b0d0c.bundle`
+  - 6 pictures (mo_ff4_n032_c01)
   - pictures (shared)
 
 - `mo_ff4_n033_c00_assets_all_88164535f4b97ca22af47f1c941e932e.bundle`
+  - 1 pictures (mo_ff4_n033_c00)
   - pictures (shared)
 
 - `mo_ff4_n034_c00_assets_all_105598909857e8c33d4ec1712e42f7a4.bundle`
+  - 2 pictures (mo_ff4_n034_c00)
   - pictures (shared)
 
 - `mo_ff4_n035_c00_assets_all_9f91bea5b35b5002411c84b7c84eab65.bundle`
+  - 2 pictures (mo_ff4_n035_c00)
   - pictures (shared)
 
 - `mo_ff4_n035_c01_assets_all_054afd77016a661b634fcd936c7c5830.bundle`
+  - 2 pictures (mo_ff4_n035_c01)
   - pictures (shared)
 
 - `mo_ff4_n036_c00_assets_all_ecee253722b7f56210afc36f5188086f.bundle`
+  - 1 pictures (mo_ff4_n036_c00)
   - pictures (shared)
 
 - `mo_ff4_n037_c00_assets_all_37abccf501d3aa20c7f76d6f06ef16bc.bundle`
+  - 1 pictures (mo_ff4_n037_c00)
   - pictures (shared)
 
 - `mo_ff4_n038_c00_assets_all_44e0f02837026e353685d669796062c2.bundle`
+  - 2 pictures (mo_ff4_n038_c00)
   - pictures (shared)
 
 - `mo_ff4_n038_c01_assets_all_8c859755d9514efcd534fb53194b78e7.bundle`
+  - 2 pictures (mo_ff4_n038_c01)
   - pictures (shared)
 
 - `mo_ff4_n039_c00_assets_all_43fe2af61e837c5be3c0433c7185cfb7.bundle`
+  - 2 pictures (mo_ff4_n039_c00)
   - pictures (shared)
 
 - `mo_ff4_n040_c00_assets_all_1c46ecab84554c282faebceb2a052b0c.bundle`
+  - 18 pictures (mo_ff4_n040_c00)
   - pictures (shared)
 
 - `mo_ff4_n041_c00_assets_all_5030c4af61f2492609d20fba6274db58.bundle`
+  - 6 pictures (mo_ff4_n041_c00)
   - pictures (shared)
 
 - `mo_ff4_n042_c00_assets_all_96113152844e170f18386d90e5c80e32.bundle`
+  - 15 pictures (mo_ff4_n042_c00)
   - pictures (shared)
 
 - `mo_ff4_n043_c00_assets_all_12212e225a9e47af7bb64d47ae4c929b.bundle`
+  - 16 pictures (mo_ff4_n043_c00)
   - pictures (shared)
 
 - `mo_ff4_n101_c00_assets_all_d1e31f3ecc3e325fcbd6f81c03c726a2.bundle`
+  - 7 pictures (mo_ff4_n101_c00)
   - pictures (shared)
 
 - `mo_ff4_n101_c01_assets_all_5f0f18a3308475bab4ac69a6b7e290d4.bundle`
+  - 7 pictures (mo_ff4_n101_c01)
   - pictures (shared)
 
 - `mo_ff4_n101_c02_assets_all_90362184b05f50a80d325ee4ef68093a.bundle`
+  - 7 pictures (mo_ff4_n101_c02)
   - pictures (shared)
 
 - `mo_ff4_n102_c00_assets_all_62eec9dc283152b04b7d2b3b6e87b36b.bundle`
+  - 6 pictures (mo_ff4_n102_c00)
   - pictures (shared)
 
 - `mo_ff4_n102_c01_assets_all_9aefea84d805b669ba0eb076ae010dd7.bundle`
+  - 6 pictures (mo_ff4_n102_c01)
   - pictures (shared)
 
 - `mo_ff4_n102_c02_assets_all_03c99ad09d62684d3f53ea0e9647d887.bundle`
+  - 6 pictures (mo_ff4_n102_c02)
   - pictures (shared)
 
 - `mo_ff4_n103_c00_assets_all_b66ea2f99b3250a305a47926e627bf3b.bundle`
+  - 9 pictures (mo_ff4_n103_c00)
   - pictures (shared)
 
 - `mo_ff4_n103_c01_assets_all_54a4195d0628907ec1622a6d2fc4a90c.bundle`
+  - 6 pictures (mo_ff4_n103_c01)
   - pictures (shared)
 
 - `mo_ff4_n103_c02_assets_all_327875bc3dd97a22987145b7aa7f4c5c.bundle`
+  - 6 pictures (mo_ff4_n103_c02)
   - pictures (shared)
 
 - `mo_ff4_n104_c00_assets_all_9e9809429b3274baf3b066db864ea4b2.bundle`
+  - 6 pictures (mo_ff4_n104_c00)
   - pictures (shared)
 
 - `mo_ff4_n104_c01_assets_all_0a0eb9820529cc11ebf69c6dec3dd39d.bundle`
+  - 6 pictures (mo_ff4_n104_c01)
   - pictures (shared)
 
 - `mo_ff4_n104_c02_assets_all_d340a500121ed8ade94b07c6c95029c2.bundle`
+  - 6 pictures (mo_ff4_n104_c02)
   - pictures (shared)
 
 - `mo_ff4_n104_c03_assets_all_03384ac6c253ebd28987098d1a9b28ab.bundle`
+  - 6 pictures (mo_ff4_n104_c03)
   - pictures (shared)
 
 - `mo_ff4_n104_c04_assets_all_d59b319bfd0f9f4f7b2edb69cec1848c.bundle`
+  - 6 pictures (mo_ff4_n104_c04)
   - pictures (shared)
 
 - `mo_ff4_n105_c00_assets_all_823bd70ef16a8be69a1fca08019ea380.bundle`
+  - 6 pictures (mo_ff4_n105_c00)
   - pictures (shared)
 
 - `mo_ff4_n105_c01_assets_all_0b46152de74cff95b0b96aa4fb0ccd37.bundle`
+  - 6 pictures (mo_ff4_n105_c01)
   - pictures (shared)
 
 - `mo_ff4_n105_c02_assets_all_84d4acc5d2b2519b53ab7e350b38f1d2.bundle`
+  - 6 pictures (mo_ff4_n105_c02)
   - pictures (shared)
 
 - `mo_ff4_n105_c03_assets_all_d8d73cfbbb4c73624ccfe6d9eb6be223.bundle`
+  - 6 pictures (mo_ff4_n105_c03)
   - pictures (shared)
 
 - `mo_ff4_n106_c00_assets_all_088a67ab7966da4653de2289c2899859.bundle`
+  - 6 pictures (mo_ff4_n106_c00)
   - pictures (shared)
 
 - `mo_ff4_n106_c01_assets_all_bcecaa25d8b63f6b436461fbaadb04e8.bundle`
+  - 6 pictures (mo_ff4_n106_c01)
   - pictures (shared)
 
 - `mo_ff4_n106_c02_assets_all_c1fc298060707ece0208405e5423cd71.bundle`
+  - 6 pictures (mo_ff4_n106_c02)
   - pictures (shared)
 
 - `mo_ff4_n107_c00_assets_all_955a4e3e7f68fea9441a7e73e32cc89a.bundle`
+  - 6 pictures (mo_ff4_n107_c00)
   - pictures (shared)
 
 - `mo_ff4_n107_c01_assets_all_8999741a1a3d8ab14121d027ec0b8121.bundle`
+  - 6 pictures (mo_ff4_n107_c01)
   - pictures (shared)
 
 - `mo_ff4_n107_c02_assets_all_50cab5ad33eb8aa33a0e7f56c398be48.bundle`
+  - 6 pictures (mo_ff4_n107_c02)
   - pictures (shared)
 
 - `mo_ff4_n109_c00_assets_all_21d6dfd095b43260fd91191cb33f68b1.bundle`
+  - 6 pictures (mo_ff4_n109_c00)
   - pictures (shared)
 
 - `mo_ff4_n109_c01_assets_all_a586ad1e455d7b8e67285f2287373f18.bundle`
+  - 6 pictures (mo_ff4_n109_c01)
   - pictures (shared)
 
 - `mo_ff4_n109_c02_assets_all_5ac698b35afd0e4ab70fd24ca95ccbc8.bundle`
+  - 6 pictures (mo_ff4_n109_c02)
   - pictures (shared)
 
 - `mo_ff4_n110_c00_assets_all_7613bcc54acf77d4e9dbe50818b7affb.bundle`
+  - 6 pictures (mo_ff4_n110_c00)
   - pictures (shared)
 
 - `mo_ff4_n110_c01_assets_all_f9787d7e34d815971071be31d1899ff5.bundle`
+  - 6 pictures (mo_ff4_n110_c01)
   - pictures (shared)
 
 - `mo_ff4_n112_c00_assets_all_1b940708d6657c94a9f16003b29cb2a2.bundle`
+  - 6 pictures (mo_ff4_n112_c00)
   - pictures (shared)
 
 - `mo_ff4_n112_c01_assets_all_28c65a424eff8e5b3a75e012c37a8a8e.bundle`
+  - 6 pictures (mo_ff4_n112_c01)
   - pictures (shared)
 
 - `mo_ff4_n112_c02_assets_all_a03402752951f0cfd28111b86c278b4b.bundle`
+  - 6 pictures (mo_ff4_n112_c02)
   - pictures (shared)
 
 - `mo_ff4_n114_c00_assets_all_249b36e29c5bf8d080182bfd21246c78.bundle`
+  - 6 pictures (mo_ff4_n114_c00)
   - pictures (shared)
 
 - `mo_ff4_n114_c01_assets_all_d1cebd09f32da097c755564a0e8fff36.bundle`
+  - 6 pictures (mo_ff4_n114_c01)
   - pictures (shared)
 
 - `mo_ff4_n114_c02_assets_all_0d96fe566575ee9148b5b9e5ad07b0f9.bundle`
+  - 6 pictures (mo_ff4_n114_c02)
   - pictures (shared)
 
 - `mo_ff4_n116_c00_assets_all_d8162a62b78eac08a5fb47501d076985.bundle`
+  - 6 pictures (mo_ff4_n116_c00)
   - pictures (shared)
 
 - `mo_ff4_n116_c01_assets_all_ea469cfb78373399844ccb9332d3ab5b.bundle`
+  - 6 pictures (mo_ff4_n116_c01)
   - pictures (shared)
 
 - `mo_ff4_n116_c02_assets_all_8dc4375d04993396febbae0e6c317b7d.bundle`
+  - 6 pictures (mo_ff4_n116_c02)
   - pictures (shared)
 
 - `mo_ff4_n116_c03_assets_all_aea6c3dcaabb295c1ee02c159f02bbd3.bundle`
+  - 6 pictures (mo_ff4_n116_c03)
   - pictures (shared)
 
 - `mo_ff4_n116_c04_assets_all_ad8ee6674db1306f34a529bcd9e74e36.bundle`
+  - 6 pictures (mo_ff4_n116_c04)
   - pictures (shared)
 
 - `mo_ff4_n117_c00_assets_all_d8fc3face745e87b5f75628ab53dfc32.bundle`
+  - 6 pictures (mo_ff4_n117_c00)
   - pictures (shared)
 
 - `mo_ff4_n117_c01_assets_all_6eaa0256ac5f129c421570c573bd4e0a.bundle`
+  - 8 pictures (mo_ff4_n117_c01)
   - pictures (shared)
 
 - `mo_ff4_n118_c00_assets_all_69575f3d5d91da97edd0ac3f92636911.bundle`
+  - 6 pictures (mo_ff4_n118_c00)
   - pictures (shared)
 
 - `mo_ff4_n118_c01_assets_all_1eb85b90415b350b6a207fc80fe7847c.bundle`
+  - 8 pictures (mo_ff4_n118_c01)
   - pictures (shared)
 
 - `mo_ff4_n120_c00_assets_all_156230b7e7b97d8c4b0f414f0236a6b3.bundle`
+  - 10 pictures (mo_ff4_n120_c00)
   - pictures (shared)
 
 - `mo_ff4_n120_c01_assets_all_ef06f8d34d9b5e4d640db2ff40ed40fe.bundle`
+  - 10 pictures (mo_ff4_n120_c01)
   - pictures (shared)
 
 - `mo_ff4_n120_c02_assets_all_0e49e6b941bf413f6e64ac6abaf88db5.bundle`
+  - 10 pictures (mo_ff4_n120_c02)
   - pictures (shared)
 
 - `mo_ff4_n120_c03_assets_all_08f0940fdd72bfe937f688194e74fc06.bundle`
+  - 10 pictures (mo_ff4_n120_c03)
   - pictures (shared)
 
 - `mo_ff4_n120_c04_assets_all_800188d1235738707a6c5c05509662cf.bundle`
+  - 10 pictures (mo_ff4_n120_c04)
   - pictures (shared)
 
 - `mo_ff4_n122_c00_assets_all_3d4691365c67917f39ac8aee853b3633.bundle`
+  - 10 pictures (mo_ff4_n122_c00)
   - pictures (shared)
 
 - `mo_ff4_n122_c01_assets_all_aad90287918d9222061601338ce44150.bundle`
+  - 10 pictures (mo_ff4_n122_c01)
   - pictures (shared)
 
 - `mo_ff4_n122_c02_assets_all_c7b11333c6459c928d4674cc8ef556c9.bundle`
+  - 10 pictures (mo_ff4_n122_c02)
   - pictures (shared)
 
 - `mo_ff4_n122_c03_assets_all_0788d4923f0ae6ef47d7532bbb6fca25.bundle`
+  - 10 pictures (mo_ff4_n122_c03)
   - pictures (shared)
 
 - `mo_ff4_p001_c00_assets_all_2a0cc4b07ff605487c687787809c569e.bundle`
+  - 10 pictures (mo_ff4_p001_c00)
   - pictures (shared)
 
 - `mo_ff4_p002_c00_assets_all_cfc75eed85c12ae64035d5f03d8a19d7.bundle`
+  - 12 pictures (mo_ff4_p002_c00)
   - pictures (shared)
 
 - `mo_ff4_p002_c01_assets_all_6ed1d6448752fd65cfbe0e95233bfb78.bundle`
+  - 12 pictures (mo_ff4_p002_c01)
   - pictures (shared)
 
 - `mo_ff4_p003_c00_assets_all_694f01f5cf0e63c18df59ead6152401b.bundle`
+  - 14 pictures (mo_ff4_p003_c00)
   - pictures (shared)
 
 - `mo_ff4_p004_c00_assets_all_9fdd66218e59f563faa5d9cc687adfa4.bundle`
+  - 10 pictures (mo_ff4_p004_c00)
   - pictures (shared)
 
 - `mo_ff4_p005_c00_assets_all_8b7150fface2fddd3e40047d7245baba.bundle`
+  - 10 pictures (mo_ff4_p005_c00)
   - pictures (shared)
 
 - `mo_ff4_p006_c00_assets_all_9ea0b0f28006b8961ae88c570a205804.bundle`
+  - 10 pictures (mo_ff4_p006_c00)
   - pictures (shared)
 
 - `mo_ff4_p007_c00_assets_all_fbb648d108d2b72e29e393714f679df4.bundle`
+  - 12 pictures (mo_ff4_p007_c00)
   - pictures (shared)
 
 - `mo_ff4_p008_c00_assets_all_32b9ffb0a3eb9a200a1217dfdfc35632.bundle`
+  - 10 pictures (mo_ff4_p008_c00)
   - pictures (shared)
 
 - `mo_ff4_p009_c00_assets_all_4f94abc897875aec736f6dae47369483.bundle`
+  - 10 pictures (mo_ff4_p009_c00)
   - pictures (shared)
 
 - `mo_ff4_p010_c00_assets_all_b156d9e2f4abc3ad95f17fa6a15f1bf6.bundle`
+  - 10 pictures (mo_ff4_p010_c00)
   - pictures (shared)
 
 - `mo_ff4_p011_c00_assets_all_6bb7c35d5d025f9d05d1cf6afa6a1502.bundle`
+  - 10 pictures (mo_ff4_p011_c00)
   - pictures (shared)
 
 - `mo_ff4_p012_c00_assets_all_41f6465282c3ecca3444029b6e5c6b0b.bundle`
+  - 10 pictures (mo_ff4_p012_c00)
   - pictures (shared)
 
 - `mo_ff4_p013_c00_assets_all_303dc0767d1106fe4dcf36a7c2177b4d.bundle`
+  - 12 pictures (mo_ff4_p013_c00)
   - pictures (shared)
 
 - `mo_ff4_p014_c00_assets_all_b0454deff23afe35239db8cf60826848.bundle`
+  - 10 pictures (mo_ff4_p014_c00)
   - pictures (shared)
 
 - `mo_ff4_v001_c00_assets_all_0328abdd28122734e22c933deef0784f.bundle`
+  - 6 pictures (mo_ff4_v001_c00)
   - pictures (shared)
 
 - `mo_ff4_v002_c00_assets_all_f4c39f6518fc8ad39eca4d9672642d55.bundle`
+  - 7 pictures (mo_ff4_v002_c00)
   - pictures (shared)
 
 - `mo_ff4_v003_c00_assets_all_787d4fb5e8a7b94c9ca219599288e624.bundle`
+  - 13 pictures (mo_ff4_v003_c00)
   - pictures (shared)
 
 - `mo_ff4_v003_c01_assets_all_0052c8ab1e252cc85f94bf0c993d32b2.bundle`
+  - 8 pictures (mo_ff4_v003_c01)
   - pictures (shared)
 
 - `mo_ff4_v004_c00_assets_all_b3d5483719ff3f359e4962f5024a082e.bundle`
+  - 17 pictures (mo_ff4_v004_c00)
   - pictures (shared)
 
 - `mo_ff4_v005_c00_assets_all_6a7889a99c05d65e5d9d23633753e434.bundle`
+  - 12 pictures (mo_ff4_v005_c00)
   - pictures (shared)
 
 - `mo_ff4_v006_c00_assets_all_b28c03bc6c3f47a7ffd7f2457b0f97f9.bundle`
+  - 11 pictures (mo_ff4_v006_c00)
   - pictures (shared)
 
 - `mo_ff4_v007_c00_assets_all_6b0345b46981d0007ee85002a4fef7b5.bundle`
+  - 11 pictures (mo_ff4_v007_c00)
   - pictures (shared)
 
 - `mo_ff5_b001_c00_assets_all_05439661767111abc913176db8d7503b.bundle`
@@ -36338,9 +36510,11 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff1_sh01_c00_assets_all_374579722b6059d7b4336231febd5132.bundle`
+  - 1 pictures (wp_ff1_sh01_c00)
   - pictures (shared)
 
 - `wp_ff5_ax00_c00_assets_all_134e0a1541f94fd7226740b1ed0a742e.bundle`
+  - 1 pictures (wp_ff5_ax00_c00)
   - pictures (shared)
 
 - `wp_ff5_ax00_c01_assets_all_e447224c6bf2ddb4a221b97297911008.bundle`
@@ -36372,6 +36546,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_be00_c00_assets_all_da56a480291a7016a4eda71aac4d2c79.bundle`
+  - 1 pictures (wp_ff5_be00_c00)
   - pictures (shared)
 
 - `wp_ff5_be00_c01_assets_all_3106796d666df6818154e77aa3e34c89.bundle`
@@ -36379,9 +36554,11 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_be01_c00_assets_all_5a018ec2100b622a8033a0add6af6f89.bundle`
+  - 1 pictures (wp_ff5_be01_c00)
   - pictures (shared)
 
 - `wp_ff5_be01_c01_assets_all_8477c154cfce146276985be072d05e9c.bundle`
+  - 1 pictures (wp_ff5_be01_c01)
   - pictures (shared)
 
 - `wp_ff5_bw00_c00_assets_all_ee9762a16619cbce033fa79343718526.bundle`
@@ -36389,6 +36566,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_bw00_c01_assets_all_6728e06db666a1d1eb24652cc0f3b092.bundle`
+  - 2 pictures (wp_ff5_bw00_c01)
   - pictures (shared)
 
 - `wp_ff5_bw00_c03_assets_all_0d738b177dabdb560fce6321ef1431d9.bundle`
@@ -36396,6 +36574,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_bw01_c00_assets_all_f7043224109df8706415e705357a56a5.bundle`
+  - 2 pictures (wp_ff5_bw01_c00)
   - pictures (shared)
 
 - `wp_ff5_bw01_c01_assets_all_130f23c5f19e7ffc06a75b05d042c9da.bundle`
@@ -36407,6 +36586,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_fa00_c01_assets_all_0403e2e97a3f87a7e951abc93b0a4641.bundle`
+  - 2 pictures (wp_ff5_fa00_c01)
   - pictures (shared)
 
 - `wp_ff5_ha00_c00_assets_all_000d9a13f50b9b09d82163055937a7e8.bundle`
@@ -36414,6 +36594,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_ha00_c01_assets_all_fb130a9dfe65c0e1212f247f459a438e.bundle`
+  - 1 pictures (wp_ff5_ha00_c01)
   - pictures (shared)
 
 - `wp_ff5_ha00_c02_assets_all_ccf6426f8ab44dbe3715c57f3a22752d.bundle`
@@ -36425,27 +36606,35 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_hm00_c01_assets_all_c7e82f8af1a4abe0b0b666c4b6c06574.bundle`
+  - 1 pictures (wp_ff5_hm00_c01)
   - pictures (shared)
 
 - `wp_ff5_ka00_c00_assets_all_197a022d27d150a18eb883d5552d3949.bundle`
+  - 2 pictures (wp_ff5_ka00_c00)
   - pictures (shared)
 
 - `wp_ff5_ka01_c00_assets_all_889accf98e80c16c704d27248eafe883.bundle`
+  - 2 pictures (wp_ff5_ka01_c00)
   - pictures (shared)
 
 - `wp_ff5_kn00_c00_assets_all_a42723692ea6206a016e6fb5b7d2e40e.bundle`
+  - 1 pictures (wp_ff5_kn00_c00)
   - pictures (shared)
 
 - `wp_ff5_kn00_c01_assets_all_9f18195295766b2261dc6c082544d2da.bundle`
+  - 1 pictures (wp_ff5_kn00_c01)
   - pictures (shared)
 
 - `wp_ff5_kn00_c02_assets_all_30bf0014a792859778e41a3255158086.bundle`
+  - 1 pictures (wp_ff5_kn00_c02)
   - pictures (shared)
 
 - `wp_ff5_kn00_c03_assets_all_91f0a6bc1a617a3f4f671148d383b158.bundle`
+  - 1 pictures (wp_ff5_kn00_c03)
   - pictures (shared)
 
 - `wp_ff5_kn01_c00_assets_all_68698b2ca9c754ba7de8a6b5d90f705b.bundle`
+  - 2 pictures (wp_ff5_kn01_c00)
   - pictures (shared)
 
 - `wp_ff5_pu00_c00_assets_all_a74fb10333e734fc58400cf7547e2a4a.bundle`
@@ -36457,15 +36646,19 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_ro00_c00_assets_all_d4744bccf2e410ee7bf209af8f09057c.bundle`
+  - 3 pictures (wp_ff5_ro00_c00)
   - pictures (shared)
 
 - `wp_ff5_ro00_c01_assets_all_9be2823cd5178852f0dcad25aada7f3f.bundle`
+  - 3 pictures (wp_ff5_ro00_c01)
   - pictures (shared)
 
 - `wp_ff5_ro00_c02_assets_all_2c03c10c1695d91aac3ac5e454e49569.bundle`
+  - 3 pictures (wp_ff5_ro00_c02)
   - pictures (shared)
 
 - `wp_ff5_ro00_c03_assets_all_10dcbcc3c82d7556433e74eda2b2ce02.bundle`
+  - 3 pictures (wp_ff5_ro00_c03)
   - pictures (shared)
 
 - `wp_ff5_ro00_c04_assets_all_8a92d2400485e1a13a667c066dd200da.bundle`
@@ -36505,6 +36698,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_st00_c00_assets_all_2744420f6c7f84206e819836d89b4382.bundle`
+  - 3 pictures (wp_ff5_st00_c00)
   - pictures (shared)
 
 - `wp_ff5_st00_c01_assets_all_dcbc876e30bbd75275b8a1c4c8defec3.bundle`
@@ -36520,9 +36714,11 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_sw00_c00_assets_all_58e6c060ea225bb1fbc5064b6fee8f41.bundle`
+  - 1 pictures (wp_ff5_sw00_c00)
   - pictures (shared)
 
 - `wp_ff5_sw00_c01_assets_all_a3253b440830aef97fafda7f5ad49ef6.bundle`
+  - 1 pictures (wp_ff5_sw00_c01)
   - pictures (shared)
 
 - `wp_ff5_sw01_c00_assets_all_9909b5e98bf1be809b7e60ad4604b910.bundle`
@@ -36530,12 +36726,15 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_sw02_c00_assets_all_d9a8a83917f9bcb82f33a8e2e32f02b7.bundle`
+  - 1 pictures (wp_ff5_sw02_c00)
   - pictures (shared)
 
 - `wp_ff5_sw03_c00_assets_all_398b9c9a2b2e58a67e485c56e6920bd1.bundle`
+  - 1 pictures (wp_ff5_sw03_c00)
   - pictures (shared)
 
 - `wp_ff5_sw04_c00_assets_all_1062e8f73880e226bf77ea9426ba09bf.bundle`
+  - 2 pictures (wp_ff5_sw04_c00)
   - pictures (shared)
 
 - `wp_ff5_sw05_c00_assets_all_66a311137600c7e1f2d7d6039334e7b5.bundle`
@@ -36547,6 +36746,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_sw06_c00_assets_all_6eb8d04b5ff2004b117106f73f742892.bundle`
+  - 2 pictures (wp_ff5_sw06_c00)
   - pictures (shared)
 
 - `wp_ff5_sw06_c01_assets_all_218de74dba2b4a08289cc6169fda08ab.bundle`
@@ -36554,6 +36754,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_sw07_c00_assets_all_58a307eb730d40e520cf7be8803fc42d.bundle`
+  - 2 pictures (wp_ff5_sw07_c00)
   - pictures (shared)
 
 - `wp_ff5_sw07_c01_assets_all_8142536e8e85bdb68e24c00299f2e55c.bundle`
@@ -36561,6 +36762,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_sw08_c00_assets_all_98613864f3aba7fd843e1101a68baf5c.bundle`
+  - 2 pictures (wp_ff5_sw08_c00)
   - pictures (shared)
 
 - `wp_ff5_th00_c00_assets_all_88ccc67cf759178135ab551bb2587fd1.bundle`
@@ -36572,6 +36774,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_th01_c00_assets_all_8107c3cdcda5fda0a489c859c2aae32f.bundle`
+  - 1 pictures (wp_ff5_th01_c00)
   - pictures (shared)
 
 - `wp_ff5_th01_c01_assets_all_75fbffba71892ccdb0f95836927fba63.bundle`
@@ -36579,6 +36782,7 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
   - pictures (shared)
 
 - `wp_ff5_th02_c00_assets_all_19565f24bfcc145f751f642242899441.bundle`
+  - 1 pictures (wp_ff5_th02_c00)
   - pictures (shared)
 
 - `wp_ff5_th03_c00_assets_all_352aa1666de73ca60111272d45b943a7.bundle`
@@ -36625,12 +36829,8 @@ Install folder `FINAL FANTASY V PR`, bundles in `FINAL FANTASY V_Data/StreamingA
 
 Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/StreamingAssets/aa/StandaloneWindows64/`.
 
-
 - `battle_assets_all_9f6f917cbafb496b153b89eb5ee17bd8.bundle`
   - Assets/GameAssets/Serial/Res/Chara/Battle/shadow_bt.png
-
-- `end_roll_assets_all_6d585b5044e063cc64a6f1c5f3f1b887.bundle`
-  - Assets/GameAssets/Serial/Res/EndRoll/op_staff_ja.txt
 
 - `battle_script_assets_all_d324779337d10824f4fb042faab0ca1f.bundle`
   - Assets/GameAssets/Serial/Res/Battle/BattleScript/sc_b_0011.json
@@ -40012,10 +40212,10 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
 
 - `encount_bossec_assets_all_340dfb7370a786b237fecf1ff8c6b952.bundle`
   - opening of a fight
-  - encount_bossec_ef_flash12_yn
   - encount_bossec_ef_ring02_yn
-  - encount_bossec_ef_bossgradation00_ny
   - encount_bossec_ef_flash13_yn
+  - encount_bossec_ef_flash12_yn
+  - encount_bossec_ef_bossgradation00_ny
 
 - `encount_dungeon_assets_all_72f7f7d6c9b1334f145380d459359444.bundle`
   - opening of a fight
@@ -40024,6 +40224,87 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
 
 - `encount_screenscale_assets_all_b13bce126a5e645916b3e99a161b27d6.bundle`
   - opening of a fight
+
+- `end_roll_assets_all_6d585b5044e063cc64a6f1c5f3f1b887.bundle`
+  - Assets/GameAssets/Serial/Res/EndRoll/op_staff_ja.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF6_sqex_dev.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF6_sqex_dev_01.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/01_FF6_sqex_dev_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/02_FF6_tose.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF6_sqex_01.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF6_sqex_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/03_FF6_sqex_03.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/04_FF6_sqex_02.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/05_FF6_art.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/06_FF6_tose_partner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/07_FF6_ptw_ja.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/08_FF6_sound.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/09_FF6_sqex_sea.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/10_FF6_sqex_see.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/11_FF6_ptw_uk.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/12_FF6_lhw.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/13_FF6_sqex_owner.txt
+  - Assets/GameAssets/Serial/Res/EndRoll/stuff_ja.txt
+
+- `fa_ff6_p001_assets_all_1827d924f42c8645dedc14e08364529f.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P001/Default_00.png
+
+- `fa_ff6_p002_assets_all_7aa36c82aba43e58d4d8a05243c26a73.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P002/Default_00.png
+
+- `fa_ff6_p003_assets_all_b703977eee928c3482adda7abdca9508.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P003/Default_00.png
+
+- `fa_ff6_p004_assets_all_a0153c2a9828fe95a0da4ed9ea74d565.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P004/Default_00.png
+
+- `fa_ff6_p005_assets_all_84caa11d3bb3d526084a34962eec9113.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P005/Default_00.png
+
+- `fa_ff6_p006_assets_all_3b64a666da3dfe230865bc5b8d5da818.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P006/Default_00.png
+
+- `fa_ff6_p007_assets_all_981e36a52df66395ace306246e59cc7d.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P007/Default_00.png
+
+- `fa_ff6_p008_assets_all_b62e99671e1662591d13b290fa0fca6f.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P008/Default_00.png
+
+- `fa_ff6_p009_assets_all_3b8c20f8de39e56b823b47936bf46b31.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P009/Default_00.png
+
+- `fa_ff6_p010_assets_all_00b20f026be79fffcfe405fc0ec3544a.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P010/Default_00.png
+
+- `fa_ff6_p011_assets_all_863690db557aadf49605aefb76952091.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P011/Default_00.png
+
+- `fa_ff6_p012_assets_all_c0d6bc3fe555dbba076c2edd03f4c1cf.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P012/Default_00.png
+
+- `fa_ff6_p013_assets_all_30dcc5a85c2da9ff7845edac2a466b14.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P013/Default_00.png
+
+- `fa_ff6_p014_assets_all_ba220cf23d6451f90c669ac50681d3db.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P014/Default_00.png
+
+- `fa_ff6_p015_assets_all_6ee528b41df35ea0a1b26ccaa23fc588.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P015/Default_00.png
+
+- `fa_ff6_p016_assets_all_9dd12f2caaa69e45f953c92d2f1c604c.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P016/Default_00.png
+
+- `fa_ff6_p017_assets_all_b6ebb63e6cab1943f2b71d52c32b3de3.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P017/Default_00.png
+
+- `fa_ff6_p019_assets_all_587c2b185e901c20ed253897503ef2a7.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P019/Default_00.png
+
+- `fa_ff6_p020_assets_all_00e401499aef2e13a341744a5d36a7f9.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P020/Default_00.png
+
+- `fa_ff6_p021_assets_all_1e999ac292f9756c0a6dcc0b25d6bdc1.bundle`
+  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P021/Default_00.png
 
 - `ff0_battle_effect_assets_all_a831671df2cd9dc617a2a8c40f9841cd.bundle`
   - 11 sounds (shared)
@@ -40518,6 +40799,9 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
 
 - `ff6_bgm_assets_all_2a6190d8b5232a0a02876b83e0f742cc.bundle`
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_01.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_01a.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_01b.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_01c.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_02.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_03.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_04.win.mab.bytes
@@ -40549,8 +40833,15 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_30.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_31.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32a.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32b.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32c.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_33.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34a.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34b.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34c.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34d.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_35.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_36.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_37.win.mab.bytes
@@ -40576,29 +40867,19 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_57.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_58.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_59.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_60.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_61.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_62.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_63.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_01a.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_01b.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_01c.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32a.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32b.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32c.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34a.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34b.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34c.win.mab.bytes
-  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_34d.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_59a.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_59b.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_59c.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_59d.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_59e.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_60.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_60a.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_60b.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_60a1.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_60a2.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_61.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_62.win.mab.bytes
+  - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_63.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_50b.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32b_DEU.win.mab.bytes
   - Assets/GameAssets/Serial/Res/Audio/ff6_bgm/SWAV_BGM_FF6_32b_ENG.win.mab.bytes
@@ -50932,63 +51213,3 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
 - `wp_ff6_th04_c00_assets_all_078f1a2a80dff0408e84b70057c8e7b9.bundle`
   - 1 pictures (wp_ff6_th04_c00)
   - pictures (shared)
-
-- `fa_ff6_p001_assets_all_1827d924f42c8645dedc14e08364529f.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P001/Default_00.png
-
-- `fa_ff6_p002_assets_all_7aa36c82aba43e58d4d8a05243c26a73.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P002/Default_00.png
-
-- `fa_ff6_p003_assets_all_b703977eee928c3482adda7abdca9508.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P003/Default_00.png
-
-- `fa_ff6_p004_assets_all_a0153c2a9828fe95a0da4ed9ea74d565.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P004/Default_00.png
-
-- `fa_ff6_p005_assets_all_84caa11d3bb3d526084a34962eec9113.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P005/Default_00.png
-
-- `fa_ff6_p006_assets_all_3b64a666da3dfe230865bc5b8d5da818.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P006/Default_00.png
-
-- `fa_ff6_p007_assets_all_981e36a52df66395ace306246e59cc7d.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P007/Default_00.png
-
-- `fa_ff6_p008_assets_all_b62e99671e1662591d13b290fa0fca6f.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P008/Default_00.png
-
-- `fa_ff6_p009_assets_all_3b8c20f8de39e56b823b47936bf46b31.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P009/Default_00.png
-
-- `fa_ff6_p010_assets_all_00b20f026be79fffcfe405fc0ec3544a.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P010/Default_00.png
-
-- `fa_ff6_p011_assets_all_863690db557aadf49605aefb76952091.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P011/Default_00.png
-
-- `fa_ff6_p012_assets_all_c0d6bc3fe555dbba076c2edd03f4c1cf.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P012/Default_00.png
-
-- `fa_ff6_p013_assets_all_30dcc5a85c2da9ff7845edac2a466b14.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P013/Default_00.png
-
-- `fa_ff6_p014_assets_all_ba220cf23d6451f90c669ac50681d3db.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P014/Default_00.png
-
-- `fa_ff6_p015_assets_all_6ee528b41df35ea0a1b26ccaa23fc588.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P015/Default_00.png
-
-- `fa_ff6_p016_assets_all_9dd12f2caaa69e45f953c92d2f1c604c.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P016/Default_00.png
-
-- `fa_ff6_p017_assets_all_b6ebb63e6cab1943f2b71d52c32b3de3.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P017/Default_00.png
-
-- `fa_ff6_p019_assets_all_587c2b185e901c20ed253897503ef2a7.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P019/Default_00.png
-
-- `fa_ff6_p020_assets_all_00e401499aef2e13a341744a5d36a7f9.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P020/Default_00.png
-
-- `fa_ff6_p021_assets_all_1e999ac292f9756c0a6dcc0b25d6bdc1.bundle`
-  - Assets/GameAssets/Serial/Res/Chara/Face/FA_FF6_P021/Default_00.png

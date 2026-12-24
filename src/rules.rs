@@ -86,8 +86,12 @@ pub struct Char {
     pub acc: i32,
     pub eva: i32,
     pub meva: i32,
-    /// Content ids: weapon, shield, body, head, arms.  0 = nothing.
-    pub gear: [i32; 5],
+    /// Content ids: weapon, shield, body, head, arms (FFVI: relic), and
+    /// FFVI's second relic.  0 = nothing.  Saves of five still load.
+    #[serde(deserialize_with = "gear_de")]
+    pub gear: [i32; 6],
+    /// FFVI: stands in the back row.
+    pub back: bool,
     pub charges: [i32; 8],
     pub max_charges: [i32; 8],
     /// Ability ids, three per level.
@@ -306,7 +310,7 @@ impl Char {
                 s.crit = self.lv;
             }
         }
-        for slot in 1..5 {
+        for slot in 1..6 {
             if let Kind::Armor(a) = d.kind(self.gear[slot]) {
                 s.def += d.i("armor", a, "defense");
                 s.eva += d.i("armor", a, "evasion_rate") - d.i("armor", a, "weight");
@@ -385,7 +389,7 @@ impl Char {
     /// Elements this equipment protects from.
     pub fn resists(&self, d: &Data) -> Vec<i32> {
         let mut v = Vec::new();
-        for s in 1..5 {
+        for s in 1..6 {
             if let Kind::Armor(a) = d.kind(self.gear[s]) {
                 v.extend(d.attributes(d.i("armor", a, "resistance_attribute")).into_iter().filter(|x| x.1 == 2).map(|x| x.0));
             }
@@ -393,7 +397,7 @@ impl Char {
         v
     }
     pub fn resists_cond(&self, d: &Data) -> Vec<i32> {
-        (1..5)
+        (1..6)
             .filter_map(|s| match d.kind(self.gear[s]) {
                 Kind::Armor(a) => Some(d.cond_group(d.i("armor", a, "resistance_condition"))),
                 _ => None,
@@ -568,7 +572,78 @@ pub fn is_empty_gear(d: &Data, content: i32) -> bool {
 /// Which slot a piece of equipment goes in.
 /// Whether this can go in that place.  FFIV's two hands each hold a weapon
 /// or a shield.
+/// FFVI's relics whose effect is the original's own code (the tables name
+/// them only in their descriptions): their armour rows.
+pub mod relic {
+    pub const EARRING: i32 = 98;
+    pub const GIGAS_GLOVE: i32 = 99;
+    pub const THIEFS_BRACER: i32 = 102;
+    pub const HEROS_RING: i32 = 104;
+    pub const HYPER_WRIST: i32 = 113;
+    pub const DRAGON_HORN: i32 = 120;
+    pub const MOLULUS_CHARM: i32 = 125;
+    pub const WARD_BANGLE: i32 = 126;
+    pub const ALARM_EARRING: i32 = 128;
+    pub const GALE_HAIRPIN: i32 = 129;
+    pub const SNIPER_EYE: i32 = 130;
+    pub const GROWTH_EGG: i32 = 131;
+    pub const TINTINNABULUM: i32 = 132;
+    pub const SPRINT_SHOES: i32 = 133;
+    /// `wear_function_group` function 62 values.
+    pub const GAUNTLET: i32 = 251;
+    pub const GENJI_GLOVE: i32 = 252;
+    pub const MASTERS_SCROLL: i32 = 253;
+    pub const MERIT_AWARD: i32 = 254;
+    pub const HP_HALF_MORE: i32 = 288;
+    pub const MP_HALF_MORE: i32 = 289;
+    pub const MP_HALF: i32 = 291;
+    pub const MP_ONE: i32 = 292;
+}
+impl Char {
+    /// FFVI: how many of this relic (armour row) the member wears.
+    pub fn wears(&self, d: &Data, armor: i32) -> usize {
+        if d.game != 6 {
+            return 0;
+        }
+        self.gear[4..].iter().filter(|&&g| d.kind(g) == Kind::Armor(armor)).count()
+    }
+    /// FFVI: whether a worn relic's `wear_function_group` has function 62
+    /// with this value (Genji Glove 252, Gold Hairpin 291 …).
+    pub fn relic_fn(&self, d: &Data, v: i32) -> bool {
+        d.game == 6 && self.gear.iter().any(|&g| matches!(d.kind(g), Kind::Armor(a) if d.functions(d.i("armor", a, "wear_function_group_id")).iter().any(|f| f[0] == 62 && f[1] == v)))
+    }
+    /// What a spell costs this member: FFVI's Gold Hairpin halves it and
+    /// the Celestriad makes it 1.
+    pub fn mp_cost(&self, d: &Data, base: i32) -> i32 {
+        if base > 0 && self.relic_fn(d, relic::MP_ONE) {
+            1
+        } else if self.relic_fn(d, relic::MP_HALF) {
+            (base + 1) / 2
+        } else {
+            base
+        }
+    }
+}
+/// How many places for gear a member has: FFVI's second relic makes six.
+pub fn gear_slots(d: &Data) -> usize {
+    if d.game == 6 {
+        6
+    } else {
+        5
+    }
+}
+fn gear_de<'de, D: serde::Deserializer<'de>>(de: D) -> Result<[i32; 6], D::Error> {
+    let v: Vec<i32> = Vec::deserialize(de)?;
+    let mut g = [0; 6];
+    for (k, x) in v.into_iter().take(6).enumerate() {
+        g[k] = x;
+    }
+    Ok(g)
+}
 pub fn fits(d: &Data, slot: usize, content: i32) -> bool {
+    if d.game == 6 && slot == 5 {
+        return slot_of(d, content) == Some(4);
+    }
     if d.game == 4 && slot < 2 {
         return matches!(slot_of(d, content), Some(0 | 1));
     }
@@ -645,6 +720,16 @@ pub struct State {
     pub away: BTreeSet<i32>,
     /// FFVI: the magicite owned, by esper number.
     pub espers: BTreeSet<i32>,
+    /// FFVI: the parties when the story splits the heroes (two or three:
+    /// the Narshe defence, the Phoenix Cave, Kefka's Tower): who is in each
+    /// (character numbers) and where each was left.
+    pub slots: Vec<(Vec<i32>, Option<Place>)>,
+    /// Which of them is being played (1, 2 or 3); 0 with one party.
+    pub slot: usize,
+    /// FFVI's Cid on the island: seconds gone by since his health was last
+    /// counted down, and whether that clock runs (シドタイマー).
+    pub cid_secs: f32,
+    pub cid_on: bool,
     pub gil: i32,
     pub items: Vec<(i32, i32)>,
     pub flags: BTreeSet<(u8, i32)>,
@@ -663,6 +748,13 @@ pub struct State {
     pub set_vehicle: i32,
     pub ship: Option<(i32, i32)>,
     pub airship: Option<(i32, i32)>,
+    /// FFVI: which airship waits or flies (transportation 4 Blackjack,
+    /// 5 Falcon), and whether it is put out of sight (SwitchVehicleActive 0).
+    pub airship_kind: i32,
+    pub airship_hidden: bool,
+    /// FFVI: which world-map record the map screen uses (ChangeGpsData:
+    /// gps.csv ids; 4 and 5 are world1 with Figaro Castle's other places).
+    pub gps: i32,
     pub canoe: bool,
     /// Event people present on the current map.
     pub events: Vec<String>,
@@ -684,6 +776,8 @@ impl State {
             reserve: Vec::new(),
             away: BTreeSet::new(),
             espers: BTreeSet::new(),
+            slots: Vec::new(),
+            slot: 0,
             gil: d.init("INIT_GIL").0,
             items: Vec::new(),
             flags: BTreeSet::new(),
@@ -695,6 +789,11 @@ impl State {
             chocobo: None,
             armor: 0,
             set_vehicle: 0,
+            airship_kind: 0,
+            airship_hidden: false,
+            gps: 0,
+            cid_secs: 0.0,
+            cid_on: false,
             canoe: false,
             events: Vec::new(),
             telepo: Vec::new(),
@@ -722,6 +821,37 @@ impl State {
             return;
         }
         self.party.push(c);
+    }
+    /// FFVI: makes exactly these characters the party, in this order, from
+    /// the party, the reserve or (guests such as the Narshe moogles) fresh.
+    pub fn take_party(&mut self, d: &Data, cids: &[i32]) {
+        let mut pool: Vec<Char> = std::mem::take(&mut self.party);
+        pool.append(&mut self.reserve);
+        for &cid in cids.iter().filter(|&&c| c > 0) {
+            let c = match pool.iter().position(|c| c.cid == cid) {
+                Some(k) => pool.remove(k),
+                None => Char::from_status(d, cid, &Char::default_name(d, cid)),
+            };
+            self.party.push(c);
+        }
+        if self.party.is_empty() && !pool.is_empty() {
+            self.party.push(pool.remove(0));
+        }
+        self.reserve = pool;
+    }
+    /// FFVI: keeps who the party now is, and where it stands, in its slot.
+    pub fn store_slot(&mut self) {
+        if self.slot > 0 {
+            while self.slots.len() < self.slot {
+                self.slots.push((vec![], None));
+            }
+            self.slots[self.slot - 1] = (self.party.iter().map(|c| c.cid).collect(), Some(self.at));
+        }
+    }
+    /// The next party with anyone in it, after the one being played.
+    pub fn next_slot(&self) -> Option<usize> {
+        let n = self.slots.len();
+        (1..=n).map(|k| (self.slot.max(1) - 1 + k) % n + 1).find(|&k| k != self.slot && !self.slots[k - 1].0.is_empty())
     }
     /// Someone leaves the party for now.
     pub fn leave(&mut self, cid: i32) {
@@ -788,7 +918,7 @@ impl State {
     }
     /// The strongest usable equipment for every slot.
     pub fn equip_best(&mut self, d: &Data, who: usize) {
-        for slot in 0..5 {
+        for slot in 0..gear_slots(d) {
             let score = |c: i32| match d.kind(c) {
                 Kind::Weapon(w) => d.i("weapon", w, "attack") * 10 + d.i("weapon", w, "accuracy_rate") / 4,
                 Kind::Armor(a) => d.i("armor", a, "defense") * 10 + d.i("armor", a, "ability_evasion_rate") - d.i("armor", a, "weight") / 4,

@@ -648,8 +648,10 @@ impl Game {
             }
             let on = hand.is_some_and(|h| h.0 == k) || (hand.is_none() && k == 0 && k < self.s.party.len());
             let edge = if on { 0xfff0f4ff } else { 0xff4050c0 };
+            // FFVI: the back row's face stands further right.
+            let rx = RX + if self.d.game == 6 && self.s.party.get(k).is_some_and(|c| c.back) { 12 } else { 0 };
             for (a, b, w, h) in [(0, 0, 66, 2), (0, 78, 66, 2), (0, 0, 2, 80), (64, 0, 2, 80)] {
-                self.hi.fill(RX + 12 + a, y + 2 + b, w, h, edge);
+                self.hi.fill(rx + 12 + a, y + 2 + b, w, h, edge);
             }
             if self.d.game == 5 {
                 // The class band runs across empty places too.
@@ -666,7 +668,7 @@ impl Game {
                 // FFVI's faces go by the member's look (the soldiers share
                 // one): bc_ff6_p019 has face fa_ff6_p019.
                 let a = self.d.char_asset(c.cid, c.job).map(|i| self.d.s("character_asset", i, "asset_name").to_string()).unwrap_or_default();
-                a.strip_prefix("bc_ff6_p").and_then(|n| self.art(&format!("face/fa_ff6_p{n}_default_00"), 60, 60)).map(|i| (i, RX + 15, y + 12))
+                a.strip_prefix("bc_ff6_p").and_then(|n| self.art(&format!("face/fa_ff6_p{n}_default_00"), 60, 60)).map(|i| (i, rx + 15, y + 12))
             } else {
                 self.art(&format!("face/fa_ff2_p{:03}_default_00", c.cid), 56, 72).map(|i| (i, RX + 17, y + 6))
             };

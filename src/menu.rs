@@ -14,7 +14,7 @@ const EQUIP: usize = 2;
 const STATUS: usize = 3;
 const ORDER: usize = 4;
 /// The words for the five places gear goes, in the game's own numbers.
-const SLOT_WORDS: [i32; 5] = [71, 72, 74, 73, 75];
+const SLOT_WORDS: [i32; 6] = [71, 72, 74, 73, 75, 75];
 
 impl Game {
     // ---- main menu --------------------------------------------------------
@@ -111,9 +111,33 @@ impl Game {
     /// OK takes or puts back a hero, up to four, and Menu is done once
     /// someone is chosen.  The chosen walk on in the order they were taken.
     pub fn party_select(&mut self) {
+        self.party_select_in("MSG_SYSTEM_326", &[]);
+    }
+    /// FFVI's two and three parties ("Please form two parties."): each is
+    /// chosen in turn from those not yet in one, and kept in its slot; the
+    /// first is then played.
+    pub fn form_parties(&mut self, n: usize) {
+        self.s.store_slot();
+        let key = format!("MSG_SYSTEM_{}", 325 + n.clamp(1, 3));
+        let mut slots: Vec<(Vec<i32>, Option<crate::rules::Place>)> = Vec::new();
+        let mut taken: Vec<i32> = Vec::new();
+        for _ in 0..n {
+            self.party_select_in(&key, &taken);
+            let cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
+            taken.extend(&cids);
+            slots.push((cids, None));
+        }
+        self.s.slots = slots;
+        self.s.slot = 1;
+        let first = self.s.slots[0].0.clone();
+        let (s, d) = (&mut self.s, &self.d);
+        s.take_party(d, &first);
+    }
+    fn party_select_in(&mut self, key: &str, taken: &[i32]) {
         let keep = self.screen;
         self.screen = "formation";
-        let away = self.s.away.clone();
+        let mut away = self.s.away.clone();
+        away.extend(taken.iter().copied());
         let mut all: Vec<crate::rules::Char> = std::mem::take(&mut self.s.party);
         all.append(&mut self.s.reserve);
         let (mut here, gone): (Vec<_>, Vec<_>) = all.into_iter().partition(|c| !away.contains(&c.cid));
@@ -126,7 +150,7 @@ impl Game {
         }
         let mut chosen: Vec<usize> = Vec::new();
         let mut sel = 0usize;
-        let title = crate::data::strip(self.d.msg("MSG_SYSTEM_326"));
+        let title = crate::data::strip(self.d.msg(key));
         loop {
             self.backdrop();
             self.hi.window(8, 8, W - 16, 40);
@@ -406,6 +430,11 @@ impl Game {
         let mut at = None;
         while let Some(a) = self.pick_member(ORDER, at) {
             if let Some(b) = self.pick_member(ORDER, Some(a)) {
+                // FFVI: the same member twice changes their row.
+                if a == b && self.d.game == 6 {
+                    self.s.party[a].back = !self.s.party[a].back;
+                    self.se(903);
+                }
                 self.s.party.swap(a, b);
                 self.rebuild_men();
                 at = Some(b);
@@ -911,7 +940,7 @@ impl Game {
             self.hi.window(RX, 48, RW, 216);
             self.member_line(w, 60);
             self.hi.rule(RX + 14, 82, RW - 28);
-            for s in 0..5usize {
+            for s in 0..crate::rules::gear_slots(&self.d) {
                 let (x, y) = self.slot_place(s);
                 let t = self.slot_word(w, s);
                 self.label_word(x, y, &t);
@@ -966,7 +995,7 @@ impl Game {
                             }
                             _ => {
                                 self.se(903);
-                                for s in 0..5 {
+                                for s in 0..crate::rules::gear_slots(&self.d) {
                                     self.s.equip(w, s, 0);
                                 }
                             }
@@ -975,15 +1004,17 @@ impl Game {
                 }
                 Some(s) => {
                     // Weapon, shield and arms on the left; head and body on the right.
+                    // FFVI's second relic sits under the body, on the right.
+                    let six = self.d.game == 6;
                     let mut to = s;
                     if nav & pad::DOWN != 0 {
-                        to = [1, 4, 3, 2, 0][s];
+                        to = if six { [1, 4, 5, 2, 0, 3][s] } else { [1, 4, 3, 2, 0][s] };
                     }
                     if nav & pad::UP != 0 {
-                        to = [4, 0, 3, 2, 1][s];
+                        to = if six { [4, 0, 3, 5, 1, 2][s] } else { [4, 0, 3, 2, 1][s] };
                     }
                     if nav & (pad::LEFT | pad::RIGHT) != 0 {
-                        to = [3, 2, 1, 0, 2][s];
+                        to = if six { [3, 2, 1, 0, 5, 4][s] } else { [3, 2, 1, 0, 2][s] };
                     }
                     slot = Some(to);
                     if self.hit(pad::BACK) {
@@ -1010,7 +1041,9 @@ impl Game {
         let c = self.s.party[w].clone();
         let now = c.stats(&self.d);
         let mut opts: Vec<(i32, i32)> = vec![(0, 0)];
-        opts.extend(self.s.items.iter().copied().filter(|&(x, _)| fits(&self.d, slot, x) && c.can_equip(&self.d, x)));
+        // FFVI's Genji Glove: a weapon in the left hand too.
+        let genji = slot == 1 && c.relic_fn(&self.d, crate::rules::relic::GENJI_GLOVE);
+        opts.extend(self.s.items.iter().copied().filter(|&(x, _)| (fits(&self.d, slot, x) || genji && matches!(self.d.kind(x), crate::data::Kind::Weapon(_))) && c.can_equip(&self.d, x)));
         let n = opts.len();
         let mut sel = usize::from(n > 1);
         let mut top = 0usize;
@@ -1053,7 +1086,7 @@ impl Game {
             self.label_word(bx + 14, 90, &t);
             self.gear_name(bx + 18, 112, c.gear[slot], WHITE);
             self.figure_of((c.cid, c.job), "Default_00", bx + 10, 160);
-            for (k, s) in (0..5).filter(|&s| s != slot).enumerate() {
+            for (k, s) in (0..crate::rules::gear_slots(&self.d)).filter(|&s| s != slot).enumerate() {
                 let t = if c.gear[s] == 0 { self.t(70) } else { crate::data::icon_of(self.d.name(c.gear[s])).1.to_string() };
                 self.hi.text_s(bx + 84, 150 + k as i32 * 24, &t, 0xffc8ccf0, 1);
             }
@@ -1129,7 +1162,7 @@ impl Game {
                 self.pair(RX + 236, y, 190, &b, &format!("{}{}", right[k].1, right[k].2));
             }
             self.hi.rule(RX + 14, 328, RW - 28);
-            for s in 0..5usize {
+            for s in 0..crate::rules::gear_slots(&self.d) {
                 let (x, y) = (RX + 20 + (s as i32 % 2) * 222, 340 + (s as i32 / 2) * 30);
                 self.gear_name(x, y, c.gear[s], WHITE);
             }
@@ -1186,6 +1219,11 @@ impl Game {
     }
     /// The name of a place for gear; FFIV marks the favoured hand.
     fn slot_word(&self, w: usize, s: usize) -> String {
+        // FFVI's own words: R. Hand, L. Hand, Body, Head, then Relics twice.
+        if self.d.game == 6 {
+            let n = [189, 190, 192, 191, 136, 136][s.min(5)];
+            return crate::data::strip(self.d.msg(&format!("MSG_SYSTEM_{n:03}")));
+        }
         if self.d.game != 4 {
             return self.t(SLOT_WORDS[s]);
         }
@@ -1362,7 +1400,7 @@ impl Game {
             }
             for (k, &a) in spells.iter().enumerate().skip(top * COLS).take(PER * COLS) {
                 let (x, y) = (RX + 36 + (k % COLS) as i32 * 210, 98 + (k / COLS - top) as i32 * 28);
-                let cost = self.d.i("ability", a, "use_value");
+                let cost = c.mp_cost(&self.d, self.d.i("ability", a, "use_value"));
                 let ok = self.d.i("ability", a, "menu_function_group_id") > 0 && c.mp >= cost;
                 let col = if k == sel { YELLOW } else if ok { WHITE } else { GREY };
                 let content = self.d.content_of_ability(a);
@@ -1420,7 +1458,7 @@ impl Game {
                     continue;
                 };
                 let fg = self.d.i("ability", a, "menu_function_group_id");
-                let cost = self.d.i("ability", a, "use_value");
+                let cost = c.mp_cost(&self.d, self.d.i("ability", a, "use_value"));
                 if fg == 0 || c.mp < cost || c.cond.contains(&SILENCE()) {
                     self.no_sound();
                     continue;
@@ -1730,6 +1768,7 @@ fn slot_place(s: usize) -> (i32, i32) {
         1 => (RX + 18, 148),
         4 => (RX + 18, 204),
         3 => (RX + 256, 92),
+        5 => (RX + 256, 204),
         _ => (RX + 256, 148),
     }
 }

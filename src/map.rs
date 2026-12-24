@@ -574,11 +574,13 @@ impl Map {
         self.blocked_for.get(ride as usize - 1).and_then(|l| l.get(i)).copied().unwrap_or(0) != 0
     }
 
-    pub fn draw_far(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool) {
+    /// `shift` is how far a scene has slid the picture (FFVI's layer
+    /// scrolls); None leaves it out.
+    pub fn draw_far(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool, shift: Option<(f32, f32)>) {
         dst.clear(self.backdrop.load(std::sync::atomic::Ordering::Relaxed));
-        if let Some(f) = &self.far {
+        if let (Some(shift), Some(f)) = (shift, &self.far) {
             let (iw, ih) = (f.img.w, f.img.h);
-            if f.follow == (0.0, 0.0) && f.speed == (0.0, 0.0) {
+            if f.follow == (0.0, 0.0) && f.speed == (0.0, 0.0) && shift == (0.0, 0.0) {
                 // A painted view that stays put: keep it centred.
                 dst.blit(&f.img, (dst.w - iw) / 2, (dst.h - ih) / 2);
             } else {
@@ -590,8 +592,8 @@ impl Map {
                 let lift = (dst.h - 180) as f32 / 2.0;
                 let x0 = camx as f32 + (dst.w - 320) as f32 / 2.0;
                 let y0 = camy as f32 + lift;
-                let ox = (f.follow.0 * (x0 - f.at.0) - (dst.w - 320) as f32 / 2.0 - time * f.speed.0) as i32;
-                let oy = (f.follow.1 * y0 - f.at.1 - lift - time * f.speed.1) as i32;
+                let ox = (f.follow.0 * (x0 - f.at.0) - (dst.w - 320) as f32 / 2.0 - time * f.speed.0 - shift.0) as i32;
+                let oy = (f.follow.1 * y0 - f.at.1 - lift - time * f.speed.1 - shift.1) as i32;
                 let mut y = if f.tall { -oy.rem_euclid(ih) } else { -oy };
                 while y < dst.h {
                     let mut x = -ox.rem_euclid(iw);

@@ -32,24 +32,26 @@ Each problem has a GitHub issue in typing-cat/ff1-reimpl.
 | #33 (part) | No espers | Magicite, Magic AP, learning, summons, bonuses (estimated); relics that change commands |
 | #37 (part) | Countdowns stopped in battle | They run and show there; at zero the fight ends and the field's timeout script plays |
 
-## Still open
+## Fixed in the third pass
 
-| Issue | What |
-|---|---|
-| #31 | Multi-party scenes: two and three parties, switching, the Narshe defence |
-| #33 | Relics' own code (function 62, Sprint Shoes …), a second relic slot, desperation attacks, casting time, back and pincer rows, the Colosseum |
-| #35 | Scene visuals: layer scrolling, backgrounds, camera target, dizzy swirl, flashes, Water, render area |
-| #36 | Set pieces: the opera, the ending's names and staff roll, the mine cart, the Serpent Trench, airship destinations, faces in messages |
-| #37 | Vehicles shown or hidden, world-map marks |
-| #41 | Monster scripts: timed attacks, boss messages, the function-46 self-changes |
-| #42 | Control, Possess, Dualcast, Row, Blitz input, Bushido gauge, Slot reels |
+Every issue from the first two passes is now closed. What each one does now, and what it leaves out on purpose:
+
+| Issue | Now | Left out, and why |
+|---|---|---|
+| #31 | Two and three parties are formed on the "Please form two/three parties." screens, each showing only who is still free. Each party keeps its members and the place it was left. X switches party (fade out, switch, fade in, the map's music). Scripts switch with OrganizePartySlot, ChangePartySlot and RTS：操作パーティ切替. | パペット入れ替え (who leads on the field in the opera) and パーティ配置 (where the parties stand) are fixed native routines. Ours keeps the leader and the stored places. |
+| #33 | Two relic places. Relic code: Sprint Shoes, Molulu's Charm, Ward Bangle, Tintinnabulum, Earring, Hero's Ring, Gigas Glove, Hyper Wrist, Thief's Bracer, Sniper Eye, Gale Hairpin, Alarm Earring, Growth Egg, Dragon Horn, Genji Glove, Gauntlet, Master's Scroll, HP and MP +50 %, half and 1-MP casting, and the auto-statuses. Desperation attacks (1 in 16 below 1/8 HP, once a fight). Casting time from `ability_wait` (0.1 s a unit). Rows (the Row command, the formation order, half damage). Back, surrounded, side and first-strike openings from `battle_pattern1-6`, with their banners. | The Merit Award's armour rule, the Black Belt's counter and the Crystal Orb are code with no table to read. The Colosseum's wager table isn't in the data (native code), so the Colosseum isn't made. |
+| #35 | Layer scrolls (the train, desert, Barren Falls, the Blackjack, the Floating Continent, the Zone Eater) slide the far picture. Backgrounds can be hidden and shown. The camera holds or follows. UI非表示 hides the corner map. The dizzy spell sways the picture row by row. White tile tint. ChangeMapRenderArea stretches the map picture. | The scroll speeds and the dizzy wave are estimated (native code). ChangeMapRenderArea is read as [w, h, seconds, pivot x, pivot y]; that reading is ours. There is no near layer (近景), so those calls change nothing. |
+| #36 | The ending's hero names (fade or slide in and out), faces, and the staff roll from the game's own pages (copied from end_roll) in seven pieces. The mine cart, the Serpent Trench and the airship flights fly on in the view from the air for the ride's time. Cid's health on the island is counted down (ScenarioVariable 2, one point every 2 s, estimated), paused and resumed. The opera's set-up calls are recognised. | The rides' paths are in native code: ours flies straight. The staff pages' columns and logos are drawn as one column of names. Shadow's wait is the script's own countdown. |
+| #37 | FFVI's airships park where SetVehicle puts them, show as the Blackjack or the Falcon, and are shown or hidden (SwitchVehicleActive). OnTheVehicle and boarding SysCalls set which ship. ChangeGpsData keeps the world-map record. Battle countdowns (second pass). | ChangeScriptAtOnTrigger changes nothing in ours, because our scenes run their own scripts. The world-map overlay pictures aren't drawn: our small map is drawn from the tiles. |
+| #41 | Timed moves (TimerAttackAct, IsTimerJump counted from the last one), boss words (Act sValues shown under ExecMsg; AttackAfterMes after the first move; DeleteExecMsg), function-46 immunities (52–59 add the element to the warded list and take away the weakness), IsCondition, IsWeakCheck, IsReverseAttribute, IsEnemyAttackJump, IsEnemyUnitIndex, IsLevelCheck, IsCheckMp, IsUnitAlive, IsGroupAlive, IsCheckPlayerConditionAll, IsCheckEnemyConditionAllReflex, ModeSet and ModeCount, CounterActAttribute (also MultiAbility), CounterActByForAiTypeId, CounterActAnyConditionTarget, FirstLoopAttackAct. | Readings marked "estimated" in the code: IsUnitAlive's place number, IsLevelCheck's side and TimerAddValiable's rate. MonsterActRemove, IsUnitAddCondition, IsReverseUnit and IsUsedConditionTargetAct fall through, so they never hold. |
+| #42 | Dualcast (two spells), Possess (the hero and a non-boss monster both go), Control (a non-boss monster, won over 70 % of the time, makes one of its own moves from its `command_group`), Rage (Gau fights by himself with a beaten monster's `rage_ability_random_group`), Dance (Mog dances on, a step from groups 1–8 each turn), Bushido's gauge (a level each 0.5 s, OK lets go), Slot's three reels (stopped with OK; three alike win), Row. Jump leaves the field. | Blitz takes no button input: the PR's input sequences are code, not data. Control lasts one move in ours. Rages come from monsters already beaten, not from Leap. Dance terrain and stumbling aren't made. The reel symbols are words, not the original's pictures. |
 
 ## Equipment, espers and items
 
 The tables are listed in [EQUIPMENT.md](EQUIPMENT.md). Ours against them:
 - **Weapons:** attack, hit, stats and elements are used. `trigger_ability_id` (rods casting) and the `process_prog` routines (ADD_MAGIC, ASSASIN_WEAPON, HAWK_EYE, THIEFS_KNIFE, SWORD_THAT_CUTS_IRON, DICE, CHEAT_DICE) are not made. Throwable weapons can be thrown.
-- **Armour:** defence, magic defence, evasion, stats and resistances are used. FFVI's parts are 2 shield, 3 helmet, 4 armour, 5 relic; ours keeps the relic in the fifth gear slot, so only one relic can be worn (the original has two).
-- **Relics:** those that change a command (function 61) work. Function 62 (Genji Glove, Gauntlet, Master's Scroll, Merit Award, the Miter and Beret line …) and the relics with no function group (Sprint Shoes, Moogle Charm …) are code in the original and are not made.
+- **Armour:** defence, magic defence, evasion, stats and resistances are used. FFVI's parts are 2 shield, 3 helmet, 4 armour, 5 relic; ours has two relic places (gear slots 5 and 6), as the original does.
+- **Relics:** those that change a command (function 61) work, and so do the function-62 relics and those without a function group listed under #33 above (amounts estimated, see MECHANICS.md).
 - **Equipment that teaches** (`learning` type 4, e.g. Paladin's Shield → Ultima) is not made.
 - **Espers:** see BATTLE.md, Espers. Checked in tours: Ramuh's Judgment Bolt costs 25 MP; two Peepers give 1 AP and Ramuh's list shows Thunder 10 %, Thundara 2 %, Poison 5 %.
 - **Items:** the 50 items' battle and menu function groups are used. Tools (`machine_flag`) are kept; scrolls and other throwables are used up. Drinks (`drink_flag`) have no rule of their own in ours.
@@ -78,4 +80,6 @@ The tables are listed in [EQUIPMENT.md](EQUIPMENT.md). Ours against them:
 
 After the second pass (condition numbers, monster scripts, espers, commands) all six games pass move, act and hud again.
 
-Tours: counters (a lone Imperial Soldier), Ramuh's summon, Magic AP and the magicite list, prologue to Narshe, naming, routes, party forming, the ATB battle (see [SCENES.md](SCENES.md)).
+After the third pass: see the table below the tours.
+
+Tours: two parties (forming, switching with X, places kept), openings (formation 26 with the Gale Hairpin: normal, surrounded), counters (a lone Imperial Soldier), Ramuh's summon, Magic AP and the magicite list, prologue to Narshe, naming, routes, party forming, the ATB battle (see [SCENES.md](SCENES.md)).
