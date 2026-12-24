@@ -334,6 +334,13 @@ impl Driver for Tour {
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
             "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps),
             "ride" => g.s.ride = n(1),
+            // FFVI's Magitek armour (0 none), and someone joining the party
+            // by character number, to try a fight with them.
+            "armor" => g.s.armor = n(1),
+            "join" => {
+                let (s, d) = (&mut g.s, &g.d);
+                s.join(d, n(1));
+            }
             // Marks a step of the story as done (a scenario flag).
             "story" => {
                 g.s.flags.insert((1, n(1)));

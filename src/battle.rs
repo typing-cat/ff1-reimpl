@@ -70,6 +70,8 @@ pub struct Unit {
     /// FFVI's own numbers (its formulas, `six_physical` and `six_magic`):
     /// vigor, battle power, magic power, magic defence, evasion and hit rate.
     pub six: Six,
+    /// FFVI: its things were stolen already (a monster has them only once).
+    pub robbed: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -286,6 +288,8 @@ fn six_magic(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit, ab: i32, p
 fn wide(d: &Data, range: i32) -> i32 {
     match range {
         16 | 9 if d.game == 6 => 4,
+        // A plain blow's range and the Bushido and Blitz techniques': one foe.
+        7 | 13 if d.game == 6 => 3,
         r => r,
     }
 }
@@ -355,6 +359,8 @@ pub enum Act {
     /// Ability, target, charge level used (-1 none), item spent (content id).
     Cast { ab: i32, target: usize, level: i32 },
     Item { content: i32, target: usize },
+    /// FFVI's Steal (Locke), and Mug: a blow and a steal at once.
+    Steal { target: usize, mug: bool },
 }
 
 struct Pop {
@@ -503,6 +509,9 @@ pub struct Battle {
     veil: Option<(fx::Show, bool)>,
     /// How large and how clear the backdrop is meanwhile.
     back: (f32, f32),
+    /// FFVI's time gauges, one for each in the fight (0 empty, 1 full),
+    /// empty while the fight is fought in rounds.
+    atb: Vec<f32>,
 }
 
 fn monster_unit(d: &Data, id: i32) -> Unit {
@@ -681,6 +690,8 @@ const NO_FANFARE_NO_RESULT: i32 = 10;
 
 /// `Act::Cast` level for a spell paid with MP rather than a charge.
 const MP_CAST: i32 = -2;
+/// FFVI: a command's own technique, free (Bushido, Blitz, Dance, Rage, Pray).
+const CMD_CAST: i32 = -5;
 /// `Act::Cast` level for FFVI's Magitek: free, and not stopped by silence.
 const TEK_CAST: i32 = -3;
 /// FFVI's Magitek (ability group 7): the first three beams and Healing
@@ -799,6 +810,7 @@ impl Battle {
             speed: 1.0,
             veil: None,
             back: (1.0, 1.0),
+            atb: Vec::new(),
         }
     }
     pub fn heroes(&self) -> impl Iterator<Item = usize> + '_ {
@@ -1144,6 +1156,33 @@ impl Battle {
                 WHITE
             };
             g.hi.text(PARTY_X + 14, yy, &u.name, if self.active == Some(i) { YELLOW } else if u.hp == 0 { RED } else { WHITE });
+            if !self.atb.is_empty() {
+                // FFVI (the original, Figaro's desert): name, HP / max, MP,
+                // then the time gauge, silver while filling and gold when full.
+                g.hi.text_r(PARTY_X + 150, yy, &u.hp.to_string(), c);
+                g.hi.text(PARTY_X + 154, yy, "/", WHITE);
+                g.hi.text_r(PARTY_X + 204, yy, &u.mhp.to_string(), WHITE);
+                // Only those with Magic among their commands show MP (the
+                // original: Terra's, not Locke's).
+                let casts = |ch: &crate::rules::Char| (1..=6).any(|n| matches!(g.d.i("character_status", ch.cid, &format!("command_id{n}")), 7 | 31));
+                if let Some(ch) = g.s.party.get(k).filter(|ch| ch.mmp > 0 && casts(ch)) {
+                    g.hi.text_r(PARTY_X + 250, yy, &ch.mp.to_string(), WHITE);
+                }
+                let (gx, gy, gw, gh) = (PARTY_X + 262, yy + 1, 72, 14);
+                if let Some(f) = g.art("ui_common_atbgauge01", gw, gh) {
+                    g.hi.blit(&f, gx, gy);
+                }
+                let full = self.atb.get(i).copied().unwrap_or(0.0);
+                let (fw, fh) = (gw - 8, gh - 8);
+                let pic = if full >= 1.0 { "ui_common_atbgauge03" } else { "ui_common_atbgauge02" };
+                if let Some(p) = g.art(pic, fw, fh) {
+                    let w = (fw as f32 * full.clamp(0.0, 1.0)).round() as i32;
+                    if w > 0 {
+                        g.hi.part(&p, 0, 0, w, fh, gx + 4, gy + 4, O);
+                    }
+                }
+                continue;
+            }
             g.hi.text_r(PARTY_X + 176, yy, &u.hp.to_string(), c);
             g.hi.text(PARTY_X + 180, yy, "/", WHITE);
             g.hi.text_r(PARTY_X + 234, yy, &u.mhp.to_string(), WHITE);
@@ -1312,6 +1351,9 @@ impl Battle {
             self.pause(g, 1.1);
             self.banner.clear();
         }
+        if g.d.game == 6 {
+            return self.run_atb(g, no_escape, first, ambushed);
+        }
         loop {
             self.round += 1;
             for u in &mut self.units {
@@ -1359,6 +1401,212 @@ impl Battle {
             }
             if let Some(o) = self.end_of_round(g) {
                 return o;
+            }
+        }
+    }
+    /// FFVI's active-time battle.  Everyone's gauge fills with their speed;
+    /// a full monster acts, a full hero is asked for orders, and orders are
+    /// carried out in the order given.  Measured in the original (Locke,
+    /// speed 40, on Figaro's desert): a gauge refills in 6.85 s, steadily,
+    /// from the end of the hero's action, so it fills at (speed + 20) / 411
+    /// a second.  Time stands still while a hero chooses (the original
+    /// stops it only in the lists and the pointing, not on the first
+    /// command list: see docs/ff6/AUDIT.md).  Holding both shoulder buttons
+    /// runs away, as in the original.
+    fn run_atb(&mut self, g: &mut Game, no_escape: bool, first: bool, ambushed: bool) -> Outcome {
+        let n = self.units.len();
+        self.atb = (0..n)
+            .map(|i| match (self.units[i].hero.is_some(), first, ambushed) {
+                (true, true, _) | (false, _, true) => 1.0,
+                (true, _, true) | (false, true, _) => 0.0,
+                _ => g.rng.range(0, 60) as f32 / 100.0,
+            })
+            .collect();
+        let mut queue: std::collections::VecDeque<(usize, Act)> = std::collections::VecDeque::new();
+        // Heroes whose gauge is full, waiting to be given orders.
+        let mut ready: Vec<usize> = Vec::new();
+        let mut since_tick = 0.0f32;
+        let mut held = 0.0f32;
+        loop {
+            // The first order given is carried out.
+            if let Some((i, act)) = queue.pop_front() {
+                if self.units[i].can_act() {
+                    let act = if self.units[i].hero.is_none() { self.foe_choice(g, i) } else { act };
+                    self.units[i].defending = act == Act::Defend;
+                    if let Some(o) = self.act(g, i, act, no_escape) {
+                        return o;
+                    }
+                    if let Some(o) = self.over(g) {
+                        return o;
+                    }
+                }
+                self.atb[i] = 0.0;
+                if let Some(h) = self.units[i].hero {
+                    self.said[h].clear();
+                }
+                continue;
+            }
+            // Running away: both shoulder buttons held for a second.
+            if !no_escape && g.held(pad::PGUP) && g.held(pad::PGDN) {
+                held += g.dt;
+                if held > 1.0 {
+                    held = 0.0;
+                    if let Some(&h) = self.heroes_up().first() {
+                        if let Some(o) = self.act(g, h, Act::Flee, no_escape) {
+                            return o;
+                        }
+                    }
+                }
+            } else {
+                held = 0.0;
+            }
+            // A hero with a full gauge is asked what to do.
+            ready.retain(|&i| self.units[i].can_act() && !queue.iter().any(|q| q.0 == i));
+            if let Some(&i) = ready.first() {
+                let k = self.units[i].hero.unwrap();
+                let act = if self.units[i].has(CONFUSE) {
+                    Some(Act::Attack(i))
+                } else if g.auto_battle {
+                    Some(self.repeat(g, k))
+                } else {
+                    self.ask(g, k, false)
+                };
+                self.active = None;
+                match act {
+                    Some(a) => {
+                        ready.remove(0);
+                        self.last[k] = a;
+                        self.said[k] = self.word(g, a);
+                        queue.push_back((i, a));
+                        continue;
+                    }
+                    // Back hands the turn to the next one waiting.
+                    None if ready.len() > 1 => ready.rotate_left(1),
+                    None => {}
+                }
+            }
+            // Time passes.
+            self.draw(g);
+            g.end_frame();
+            let pace = if g.auto_battle { 2.0 } else { [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize] };
+            let dt = g.dt * pace;
+            for i in 0..n {
+                let u = &self.units[i];
+                if !u.can_act() || u.away || queue.iter().any(|q| q.0 == i) || ready.contains(&i) {
+                    continue;
+                }
+                let rate = (u.agi.clamp(0, 255) + 20) as f32 / 411.0;
+                self.atb[i] = (self.atb[i] + dt * rate).min(1.0);
+                if self.atb[i] >= 1.0 {
+                    if u.hero.is_some() {
+                        ready.push(i);
+                    } else {
+                        queue.push_back((i, Act::Nothing));
+                    }
+                }
+            }
+            // Poison, regeneration and waking up go by time, as rounds would.
+            since_tick += dt;
+            if since_tick >= 6.0 {
+                since_tick = 0.0;
+                self.round += 1;
+                if let Some(o) = self.end_of_round(g) {
+                    return o;
+                }
+            }
+        }
+    }
+    /// FFVI's Steal: attacker's level + 50 - target's level against 0-99
+    /// (128 or more always works); then the rare thing (the first) one time
+    /// in eight, otherwise the common one (the second).  After that the
+    /// monster has nothing more.  Mug strikes first.
+    fn steal(&mut self, g: &mut Game, i: usize, t: usize, mug: bool) {
+        if mug {
+            self.attack(g, i, t);
+            if !self.units[t].up() {
+                return;
+            }
+        } else {
+            self.step_out(g, i, true);
+        }
+        let m = self.units[t].monster;
+        let (rare, common) = if self.units[t].robbed { (0, 0) } else { (g.d.i("monster", m, "steal_content_id1"), g.d.i("monster", m, "steal_content_id2")) };
+        let text = if rare <= 0 && common <= 0 {
+            g.d.msg("MSG_SYSTEM_002").to_string()
+        } else {
+            let chance = self.units[i].lv + 50 - self.units[t].lv;
+            let got = if chance >= 128 || g.rng.range(0, 99) < chance { if g.rng.range(0, 7) == 0 { rare } else { common } } else { 0 };
+            if got > 0 && g.s.give(got, 1) {
+                self.units[t].robbed = true;
+                g.d.msg("MSG_SYSTEM_004").replace("(ITEM_N)", &g.d.plain_name(got))
+            } else {
+                g.d.msg("MSG_SYSTEM_003").to_string()
+            }
+        };
+        self.banner = text;
+        self.pause(g, 1.0);
+        self.banner.clear();
+        if !mug {
+            self.step_out(g, i, false);
+        }
+    }
+    /// A hero's FFVI commands (`character_status.command_id1-6`), each with
+    /// its name and whether it can be chosen.  `command.release_type` 3
+    /// shows one only in a state (53: riding Magitek armour, 56: Trance),
+    /// 5 hides one in the states named; in the armour only Magitek and
+    /// Items are offered (the original, Narshe).
+    fn six_commands(&self, g: &Game, k: usize) -> Vec<(i32, String, bool)> {
+        let c = &g.s.party[k];
+        let me = &self.units[self.hero_at(k)];
+        let states: Vec<i32> = if self.mech.is_some() { vec![53] } else { vec![] };
+        let mut out = Vec::new();
+        for n in 1..=6 {
+            let id = g.d.i("character_status", c.cid, &format!("command_id{n}"));
+            if id <= 0 {
+                continue;
+            }
+            let (rt, v1, v2) = (g.d.i("command", id, "release_type"), g.d.i("command", id, "release_value1"), g.d.i("command", id, "release_value2"));
+            let shown = match rt {
+                3 => states.contains(&v1),
+                5 => !states.contains(&v1) && !(v2 > 0 && states.contains(&v2)),
+                _ => true,
+            } && (self.mech.is_none() || matches!(id, 3 | 26));
+            if !shown {
+                continue;
+            }
+            let group = g.d.i("command", id, "ability_group_id");
+            let usable = match id {
+                1 | 3 | 10 | 11 | 26 | 27 => true,
+                7 => c.known.iter().any(|&a| g.d.i("ability", a, "ability_group_id") == 1) && !me.has(SILENCE),
+                12 | 15 | 17 | 22 | 23 => c.known.iter().any(|&a| g.d.i("ability", a, "ability_group_id") == group),
+                _ => false,
+            };
+            out.push((id, g.d.msg(g.d.s("command", id, "mes_id_name")).to_string(), usable));
+        }
+        out
+    }
+    /// What a chosen FFVI command asks for next.
+    fn six_order(&mut self, g: &mut Game, k: usize, id: i32) -> Option<Act> {
+        let me = self.hero_at(k);
+        match id {
+            1 => self.pick_target(g, 3, None).map(Act::Attack),
+            3 => self.pick_item(g, k),
+            10 | 11 => self.pick_target(g, 3, None).map(|t| Act::Steal { target: t, mug: id == 11 }),
+            26 => self.pick_tek(g, k),
+            // Pray: the command's own ability, on everyone.
+            27 => {
+                let ab = g.d.i("command", id, "ability_id");
+                Some(Act::Cast { ab, target: me, level: CMD_CAST })
+            }
+            id => {
+                let group = g.d.i("command", id, "ability_group_id");
+                let costs = g.d.i("command", id, "consume_type") == 1;
+                let list: Vec<i32> = g.s.party[k].known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == group).collect();
+                if costs {
+                    self.pick_list(g, k, Some((list, true)))
+                } else {
+                    self.pick_list(g, k, Some((list, false)))
+                }
             }
         }
     }
@@ -1667,6 +1915,7 @@ impl Battle {
                 self.banner.clear();
             }
             Act::Attack(t) => self.attack(g, i, t),
+            Act::Steal { target, mug } => self.steal(g, i, target, mug),
             Act::Cast { ab, target, level } => {
                 // The later games pay with MP (`ability.use_value`).
                 if let (Some(h), true) = (hero, level == MP_CAST) {
@@ -2191,6 +2440,7 @@ impl Battle {
             Act::Flee => g.d.sys(32).to_string(),
             Act::Cast { ab, .. } => g.d.plain_name(g.d.content_of_ability(ab)),
             Act::Item { content, .. } => g.d.plain_name(content),
+            Act::Steal { mug, .. } => g.d.msg(if mug { "MSG_CMD_NAME_07" } else { "MSG_CMD_NAME_06" }).to_string(),
             Act::Nothing => String::new(),
         }
     }
@@ -2209,6 +2459,11 @@ impl Battle {
             }
             Act::Defend => Act::Defend,
             Act::Item { content, target } if g.s.count(content) > 0 => Act::Item { content, target },
+            Act::Steal { target, mug } if self.units[target].up() => Act::Steal { target, mug },
+            Act::Cast { ab, target, level: CMD_CAST } => {
+                let target = if self.units[target].hero.is_none() && !self.units[target].up() { first } else { target };
+                Act::Cast { ab, target, level: CMD_CAST }
+            }
             Act::Cast { ab, target, level: TEK_CAST } => {
                 let target = if self.units[target].hero.is_none() && !self.units[target].up() { first } else { target };
                 Act::Cast { ab, target, level: TEK_CAST }
@@ -2225,19 +2480,27 @@ impl Battle {
         // (owner, 2026-12-23), at the pace of the step before a swing.
         self.slide_to(g, i, -10.0);
         // The first page holds the usual orders, the second defending and flight.
-        let mut sel = self.mem[k].min(2);
+        let mut sel = if g.d.game == 6 { self.mem[k].min(self.six_commands(g, k).len().saturating_sub(1)) } else { self.mem[k].min(2) };
         let mut page = 0usize;
         let can_cast = g.s.party[k].spells.iter().flatten().any(|&s| s != 0);
         // The window slides in from the left, easing in and out (anim logs:
         // 53 dots of this screen in 0.26 s at every hero's turn).
         let mut slid = 0.0f32;
+        let mut run_held = 0.0f32;
         let r = loop {
             self.draw(g);
             let u = (slid / SLIDE_SECS).min(1.0);
             let dx = -(SLIDE_DOTS * (1.0 - u * u * (3.0 - 2.0 * u))).round() as i32;
             slid += g.dt * self.speed / 1.5;
-            let names: Vec<(String, bool)> = if page == 1 {
+            let six = if g.d.game == 6 && page == 0 { self.six_commands(g, k) } else { Vec::new() };
+            let names: Vec<(String, bool)> = if page == 1 && g.d.game == 6 {
+                // The original's second page holds Defend alone; running
+                // away is holding both shoulder buttons.
+                vec![(g.t(30), true)]
+            } else if page == 1 {
                 vec![(g.t(30), true), (g.t(32), true)]
+            } else if g.d.game == 6 {
+                six.iter().map(|c| (c.1.clone(), c.2)).collect()
             } else if self.mech.is_some() {
                 // In the armour: Magitek and items only (the original's
                 // menu; Attack gives way while it is ridden).
@@ -2249,9 +2512,12 @@ impl Battle {
             for (n, (t, ok)) in names.iter().enumerate() {
                 g.hi.text(34 + dx, WIN_Y + 13 + n as i32 * 22, t, if n == sel { YELLOW } else if *ok { WHITE } else { GREY });
             }
-            g.hi.tri(12 + dx, WIN_Y - 14, 8, 3, WHITE);
-            g.hi.text(20 + dx, WIN_Y - 21, &format!("{}/2", page + 1), WHITE);
-            g.hi.tri(64 + dx, WIN_Y - 14, 8, 1, WHITE);
+            // FFVI names no pages, only "More Commands" by the arrows' key.
+            if g.d.game != 6 {
+                g.hi.tri(12 + dx, WIN_Y - 14, 8, 3, WHITE);
+                g.hi.text(20 + dx, WIN_Y - 21, &format!("{}/2", page + 1), WHITE);
+                g.hi.tri(64 + dx, WIN_Y - 14, 8, 1, WHITE);
+            }
             let more = g.t(100);
             g.hi.text_on(100 + dx, WIN_Y - 21, &more, WHITE, 2, 0);
             g.key_cap(Key::Sides, 76 + dx, WIN_Y - 25);
@@ -2276,6 +2542,14 @@ impl Battle {
                 g.auto_battle = true;
                 break None;
             }
+            if g.d.game == 6 && g.held(pad::PGUP) && g.held(pad::PGDN) {
+                run_held += g.dt;
+                if run_held > 1.0 {
+                    break Some(Act::Flee);
+                }
+            } else {
+                run_held = 0.0;
+            }
             if g.hit(pad::BACK) {
                 g.back_sound();
                 break None;
@@ -2290,6 +2564,12 @@ impl Battle {
                     break Some(if sel == 0 { Act::Defend } else { Act::Flee });
                 }
                 self.mem[k] = sel;
+                if g.d.game == 6 {
+                    if let Some(a) = self.six_order(g, k, six[sel].0) {
+                        break Some(a);
+                    }
+                    continue;
+                }
                 let a = match sel {
                     0 if self.mech.is_some() => self.pick_tek(g, k),
                     0 => self.pick_target(g, 3, None).map(Act::Attack),
@@ -2371,6 +2651,11 @@ impl Battle {
     }
     /// FFII to FFVI: the spells a member knows, two to a row, with their MP cost.
     fn pick_mp_spell(&mut self, g: &mut Game, k: usize) -> Option<Act> {
+        if g.d.game == 6 {
+            // FFVI's Magic lists only magic, not Bushido, Blitz and the rest.
+            let list: Vec<i32> = g.s.party[k].known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == 1).collect();
+            return self.pick_list(g, k, Some((list, true)));
+        }
         self.pick_list(g, k, None)
     }
     /// FFVI's Magitek from the armour: free, its own list.
@@ -2378,18 +2663,21 @@ impl Battle {
         let c = &g.s.party[k];
         let all = matches!(c.job, 1 | 19);
         let list: Vec<i32> = if all { TEK_ALL.to_vec() } else { TEK_SOME.to_vec() };
-        self.pick_list(g, k, Some(list))
+        self.pick_list(g, k, Some((list, false)))
     }
-    /// Spells known, paid for with MP; or a free list of its own (Magitek).
-    fn pick_list(&mut self, g: &mut Game, k: usize, free: Option<Vec<i32>>) -> Option<Act> {
+    /// Spells known, paid for with MP; or a list of its own, paid for with
+    /// MP or free (`(list, costs)`: Magitek, Bushido, Blitz, Dance, Rage
+    /// are free, Lore costs MP).
+    fn pick_list(&mut self, g: &mut Game, k: usize, own: Option<(Vec<i32>, bool)>) -> Option<Act> {
         let mut sel = 0usize;
         let mut top = 0usize;
         const ROWS: usize = 8;
-        let tek = free.is_some();
+        let tek = own.as_ref().is_some_and(|o| !o.1);
+        let magitek = own.as_ref().is_some_and(|o| o.0.iter().all(|a| TEK_ALL.contains(a)) && !o.0.is_empty());
         loop {
             self.draw(g);
             let ch = g.s.party[k].clone();
-            let list = free.as_ref().unwrap_or(&ch.known);
+            let list = own.as_ref().map_or(&ch.known, |o| &o.0);
             g.hi.window(20, 60, 600, 272);
             if !tek {
                 g.hi.text(40, 70, &format!("{} {}/{}", g.d.sys(283), ch.mp, ch.mmp), CYAN);
@@ -2449,7 +2737,7 @@ impl Battle {
                 g.ok_sound();
                 let r = g.d.i("ability", s, "battle_renge_id");
                 if let Some(t) = self.pick_target(g, r, Some(self.hero_at(k))) {
-                    return Some(Act::Cast { ab: s, target: t, level: if tek { TEK_CAST } else { MP_CAST } });
+                    return Some(Act::Cast { ab: s, target: t, level: if magitek { TEK_CAST } else if tek { CMD_CAST } else { MP_CAST } });
                 }
             }
         }
