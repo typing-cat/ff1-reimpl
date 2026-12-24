@@ -471,6 +471,9 @@ pub struct Effect {
     /// How far a map effect's own camera sees from its spot, in dots
     /// (its orthographic size; 0 when the copy of the files predates it).
     pub reach: f32,
+    /// How deep the effect's own camera stands: parts well behind it aren't
+    /// seen (FFV's meteor flies past it and out of the picture).
+    cam_z: Option<f32>,
 }
 
 fn solid(v: &Value) -> Solid {
@@ -751,7 +754,19 @@ impl Store {
             }
         }
         let reach = list(&v["nodes"]).iter().map(|x| f(&x["ortho"])).fold(0.0, f32::max);
-        Some(Effect { nodes, looks, reacts, reach })
+        let raw = list(&v["nodes"]);
+        let cam_z = raw.iter().position(|x| f(&x["ortho"]) > 0.0).map(|mut i| {
+            let mut z = 0.0;
+            for _ in 0..64 {
+                z += f(&raw[i]["pos"][2]);
+                match raw[i]["up"].as_i64() {
+                    Some(u) if u >= 0 && (u as usize) < raw.len() => i = u as usize,
+                    _ => break,
+                }
+            }
+            z
+        });
+        Some(Effect { nodes, looks, reacts, reach, cam_z })
     }
     fn tex(&self, raw: &mut HashMap<String, Option<Arc<Tex>>>, name: &str, bake: Option<&dyn Fn([u8; 4]) -> [u8; 4]>) -> Option<Arc<Tex>> {
         let (smooth, wrap) = self.modes.get(name).copied().unwrap_or((true, [0, 0]));
@@ -1068,7 +1083,9 @@ impl Show {
                 s.wp = add(pp, turn(pq, each(ps, s.pos)));
                 s.wq = qmul(pq, s.rot);
                 s.ws = each(ps, s.scale);
-                let seen = pseen && s.on;
+                // Well behind the camera: out of the picture.
+                let behind = fx.cam_z.is_some_and(|z| s.wp[2] < z - 50.0);
+                let seen = pseen && s.on && !behind;
                 let x = &fx.nodes[c.root + i];
                 if seen && !s.seen {
                     // switched on: starts over

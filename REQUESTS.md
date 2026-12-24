@@ -12,7 +12,7 @@ This file tracks the owner's big request of 2026-12-23. Each item has a GitHub i
 - [x] #6 Dragon in the opening drawn wrong (missing head, black marks) — pictures are now cut along each sprite's own outline (neighbours in the packed sheet bled in as black marks); scene poses hold the numbered frame; the drake's head, body and shadow draw in the right order
 - [x] #7 King Tycoon walks backwards in the opening — a finished pose (his nod) now gives way to walking the way he goes
 - [x] #8 Galuf's and Bartz's figures missing in their opening scenes — figures with no picture of their own wear the leading hero's (Bartz); a scene's several entity groups now add up (Galuf came with the first of two)
-- [ ] #9 Meteor animation broken
+- [x] #9 Meteor animation broken — the looping meteor effect no longer holds the scene 5 s in black; effect parts well behind their camera aren't drawn (the fiery rock flies past it, the small one falls away); the view flies over the world for the flight tasks' times (turns not shown). Narrow blue bands remain at the sides of the sky (it is 256 units wide, the original stretches it to the screen)
 - [ ] #10 No way into the meteor (blocks the story)
 - [ ] #11 Missing Bartz figure breaks the arrival at the meteor on the chocobo
 

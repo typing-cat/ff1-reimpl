@@ -217,6 +217,8 @@ fn camera_step(g: &mut Game) {
     g.f.jobs_cam_moving = g.f.cam_mv.is_some();
 }
 
+/// Tiles a second the view from the air flies at speed 1 when it flies by itself.
+const FLIGHT_TILES: f32 = 6.0;
 /// The tag the place's own sound plays under.
 const ENV_SE: i32 = -7000;
 fn pos_of(g: &mut Game, who: i32) -> (f32, f32) {
@@ -435,7 +437,8 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
                 // As long as the effect itself plays (FFIV's slashes in the
                 // memory of Mysidia take 0.6 s in the original's logs).
                 let secs = e.film.clone().map_or(1.2, crate::fx::Show::running_secs);
-                p.wait = if play { secs * repeat.max(1) as f32 } else { 0.0 };
+                // Looping ones (-1) don't hold the scene up (FFV's meteor).
+                p.wait = if play && repeat >= 0 { secs * repeat.max(1) as f32 } else { 0.0 };
                 return;
             }
             if play && repeat >= 0 {
@@ -884,6 +887,20 @@ impl Game {
                     shake(self, op);
                 }
                 "SetEntities" => self.set_events(&op.s[0]),
+                // The view from the air flies by itself (FFV's meteor over the
+                // world): moves and turns are queued, then flown together.
+                // Turning isn't shown; the view goes on northward.
+                "AddAirShipMoveTask" => self.f.flights.push((r[0].max(0.0), r[2].max(0.0))),
+                "AddAirShipRotateChangeTask" => self.f.flights.push((r[0].max(0.0), 0.0)),
+                "StartAirShipAutoManipulate" => {
+                    let secs = self.f.flights.iter().map(|f| f.0).fold(0.0, f32::max);
+                    let tiles: f32 = self.f.flights.iter().map(|f| f.0 * f.1 * FLIGHT_TILES).sum();
+                    self.f.flights.clear();
+                    if tiles > 0.01 && secs > 0.0 {
+                        self.f.cam_mv = Some(Mv { dx: 0.0, dy: -1.0, left: tiles, secs: secs / tiles });
+                    }
+                    self.wait(secs);
+                }
                 // The scene from here may be skipped, to that map, entrance
                 // and script; 0 ends it.
                 "SetEventSkipMode" => self.skip_to = (i[0] > 0 && !op.s[0].is_empty()).then(|| (i[0], i[1], op.s[0].clone())),

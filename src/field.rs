@@ -248,6 +248,9 @@ pub struct Field {
     pub jobs: Vec<crate::script::Job>,
     pub cam_mv: Option<Mv>,
     pub jobs_cam_moving: bool,
+    /// Flights queued for the view from the air (FFV's meteor): seconds and
+    /// speed of each move, seconds of each turn.
+    pub flights: Vec<(f32, f32)>,
     pub event: bool,
     pub air: f32,
     pub busy_steps: i32,
