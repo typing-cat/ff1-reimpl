@@ -283,7 +283,7 @@ fn parked(m: &Map, e: &Ent) -> bool {
     let (x, y) = (e.x.round(), e.y.round());
     e.mv.is_none() && (x < 0.0 || y < 0.0 || x >= m.w as f32 || y >= m.h as f32)
 }
-fn gw() -> i32 {
+pub fn gw() -> i32 {
     crate::game::W
 }
 
@@ -495,6 +495,7 @@ impl Game {
     fn show_field(&mut self) {
         self.draw_field();
         self.draw_staff();
+        self.skip_sign();
         if let Some((who, lines, bare, shown)) = self.f.open_msg.take() {
             self.draw_message_as(who.as_deref(), &lines, shown as usize, bare);
             self.f.open_msg = Some((who, lines, bare, shown + 1.5));
@@ -519,6 +520,20 @@ impl Game {
         // it stands where offstage_y changes nothing, or unless the
         // original's view saw it where it was placed (decided once the
         // scene's camera has been placed too).
+        // In a scene, whoever walks out past the original's view and stops
+        // there is out of sight again (FFVI's party leaving the cliff: their
+        // heads would stay in our taller view's lowest rows).
+        if self.f.event {
+            let (_, cy) = self.camera();
+            let h = self.lo.h as f32;
+            let spare = (h - 180.0) / 2.0;
+            for e in self.f.men.iter_mut().filter(|e| !e.offstage && e.mv.is_none() && e.alpha > 0.0) {
+                let y = e.y * 16.0 - cy as f32;
+                if y - 24.0 >= h - spare || y + 16.0 <= spare {
+                    e.offstage = true;
+                }
+            }
+        }
         if self.f.men.iter().any(|e| e.offstage) {
             let (_, cy) = self.camera();
             let h = self.lo.h as f32;

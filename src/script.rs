@@ -506,6 +506,16 @@ impl Game {
             if std::env::var_os("FF1_TRACE").is_some() {
                 eprintln!("script {n}");
             }
+            // FFV's opening (Tycoon, Galuf and Lenna, the meteor) has no skip
+            // mark of its own; it may be skipped to Bartz on the world map
+            // (sc_e_0001_9), as its scenes set nothing the story needs.
+            if self.d.game == 5 {
+                if n == "sc_e_0001" {
+                    self.skip_to = Some((1, 1000, "sc_e_0001_9".to_string()));
+                } else if n == "sc_e_0001_9" {
+                    self.skip_to = None;
+                }
+            }
             self.f.event = true;
             self.screen = "event";
             match self.run_code(Rc::new(code)) {
@@ -565,6 +575,10 @@ impl Game {
         let mut guard = 0u32;
         loop {
             let Some(op) = code.ops.get(pc) else { return End::Done };
+            // The player chose to skip: on with the scene the script named.
+            if self.skipping {
+                return self.skip_scene();
+            }
             if std::env::var_os("FF1_OPS").is_some() {
                 eprintln!("op {pc} {} {:?} at frame {}", op.name, &op.i[..3], self.frame);
             }
@@ -739,7 +753,7 @@ impl Game {
                     }
                 }
                 "FinishPuppet" => {
-                    while !self.f.jobs.is_empty() {
+                    while !self.f.jobs.is_empty() && !self.skipping {
                         self.field_frame();
                         self.end_frame();
                     }
@@ -862,7 +876,10 @@ impl Game {
                     shake(self, op);
                 }
                 "SetEntities" => self.set_events(&op.s[0]),
-                "SetEventSkipMode" | "FreeRes" | "SetVolume" | "SyncAI" => {}
+                // The scene from here may be skipped, to that map, entrance
+                // and script; 0 ends it.
+                "SetEventSkipMode" => self.skip_to = (i[0] > 0 && !op.s[0].is_empty()).then(|| (i[0], i[1], op.s[0].clone())),
+                "FreeRes" | "SetVolume" | "SyncAI" => {}
                 "ShowHelpAndExit" => self.controls_help(),
                 // The second number 1 tilts the camera there over a moment
                 // (the landing at Baron); a time after it is waited for.
@@ -1143,6 +1160,23 @@ impl Game {
     }
 
     /// Special requests of the scripts, by their original (Japanese) names.
+    /// Leaves a skipped scene: everything of it stops, and the scene its
+    /// script named goes on from its map and entrance.
+    fn skip_scene(&mut self) -> End {
+        self.skipping = false;
+        let Some((map, at, script)) = self.skip_to.take() else { return End::Done };
+        self.f.jobs.clear();
+        self.f.open_msg = None;
+        self.f.staff = None;
+        self.mixer().lock().unwrap().stop_se(ENV_SE, 0.3);
+        if self.f.fade.1 < 1.0 {
+            self.fade_out(0xff000000, 0.3);
+        }
+        self.s.ride = 1;
+        self.enter_map(map, at);
+        self.f.title = None;
+        End::Then(script)
+    }
     /// FFVI's march on Narshe: the low camera, Narshe's skybox picture.
     fn march(&mut self) {
         if !self.f.march {
@@ -1208,7 +1242,7 @@ impl Game {
                 if !cards.is_empty() {
                     self.f.staff = Some((cards, self.time));
                 }
-                while !self.f.jobs.is_empty() {
+                while !self.f.jobs.is_empty() && !self.skipping {
                     self.field_frame();
                     self.end_frame();
                 }

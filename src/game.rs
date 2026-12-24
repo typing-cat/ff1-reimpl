@@ -84,6 +84,11 @@ pub struct Game {
     pub probe: std::collections::HashMap<&'static str, i32>,
     /// A scene to play at once, for pictures: map, entrance, from the air, script.
     pub jump: Option<(i32, i32, bool, String)>,
+    /// A scene that may be skipped (SetEventSkipMode): the map, entrance
+    /// and script to go on with; and whether the player chose to.
+    pub skip_to: Option<(i32, i32, String)>,
+    pub skipping: bool,
+    asking_skip: bool,
     /// More than one game is ready, so the title screen can go back to the choice.
     pub other_games: bool,
 }
@@ -132,6 +137,9 @@ impl Game {
             shown: Vec::new(),
             probe: Default::default(),
             jump: None,
+            skip_to: None,
+            skipping: false,
+            asking_skip: false,
             other_games: false,
         };
         g.volumes();
@@ -206,7 +214,7 @@ impl Game {
     /// Plays the world for some time (people keep moving).
     pub fn wait(&mut self, secs: f32) {
         let mut t = 0.0;
-        while t < secs {
+        while t < secs && !self.skipping {
             self.field_frame();
             self.end_frame();
             t += self.dt;
@@ -416,6 +424,9 @@ impl Game {
                     self.hi.text(MSG_X + MSG_W - 26, MSG_Y + MSG_H - 26, "v", gfx::WHITE);
                 }
                 self.end_frame();
+                if self.skipping {
+                    return;
+                }
                 shown += if self.held(pad::BACK) { 4.0 } else { 1.5 };
                 if self.hit(pad::OK) {
                     if (shown as usize) < total {
@@ -429,6 +440,33 @@ impl Game {
                 }
             }
             self.f.last_page = Some((who.map(|s| s.to_string()), p));
+        }
+    }
+    /// While a scene may be skipped: the "Skip" sign at the bottom right,
+    /// and on the pause button the original's "Skip the scene?" question.
+    pub fn skip_sign(&mut self) {
+        if self.skip_to.is_none() || self.skipping || self.asking_skip || !self.f.event {
+            return;
+        }
+        let n = match self.d.game { 1 => 377, 2 => 346, 3 => 542, 4 => 444, 5 => 436, _ => 475 };
+        let t = self.d.msg(&format!("MSG_SYSTEM_{n}")).to_string();
+        let x = crate::field::gw() - 20 - gfx::text_w(&t);
+        self.hi.text(x, 444, &t, gfx::WHITE);
+        self.key_cap(crate::ui::Key::Pause, x - 34, 441);
+        if !(self.hit(pad::PAUSE) || self.hit(pad::MENU)) {
+            return;
+        }
+        self.asking_skip = true;
+        let q = self.d.msg(&format!("MSG_SYSTEM_{}", n + 1)).to_string();
+        let items = vec![self.d.sys(3).to_string(), self.d.sys(4).to_string()];
+        self.end_frame();
+        let pick = self.choose(MSG_X + MSG_W - 130, MSG_Y + MSG_H + 6, 130, &items, 1, &mut |g| {
+            g.draw_field();
+            g.draw_message(None, &[q.clone()], usize::MAX);
+        });
+        self.asking_skip = false;
+        if pick == Some(0) {
+            self.skipping = true;
         }
     }
     pub fn say_key(&mut self, key: &str) {
