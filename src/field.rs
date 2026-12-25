@@ -457,7 +457,19 @@ impl Game {
     pub fn job_sheet(&mut self, job: i32) -> Option<Rc<Sheet>> {
         self.member_field_sheet(1, job)
     }
+    /// FFVI: the clothes Locke took in South Figaro, a merchant's or a
+    /// soldier's (ScenarioFlag1 52 and 53, until `sc_e_0077` clears them).
+    pub fn disguise(&self, cid: i32) -> Option<&'static str> {
+        match cid {
+            2 if self.d.game == 6 && self.s.flag(1, 52) => Some("ff6_p025"),
+            2 if self.d.game == 6 && self.s.flag(1, 53) => Some("ff6_p021_c01"),
+            _ => None,
+        }
+    }
     pub fn member_field_sheet(&mut self, cid: i32, job: i32) -> Option<Rc<Sheet>> {
+        if let Some(s) = self.disguise(cid).and_then(|p| self.sheets.get(&format!("mo_{p}"))) {
+            return Some(s);
+        }
         let fid = self.d.char_asset(cid, job).map_or(job, |i| self.d.i("character_asset", i, "field_character_asset_id"));
         let name = self.d.s("field_character_asset", fid, "asset_name").to_string();
         self.sheets.get(&name)

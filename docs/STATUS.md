@@ -71,8 +71,12 @@ By system. A finding goes here, not into the fix of something else.
   menu button goes inside. Open: the ship figure's own way up
   and down is `estimated`, the map screen's mark while inside the ship (`GPSの対象を…号に`), and the capital's searchlights
   lack their beams (a kind of mesh the extractor doesn't read; system 7).
-- VI, blocks the story: fight 392 (sc_e_0555_5) is steered by a battle script we leave
-  alone, so it is fought and lost. 56 battle scripts need this (system 6).
+- VI: the story's own battle scripts (`sc_b_*`) run (`src/story_fight.rs`). Played to
+  their end in ours: 0036, 0055 (Vargas), 0065, 0067 and 0071 (Locke's clothes), 0017,
+  0086, 0115, 0460_1, 0547 (Relm and Ultros), 0555_1, 0555_2. Compared with the original:
+  0555_2, 0067, 0071. A script with an order we don't know is left alone as a whole.
+  Still so: 0239, 0709_1, 0738, 0939, 0977, 2000 and most of 2004 to 2029, among them the last fight (2022).
+- VI, open in these: the backdrop's change in 0555, Kefka's poses in 0460.
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
 - VI: the split-party fights work: foes walk their routes (move type 3), meet
@@ -112,10 +116,19 @@ By system. A finding goes here, not into the fix of something else.
   may overlap on purpose.
 
 **6 Monster scripts**
-- VI: `MonsterActRemove`, `IsUnitAddCondition`, `IsReverseUnit` and
+- VI, V, IV, III: moves that turn a monster into another or call one (function 20)
+  do nothing.
+- VI: `MonsterActRemove`, `IsUnitAddCondition` (but for Locke's thefts), `IsReverseUnit` and
   `IsUsedConditionTargetAct` never hold. All games: `SWEEP.md`.
 
+**7 Battle effects**
+- VI: the magicite's black vortex lies behind the esper in the original, over it in ours.
+
 **8 Battle rules**
+- Fixed 2026-12-25, VI: new members join at the party's average level plus a bonus of their
+  own, as in the original (MECHANICS.md); ours left them at level 1.
+- Fixed 2026-12-25, II, IV, V, VI: a spell of an element that monster or armour takes in heals,
+  and one it is immune to does nothing. Blows with an element (weapons) don't ask yet.
 - 79 values in `mechanics.json` are `estimated`. Most are VI's and V's.
 - VI: some worn gear raises max HP by an eighth in the original (seen on three heroes, probably their hats); ours adds nothing.
 - VI: random start of the time gauges, Steal's chances, casting time and

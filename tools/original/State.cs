@@ -87,6 +87,8 @@ namespace AnimLogger
                 case "party": return Party(w);
                 case "slot": return SetSlot(w);
                 case "op": return Op();
+                case "syscall": return SysCall(w.Length > 1 ? w[1] : "");
+                case "owned": return Everyone();
                 case "colosseum": return Colosseum(rest(1));
                 case "bird": return Bird(rest(1));
                 case "birdlog": return BirdLog(rest(1));
@@ -332,6 +334,37 @@ namespace AnimLogger
             var corps = um.corpsList;
             for (int i = 0; i < corps.Count; i++) corps[i].CharacterId = i < ids.Count ? ids[i] : 0;
             if (corps.Count < ids.Count) said.Append(" only " + corps.Count + " places!");
+            return said.ToString();
+        }
+        // One of the game's own script calls by its function's name (JoinMash),
+        // with no script behind it: only those that need none will do.
+        static string SysCall(string name)
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (asm.GetName().Name != "Assembly-CSharp") continue;
+                foreach (var t in asm.GetTypes())
+                {
+                    if (t.Name != "Current" || t.FullName == null || !t.FullName.Contains("SystemCall")) continue;
+                    foreach (var m in t.GetMethods(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
+                    {
+                        if (m.Name != name || m.GetParameters().Length != 1) continue;
+                        try { return "syscall " + name + " = " + m.Invoke(null, new object[] { null }) + "; " + Everyone(); }
+                        catch (Exception e) { return "syscall " + name + ": " + (e.InnerException ?? e).Message.Split('\n')[0]; }
+                    }
+                }
+            }
+            return "syscall: no " + name;
+        }
+
+        // Everyone who ever joined, with level and most HP.
+        static string Everyone()
+        {
+            var um = UserDataManager.Instance();
+            if (um == null) return "owned: none";
+            var said = new StringBuilder("owned");
+            foreach (var c in um.OwnedCharacterList)
+                if (c != null) said.Append(" " + c.characterStatusId + ":" + c.Parameter.ConfirmedLevel() + " hp" + c.Parameter.ConfirmedMaxHp() + " exp" + c.CurrentExp + ",");
             return said.ToString();
         }
         static Last.Data.User.OwnedCharacterData Owned(UserDataManager um, int cid)

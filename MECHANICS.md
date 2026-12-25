@@ -874,3 +874,33 @@ The third and fourth numbers name a cell; only kind 2 uses it.
   `tools/flightpaths.py` from logs of the original.
 - **The capital** (map 575): its picture scrolls from -0.1016 by -0.01373 heights a
   second once called, for 26.4 seconds.
+
+## Scenes inside a fight (FFVI), measured (2026-12-25)
+
+From recordings of fights 392, 44 and 41 in the original, started by the driver.
+
+- `BattleCondition` is side, who, condition, 1 on or 0 off.
+- Locke's thefts (scripts `sc_b_0067`, `sc_b_0071`): the clothes come off only when the
+  Steal succeeds. The foe then has the picture and name of monster 316 ("Birthday Suit").
+  Locke changes sheet: merchant `p025` (condition 80), soldier `p021_c01` (condition 79).
+  He keeps the clothes after the fight, on the map and in the next fight, by ScenarioFlag1
+  52 and 53, until `sc_e_0077` clears them. The foe leaves with move 331, "Flee".
+- Kefka and the esper (`sc_b_0555_2`): Kefka's feet are at 252,120. The espers' fire heals him:
+  the whole amount shows in green even when little was missing.
+- An effect's Dissolve step makes its target disappear; what else it draws stays.
+- `NotTargeting` (condition 76) keeps Vargas from being picked until both bears are down (from
+  the data; `estimated` for moves that hit everyone).
+
+## The level someone joins with (FFVI), measured (2026-12-25)
+
+By calling the original's own joining functions (driver order `syscall JoinMash`) with
+parties of known levels.
+
+- New members come at the average level of everyone with us, rounded down, plus a bonus.
+  The reserve counts. Those who left, guests, moogles and ghosts don't.
+- Bonus +2: Locke, Cyan, Edgar, Sabin, Strago, Gogo, the first ghost, moogles 19, 24, 25, 28.
+  +5: Mog, Leo. -3: Banon, the second ghost, moogle 22. 0: Shadow, Celes, Relm, Setzer, Umaro
+  and the other moogles. Gau's 0 is `estimated`: his function needs a script behind it.
+- Someone who comes back keeps the level they had. Terra starts at 3 (`in_type_id` 1);
+  Biggs, Wedge, Maduin and the esper Terra stay at 1.
+- HP agree: Sabin at level 39 has 2442 in both.

@@ -284,7 +284,7 @@ const CAPITAL_SECS: f32 = 26.4;
 /// Seconds for Cid's health to drop a point (FFVI; estimated).
 const CID_SECS: f32 = 2.0;
 /// The tag the place's own sound plays under.
-const ENV_SE: i32 = -7000;
+pub const ENV_SE: i32 = -7000;
 fn pos_of(g: &mut Game, who: i32) -> (f32, f32) {
     if who == 0 {
         return g.f.cam.unwrap_or_else(|| (g.man().x, g.man().y));

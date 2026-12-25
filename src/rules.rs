@@ -404,6 +404,11 @@ impl Char {
         }
         v
     }
+    /// Elements the armour gives as this kind (`attribute_group.type_id`:
+    /// 1 weak, 2 half, 3 none, 4 taken in as health).
+    pub fn elements(&self, d: &Data, kind: i32) -> Vec<i32> {
+        (1..6).filter_map(|s| match d.kind(self.gear[s]) { Kind::Armor(a) => Some(d.attributes(d.i("armor", a, "resistance_attribute"))), _ => None }).flatten().filter(|x| x.1 == kind).map(|x| x.0).collect()
+    }
     pub fn resists_cond(&self, d: &Data) -> Vec<i32> {
         (1..6)
             .filter_map(|s| match d.kind(self.gear[s]) {
@@ -873,6 +878,30 @@ impl State {
             opt: Options::default(),
         }
     }
+    /// Someone new, as they first come. FFVI brings them (`in_type_id` 2) to
+    /// the average level of those with us, the reserve included, those who
+    /// left and guests not, plus a bonus of their own. Measured by calling the
+    /// original's own joining functions (2026-12-25).
+    pub fn fresh(&self, d: &Data, cid: i32) -> Char {
+        let mut c = Char::from_status(d, cid, &Char::default_name(d, cid));
+        if d.game != 6 || d.i("character_status", cid, "in_type_id") != 2 || cid >= 30 {
+            return c;
+        }
+        let with: Vec<i32> = self.party.iter().chain(&self.reserve).filter(|c| c.cid <= 14 && !self.away.contains(&c.cid)).map(|c| c.lv).collect();
+        if with.is_empty() {
+            return c;
+        }
+        let more = match cid {
+            2 | 3 | 5 | 6 | 8 | 13 | 17 | 19 | 24 | 25 | 28 => 2,
+            11 | 16 | 29 => 5,
+            15 | 18 | 22 => -3,
+            // Gau (12) refused to join in the test: estimated.
+            _ => 0,
+        };
+        let lv = (with.iter().sum::<i32>() / with.len() as i32 + more).clamp(1, 99);
+        c.raise_to(d, lv, &mut crate::rng::Rng::new(cid as u64));
+        c
+    }
     /// Someone joins: as they were when they left, or fresh from the table.
     pub fn join(&mut self, d: &Data, cid: i32) {
         self.away.remove(&cid);
@@ -882,7 +911,7 @@ impl State {
         let mut c = match self.reserve.iter().position(|c| c.cid == cid) {
             Some(k) => self.reserve.remove(k),
             None => {
-                let mut c = Char::from_status(d, cid, &Char::default_name(d, cid));
+                let mut c = self.fresh(d, cid);
                 // FFV: Krile takes up Galuf's jobs, ABP and abilities.
                 if d.game == 5 && cid == 5 {
                     if let Some(g) = self.party.iter().chain(&self.reserve).find(|c| c.cid == 3) {
@@ -912,12 +941,16 @@ impl State {
     /// FFVI: makes exactly these characters the party, in this order, from
     /// the party, the reserve or (guests such as the Narshe moogles) fresh.
     pub fn take_party(&mut self, d: &Data, cids: &[i32]) {
+        let mut new: Vec<Char> = cids.iter().filter(|&&c| c > 0 && !self.party.iter().chain(&self.reserve).any(|k| k.cid == c)).map(|&c| self.fresh(d, c)).collect();
         let mut pool: Vec<Char> = std::mem::take(&mut self.party);
         pool.append(&mut self.reserve);
         for &cid in cids.iter().filter(|&&c| c > 0) {
             let c = match pool.iter().position(|c| c.cid == cid) {
                 Some(k) => pool.remove(k),
-                None => Char::from_status(d, cid, &Char::default_name(d, cid)),
+                None => match new.iter().position(|c| c.cid == cid) {
+                    Some(k) => new.remove(k),
+                    None => continue,
+                },
             };
             self.party.push(c);
         }

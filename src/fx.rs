@@ -456,6 +456,54 @@ struct React {
     shake: i32,
     each: f32,
     fly: Option<Fly>,
+    /// A story fight's: the pose taken (`MotionType`, turned over) or the way gone.
+    pose: Option<(usize, bool)>,
+    go: Option<Go>,
+}
+/// A way from one place to another along curves.  Places: 0 where it is,
+/// 1 the target, 2 `a` and `b` themselves (from the middle, up), 3 its own
+/// place in the line; `a2` and `b2` are added.
+#[derive(Clone)]
+pub struct Go {
+    x: Keys,
+    y: Keys,
+    pub from: i32,
+    pub to: i32,
+    pub a: [f32; 2],
+    pub b: [f32; 2],
+    pub a2: [f32; 2],
+    pub b2: [f32; 2],
+    high: f32,
+}
+impl Go {
+    /// Where one is a part of the time (0 to 1) along the way.
+    pub fn at(&self, k: f32, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+        let (x, y) = (on_keys(&self.x, k), on_keys(&self.y, k));
+        (a.0 + (b.0 - a.0) * x, a.1 + (b.1 - a.1) * y + self.high * 4.0 * k * (1.0 - k))
+    }
+}
+/// What an effect has its fighter do, and when.
+#[derive(Clone)]
+pub struct Deed {
+    pub delay: f32,
+    pub time: f32,
+    pub pose: Option<(usize, bool)>,
+    pub go: Option<Go>,
+    /// The target crumbles away (`Dissolve`).
+    pub dissolve: bool,
+}
+impl Deed {
+    pub fn pose(delay: f32, motion: usize) -> Deed {
+        Deed { delay, time: 0.0, pose: Some((motion, false)), go: None, dissolve: false }
+    }
+}
+impl Effect {
+    /// The poses and moves in it, in order.
+    pub fn deeds(&self) -> Vec<Deed> {
+        let mut v: Vec<Deed> = self.reacts.iter().filter(|r| r.pose.is_some() || r.go.is_some() || r.kind == 36).map(|r| Deed { delay: r.delay, time: r.time, pose: r.pose, go: r.go.clone(), dissolve: r.kind == 36 }).collect();
+        v.sort_by(|a, b| a.delay.total_cmp(&b.delay));
+        v
+    }
 }
 struct Fly {
     x: Keys,
@@ -684,6 +732,11 @@ impl Store {
                     shake: n(&r["shake"]),
                     each: f(&r["each"]),
                     fly: c.is_object().then(|| Fly { x: keys(&c["x"]), y: keys(&c["y"]), from: n(&c["from"]), to: n(&c["to"]), node: n(&c["node"]) as usize }),
+                    pose: r["pose"].is_array().then(|| (n(&r["pose"][0]).max(0) as usize, n(&r["pose"][1]) == 1)),
+                    go: r["go"].is_object().then(|| {
+                        let (g, two) = (&r["go"], |k: &str| [f(&r["go"][k][0]), f(&r["go"][k][1])]);
+                        Go { x: keys(&g["x"]), y: keys(&g["y"]), from: n(&g["from"]), to: n(&g["to"]), a: two("a"), b: two("b"), a2: two("a2"), b2: two("b2"), high: f(&g["high"]) }
+                    }),
                 });
             }
             let d = x.get("draw").filter(|d| n(&d["on"]) == 1);

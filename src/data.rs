@@ -252,7 +252,8 @@ impl Data {
         if self.game == 6 && !b.is_empty() && b != "None" {
             return strip(self.msg(b));
         }
-        strip(self.name(c))
+        // Moves without a name of their own show none.
+        Some(strip(self.name(c))).filter(|n| n != "None").unwrap_or_default()
     }
     pub fn price(&self, content: i32) -> i32 {
         match self.kind(content) {

@@ -521,6 +521,11 @@ fn glyph(c: char) -> (Glyph, u8) {
     if c == '©' {
         return (Glyph { cols: [0x3E, 0x5D, 0x55, 0x55, 0x3E], w: 5 }, 0);
     }
+    // Signs the letters lack: the Blitz hint's arrows, a song's note.
+    if let Some(k) = "←→↑↓♪".chars().position(|x| x == c) {
+        let cols = [[0x08, 0x1C, 0x2A, 0x08, 0x08], [0x08, 0x08, 0x2A, 0x1C, 0x08], [0x04, 0x02, 0x7F, 0x02, 0x04], [0x10, 0x20, 0x7F, 0x20, 0x10], [0x60, 0x60, 0x3F, 0x02, 0x04]][k];
+        return (Glyph { cols, w: 5 }, 0);
+    }
     let (b, a) = plain(c);
     let i = (b as usize).wrapping_sub(32);
     let g = FONT.get(i).copied().unwrap_or(FONT[31]);

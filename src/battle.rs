@@ -22,22 +22,18 @@ pub enum Outcome {
 /// original's battle meshes: the rider's `pos` is 24 above the armor's).
 const RIDER_UP: f32 = 24.0;
 
+/// FFVI's battle scripts.
+#[path = "story_fight.rs"]
+mod story;
+
 /// One line of a battle script: its order and numbers (i, r) and words (s).
 #[derive(Clone)]
-struct Line {
+pub struct Line {
     op: String,
     i: Vec<i32>,
     r: Vec<f32>,
     s: Vec<String>,
 }
-
-/// The SysCalls a battle script beside a fight may make for us to run it:
-/// those that only hide or show the windows, stop the escape button or
-/// Auto, or move the party nearer the camera.  A script with any other (the
-/// game's own checks, joining members, scenery changes) is left alone.
-const SIDE_CALLS: &[&str] = &["HideBattleUI", "ShowBattleUI", "PauseEscapeManipulate", "ResumeEscapeManipulate", "プレイヤーサイドZ値変更", "プレイヤーサイドZ値戻す", "StopAutoBattle", "RemoveAllAct"];
-/// The orders such a script may use.
-const SIDE_OPS: &[&str] = &["Nop", "Blank", "WaitToBattleStart", "BattleInteractive", "BattlePause", "ExecBattleAI", "SyncBattleAI", "Exit", "Call", "Return", "Jump", "Branch", "Calc", "Wait", "Msg", "MsgClose", "SysCall", "PlaySE", "BattleAnim"];
 
 /// Anyone in the fight.
 #[derive(Clone, Default)]
@@ -56,6 +52,9 @@ pub struct Unit {
     pub cond: Vec<(i32, i32)>,
     pub resist: Vec<i32>,
     pub weak: Vec<i32>,
+    /// Elements that do no harm, and those that heal.
+    pub null: Vec<i32>,
+    pub absorb: Vec<i32>,
     pub safe: Vec<i32>,
     pub species: Vec<i32>,
     /// Elements and species this one's weapon is good against, and what it adds.
@@ -113,6 +112,8 @@ pub struct Unit {
     /// moves 776 and 738, functions 9 and 11 of condition 67).  It takes no
     /// turns and nobody can pick it, but it has not fallen.
     pub hidden: bool,
+    /// Drawn the other way round (a scene's `isSpriteReverse`).
+    pub flip: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -697,6 +698,8 @@ pub struct Battle {
     side_vars: [i32; 16],
     side_calls: Vec<usize>,
     hide_ui: bool,
+    /// What that script has going on.
+    story: story::Story,
     /// Further moves a monster makes in the same turn (FFVI's LoopAct).
     extra: std::collections::VecDeque<(usize, Act)>,
     /// FFVI: a move made right after a hero's own (Dualcast's second
@@ -763,6 +766,8 @@ fn monster_unit(d: &Data, id: i32) -> Unit {
         agi: g("agility"),
         resist: attrs.iter().filter(|a| a.1 == 2).map(|a| a.0).collect(),
         weak: attrs.iter().filter(|a| a.1 == 1).map(|a| a.0).collect(),
+        null: attrs.iter().filter(|a| a.1 == 3).map(|a| a.0).collect(),
+        absorb: attrs.iter().filter(|a| a.1 == 4).map(|a| a.0).collect(),
         safe: d.cond_group(g("resistance_condition")),
         species: d.species(g("species")),
         adds: g("attack_plus"),
@@ -788,6 +793,9 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
         agi: c.agi,
         cond: c.cond.iter().map(|&k| (k, 0)).collect(),
         resist: c.resists(d),
+        weak: c.elements(d, 1),
+        null: c.elements(d, 3),
+        absorb: c.elements(d, 4),
         safe: c.resists_cond(d),
         pose: "Default_00",
         fade: 1.0,
@@ -923,15 +931,21 @@ impl Game {
             m.lock().unwrap().push();
         }
         self.se(13);
+        if self.d.game == 6 {
+            b.side_start(self);
+        }
         b.open(self, bgm, boss);
         let no_escape = self.d.i("monster_party", party, "not_escape") != 0;
-        let out = match b.flags.contains(&AUTO).then(|| b.event_code(self, party)).flatten() {
+        let out = match (b.flags.contains(&AUTO) && self.d.game != 6).then(|| b.event_code(self, party)).flatten() {
             Some(code) => b.run_event(self, &code).unwrap_or_else(|| b.run(self, no_escape, scripted)),
             None => b.run(self, no_escape, scripted),
         };
-        // Back to the party's own records.
+        // Back to the party's own records, but for a story fight that leaves
+        // no trace and whoever only came for the fight.
+        let own = self.s.party.len() - b.story.guests.len();
+        let keep = if b.story.forced == 2 { 0 } else { own };
         for u in &b.units {
-            if let Some(i) = u.hero {
+            if let Some(i) = u.hero.filter(|&i| i < keep) {
                 let c = &mut self.s.party[i];
                 c.hp = u.hp.clamp(0, c.mhp);
                 c.cond = u.cond.iter().map(|k| k.0).filter(|k| [KO(), SILENCE(), DARK(), POISON(), STONE()].contains(k)).filter(|&k| k != SILENCE() && k != DARK() || false).collect();
@@ -939,6 +953,11 @@ impl Game {
                     c.cond.insert(KO());
                 }
             }
+        }
+        let guests = self.s.party.split_off(own);
+        if out == Outcome::Lost && !self.may_lose && !b.flags.contains(&1) && !b.flags.contains(&23) {
+            // The end of the game still shows them.
+            self.s.party.extend(guests);
         }
         if out == Outcome::Lost && (b.flags.contains(&1) || b.flags.contains(&23)) {
             // A fight the story means to be lost: everyone gets up and it goes on.
@@ -1117,7 +1136,10 @@ impl Battle {
             units.push(u);
         }
         for c in &g.s.party {
-            let n = g.d.char_asset(c.cid, c.job).map_or(String::new(), |i| g.d.s("character_asset", i, "asset_name").to_string());
+            let mut n = g.d.char_asset(c.cid, c.job).map_or(String::new(), |i| g.d.s("character_asset", i, "asset_name").to_string());
+            if let Some(p) = g.disguise(c.cid) {
+                n = format!("bc_{p}");
+            }
             sheets.push(g.sheets.get(&n));
         }
         let bg = if bg > 0 { bg } else { g.d.i("monster_party", party, "battle_background_asset_id").max(1) };
@@ -1165,6 +1187,7 @@ impl Battle {
             side_vars: [0; 16],
             side_calls: Vec::new(),
             hide_ui: false,
+            story: Default::default(),
             extra: Default::default(),
             twin: Vec::new(),
             auto: Vec::new(),
@@ -1188,6 +1211,13 @@ impl Battle {
     }
     pub fn foes_up(&self) -> Vec<usize> {
         self.foes().filter(|&i| self.units[i].up() && !self.units[i].hidden).collect()
+    }
+    /// The foes that can be picked: not Vargas behind his bears (condition
+    /// 76, NotTargeting) while anyone else stands.
+    pub fn foes_open(&self) -> Vec<usize> {
+        let up = self.foes_up();
+        let open: Vec<usize> = up.iter().copied().filter(|&i| !self.units[i].has(76)).collect();
+        if open.is_empty() || self.atb.is_empty() { up } else { open }
     }
     pub fn heroes_up(&self) -> Vec<usize> {
         self.heroes().filter(|&i| self.units[i].up()).collect()
@@ -1239,7 +1269,7 @@ impl Battle {
         let mut order: Vec<usize> = (0..self.units.len()).collect();
         order.sort_by_key(|&i| self.units[i].y);
         for i in order {
-            let dye = self.show.as_ref().map(|s| s.dye(i)).into_iter().chain(self.marks.iter().filter(|m| m.0 == i).map(|m| m.2.dye(i))).find(|d| *d != fx::PLAIN);
+            let dye = self.show.as_ref().map(|s| s.dye(i)).into_iter().chain(self.story.plays.iter().filter_map(|p| p.show.as_ref()).map(|s| s.dye(i))).chain(self.marks.iter().filter(|m| m.0 == i).map(|m| m.2.dye(i))).find(|d| *d != fx::PLAIN);
             let u = &mut self.units[i];
             if u.away {
                 continue;
@@ -1285,7 +1315,9 @@ impl Battle {
                 lo.blit(dyed.as_ref().unwrap_or(p), x, u.y - p.h);
                 crate::trace::body("foe", i, &u.name, (x, u.y - p.h, p.w, p.h), u.fade, false);
             } else if let Some(s) = self.sheets.get(u.hero.unwrap()).and_then(|s| s.as_ref()) {
-                let pose = if u.has(KO()) || u.hp == 0 {
+                let pose = if self.story.staged {
+                    u.pose
+                } else if u.has(KO()) || u.hp == 0 {
                     "Down_00"
                 } else if u.blink > 0.0 {
                     "Damage_00"
@@ -1313,7 +1345,7 @@ impl Battle {
                 };
                 if let Some(&(sx, sy, w, h)) = s.rects.get(pose).or_else(|| s.rects.get("Default_00")) {
                     let x = u.x - w / 2 + u.shift as i32;
-                    let o = O;
+                    let o = Opt { flip: u.flip || self.story.turned && pose == "Default_00", ..O };
                     if let Some(m) = &self.mech {
                         let k = if walking && m.rects.contains_key(pose) { pose } else { "WalkL_01" };
                         if let Some(&(mx, my, mw, mh)) = m.rects.get(k) {
@@ -1362,7 +1394,7 @@ impl Battle {
         // Layer 5: those layer-4 parts that cover their targets (fx::Cast::front).
         for layer in [5, 0, 1, 3] {
             Self::paint_layer(self.show.as_ref(), &mut self.scene, &mut self.sheet, layer, &mut g.lo);
-            for e in &self.echoes {
+            for e in self.echoes.iter().chain(self.story.plays.iter().filter_map(|p| p.show.as_ref())) {
                 Self::paint_layer(Some(e), &mut self.scene, &mut self.sheet, layer, &mut g.lo);
             }
         }
@@ -1445,6 +1477,9 @@ impl Battle {
             g.hi.text_c(W - 66, 22, &txt, WHITE);
         }
         self.panel(g);
+        if self.story.shade.1 > 0.0 {
+            g.hi.fade(0xff000000, self.story.shade.1);
+        }
     }
     fn paint_layer(show: Option<&fx::Show>, scene: &mut fx::Scene, sheet: &mut Vec<u32>, layer: usize, lo: &mut Img) {
         let Some(s) = show.filter(|s| s.has(layer)) else { return };
@@ -1460,6 +1495,12 @@ impl Battle {
         if g.probe.contains_key("frail") {
             for i in self.foes_up() {
                 self.units[i].hp = self.units[i].hp.min(1);
+            }
+        }
+        // `foehp N`: the foes are down to N, to reach a boss's next stage.
+        if let Some(n) = g.probe.remove("set_foe_hp") {
+            for i in self.foes_up() {
+                self.units[i].hp = self.units[i].hp.min(n);
             }
         }
         // The tour can ask for any effect, to look at it.
@@ -1481,6 +1522,7 @@ impl Battle {
             self.show = None;
         }
         self.echoes.retain_mut(|s| s.step(dt));
+        self.play_story(g.dt);
         if let Some(v) = g.probe.remove("mark") {
             self.units[(v / 1000) as usize].cond = vec![(v % 1000, 9)];
         }
@@ -1900,7 +1942,7 @@ impl Battle {
     /// command list: see docs/ff6/AUDIT.md).  Holding both shoulder buttons
     /// runs away, as in the original.
     fn run_atb(&mut self, g: &mut Game, no_escape: bool, first: bool, ambushed: bool) -> Outcome {
-        let n = self.units.len();
+        let mut n = self.units.len();
         self.atb = (0..n)
             .map(|i| match (self.units[i].hero.is_some(), first, ambushed) {
                 (true, true, _) | (false, _, true) => 1.0,
@@ -1910,14 +1952,24 @@ impl Battle {
             .collect();
         let mut queue: std::collections::VecDeque<(usize, Act)> = std::collections::VecDeque::new();
         if g.d.game == 6 {
-            self.side = self.side_script(g);
             self.side_pass(g);
         }
         // Heroes whose gauge is full, waiting to be given orders.
         let mut ready: Vec<usize> = Vec::new();
         let mut since_tick = 0.0f32;
         let mut held = 0.0f32;
+        let mut idle = 0.0f32;
         loop {
+            if self.story.forced > 0 {
+                return Outcome::Won;
+            }
+            // A scene may have brought someone in, or taken the orders back.
+            n = self.units.len();
+            self.atb.resize(n, 0.0);
+            if std::mem::take(&mut self.story.drop_acts) {
+                queue.clear();
+                ready.clear();
+            }
             // The first order given whose casting time is over is carried out.
             let due = queue.iter().position(|q| self.clock >= self.cast_at.get(q.0).copied().unwrap_or(0.0));
             if let Some((i, act)) = due.and_then(|k| queue.remove(k)) {
@@ -1925,6 +1977,11 @@ impl Battle {
                     let act = if self.units[i].hero.is_none() { self.foe_choice(g, i) } else { act };
                     self.units[i].defending = act == Act::Defend;
                     let before: Vec<(i32, Vec<(i32, i32)>, bool)> = self.units.iter().map(|u| (u.hp, u.cond.clone(), u.up())).collect();
+                    if let (6, Some(h), Act::Cast { ab, .. }) = (g.d.game, self.units[i].hero, act) {
+                        if g.d.i("ability", ab, "ability_group_id") == 1 {
+                            self.story.casters.push(g.s.party[h].cid);
+                        }
+                    }
                     if let Some(o) = self.act(g, i, act, no_escape) {
                         return o;
                     }
@@ -1958,7 +2015,7 @@ impl Battle {
                         self.units[i].ai_after_said = true;
                         for w in std::mem::take(&mut self.units[i].ai_after) {
                             if g.d.has_msg(&w) {
-                                self.banner = crate::data::strip(g.d.msg(&w));
+                                self.banner = g.fill_text(g.d.msg(&w));
                                 self.wait(g, secs);
                             }
                         }
@@ -2029,6 +2086,18 @@ impl Battle {
                     None if ready.len() > 1 => ready.rotate_left(1),
                     None => {}
                 }
+            }
+            // The battle script looks on in between, too.
+            idle += g.dt;
+            if idle > 0.5 && g.d.game == 6 {
+                idle = 0.0;
+                self.side_pass(g);
+                if self.story.forced > 0 || self.heroes_up().is_empty() || self.foes_up().is_empty() {
+                    if let Some(o) = self.over(g) {
+                        return o;
+                    }
+                }
+                continue;
             }
             // Time passes.
             self.draw(g);
@@ -2262,7 +2331,7 @@ impl Battle {
                     3 | 7 => self.pick_target(g, 3, None)?,
                     1 => self.pick_target(g, 1, Some(me))?,
                     5 | 2 => me,
-                    _ => self.foes_up().first().copied().unwrap_or(me),
+                    _ => self.foes_open().first().copied().unwrap_or(me),
                 };
                 Some(Act::Cast { ab, target: t, level: CMD_CAST })
             }
@@ -2341,7 +2410,7 @@ impl Battle {
     fn auto_move(&mut self, g: &mut Game, i: usize, grp: i32) -> Act {
         let t = g.d.t("ability_random_group");
         let rows: Vec<i32> = t.ids.iter().copied().filter(|&r| t.i(r, "group_id") == grp).collect();
-        let foes = self.foes_up();
+        let foes = self.foes_open();
         let foe = if foes.is_empty() { i } else { foes[g.rng.range(0, foes.len() as i32 - 1) as usize] };
         if rows.is_empty() {
             return Act::Attack(foe);
@@ -2358,7 +2427,7 @@ impl Battle {
     /// and any of its techniques or spells (even odds, estimated).
     fn own_mind(&mut self, g: &mut Game, k: usize) -> Act {
         let i = self.hero_at(k);
-        let foe = self.foes_up().first().copied().unwrap_or(0);
+        let foe = self.foes_open().first().copied().unwrap_or(0);
         let cmds: Vec<i32> = self.six_commands(g, k).iter().filter(|c| c.2 && matches!(c.0, 1 | 7 | 10 | 11 | 12 | 15)).map(|c| c.0).collect();
         if cmds.is_empty() {
             return Act::Attack(foe);
@@ -2573,7 +2642,7 @@ impl Battle {
                 list.sort_by_key(|&a| g.d.i("ability", a, "ability_wait"));
                 let ab = self.bushido_gauge(g, &list)?;
                 let r = wide(&g.d, g.d.i("ability", ab, "battle_renge_id"));
-                let t = if matches!(r, 3 | 7) { self.pick_target(g, 3, None)? } else { self.foes_up().first().copied().unwrap_or(me) };
+                let t = if matches!(r, 3 | 7) { self.pick_target(g, 3, None)? } else { self.foes_open().first().copied().unwrap_or(me) };
                 Some(Act::Cast { ab, target: t, level: CMD_CAST })
             }
             13 => {
@@ -2598,7 +2667,7 @@ impl Battle {
                 if ab == 0 {
                     return Some(Act::Nothing);
                 }
-                let t = self.foes_up().first().copied().unwrap_or(me);
+                let t = self.foes_open().first().copied().unwrap_or(me);
                 Some(Act::Cast { ab, target: t, level: CMD_CAST })
             }
             // Mimic (Gogo): the last order any hero gave, again.
@@ -2608,7 +2677,7 @@ impl Battle {
             8 | 9 | 16 | 21 | 28 => {
                 let ab = g.d.i("command", id, "ability_id");
                 let r = wide(&g.d, g.d.i("ability", ab, "battle_renge_id"));
-                let t = if matches!(r, 3 | 7) { self.pick_target(g, 3, None)? } else if r == 5 { me } else { self.foes_up().first().copied().unwrap_or(me) };
+                let t = if matches!(r, 3 | 7) { self.pick_target(g, 3, None)? } else if r == 5 { me } else { self.foes_open().first().copied().unwrap_or(me) };
                 Some(Act::Cast { ab, target: t, level: CMD_CAST })
             }
             // Pray: the command's own ability, on everyone.
@@ -2648,6 +2717,9 @@ impl Battle {
         }
     }
     fn over(&mut self, g: &mut Game) -> Option<Outcome> {
+        if let Some(o) = self.side_over(g) {
+            return Some(o);
+        }
         if self.heroes_up().is_empty() {
             self.pause(g, 0.6);
             return Some(Outcome::Lost);
@@ -2679,98 +2751,7 @@ impl Battle {
         }
     }
 
-    // ---- FFVI's battle scripts beside an ordinary fight ------------------------
-    /// The fight's own battle script, when every order and SysCall in it is
-    /// one we can run (SIDE_OPS, SIDE_CALLS, Branch and Calc on the script's
-    /// own numbers); otherwise none.
-    fn side_script(&self, g: &Game) -> Vec<Line> {
-        if self.flags.contains(&AUTO) {
-            return Vec::new();
-        }
-        let id = g.d.i("monster_party", self.formation, "script_name");
-        let name = g.d.s("script", id, "script_name").to_lowercase();
-        if id == 0 || name.is_empty() || name == "none" {
-            return Vec::new();
-        }
-        let Some(v) = std::fs::read(crate::games::resolve(&g.d.root.join("ai").join(format!("{name}.json")))).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return Vec::new() };
-        let nums = |o: &serde_json::Value, k: &str| -> Vec<f64> { o[k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0)).collect() };
-        let mut out = Vec::new();
-        for m in v["Mnemonics"].as_array().into_iter().flatten() {
-            let o = &m["operands"];
-            let mut i: Vec<i32> = nums(o, "iValues").iter().map(|&x| x as i32).collect();
-            let mut r: Vec<f32> = nums(o, "rValues").iter().map(|&x| x as f32).collect();
-            let mut s: Vec<String> = o["sValues"].as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or("").to_string()).collect();
-            i.resize(8, 0);
-            r.resize(8, 0.0);
-            s.resize(8, String::new());
-            let op = m["mnemonic"].as_str().unwrap_or("").to_string();
-            let fits = SIDE_OPS.contains(&op.as_str())
-                && (op != "SysCall" || SIDE_CALLS.contains(&s[0].as_str()))
-                && (!matches!(op.as_str(), "Branch" | "Calc") || (s[0] == "ScriptLocalVariable" && s[2] == "imm"));
-            if !fits {
-                if std::env::var_os("FF1_TOUR").is_some() {
-                    eprintln!("tour: battle script {name} left alone ({op} {})", s[0]);
-                }
-                return Vec::new();
-            }
-            out.push(Line { op, i, r, s });
-        }
-        out
-    }
-    /// Runs the battle script from where it stopped to its next SyncBattleAI
-    /// (its loop waits for the fight there): at the start and after each move.
-    /// Its numbers are 16 local ones; Branch is [number, value, line] and
-    /// Calc [number, value].
-    fn side_pass(&mut self, g: &mut Game) {
-        let mut steps = 0;
-        while self.side_pc < self.side.len() && steps < 2000 {
-            steps += 1;
-            let l = self.side[self.side_pc].clone();
-            self.side_pc += 1;
-            let var = |k: i32| (k.clamp(0, 15)) as usize;
-            match l.op.as_str() {
-                "SyncBattleAI" => return,
-                "Exit" => self.side_pc = self.side.len(),
-                "Call" => {
-                    self.side_calls.push(self.side_pc);
-                    self.side_pc = l.i[0].max(0) as usize;
-                }
-                "Return" => match self.side_calls.pop() {
-                    Some(b) => self.side_pc = b,
-                    None => self.side_pc = self.side.len(),
-                },
-                "Jump" => self.side_pc = l.i[0].max(0) as usize,
-                "Branch" => {
-                    let (a, b) = (self.side_vars[var(l.i[0])], l.i[1]);
-                    let yes = match l.s[1].as_str() {
-                        "≠" => a != b,
-                        "＜" => a < b,
-                        "≦" => a <= b,
-                        "＞" => a > b,
-                        "≧" => a >= b,
-                        _ => a == b,
-                    };
-                    if yes {
-                        self.side_pc = l.i[2].max(0) as usize;
-                    }
-                }
-                "Calc" => {
-                    let k = var(l.i[0]);
-                    self.side_vars[k] = match l.s[1].as_str() {
-                        "＋" => self.side_vars[k] + l.i[1],
-                        "－" => self.side_vars[k] - l.i[1],
-                        _ => l.i[1],
-                    };
-                }
-                "Wait" => self.pause(g, l.r[0]),
-                "PlaySE" => g.se(l.i[0]),
-                "SysCall" if l.s[0] == "HideBattleUI" => self.hide_ui = true,
-                "SysCall" if l.s[0] == "ShowBattleUI" => self.hide_ui = false,
-                "Msg" if g.d.has_msg(&l.s[0]) => self.talk(g, &l.s[0]),
-                _ => {}
-            }
-        }
-    }
+    // ---- FFVI's battle scripts: story_fight.rs --------------------------------
     /// A battle script's words: the field's message window, low on the
     /// screen with the speaker's name (story_cha), over the fight; each page
     /// waits for the button (the original at the Whelk: "Hold it!").
@@ -3048,7 +3029,7 @@ impl Battle {
                 "IsNotCondition" => Some((!self.units[i].has(a(0)), a(1))),
                 "IsCheckHp" => Some((compare(self.units[i].hp, &op, a(0)), a(1))),
                 "IsVariableComparison" => Some((compare(self.units[i].ai_vars[a(0).clamp(0, 15) as usize], &op, a(1)), a(2))),
-                "IsOnlyAlive" => Some((self.foes_up() == vec![i], a(0))),
+                "IsOnlyAlive" => Some((self.foes_open() == vec![i], a(0))),
                 // Its seconds count again from each time it jumps (Ymir's
                 // head goes in and comes out every ten seconds).
                 "IsTimerJump" => {
@@ -3088,7 +3069,9 @@ impl Battle {
                 "IsCheckPlayerId" => Some((self.heroes().any(|h| self.units[h].hero.is_some_and(|p| g.s.party.get(p).is_some_and(|c| c.cid == a(0)))), a(1))),
                 "IsCheckMonsterPTId" => Some((self.formation == a(0), a(1))),
                 "DamagedJump" => Some((hit.damaged, a(0))),
-                "IsRecevieAttackByHit" => Some((hit.damaged && hit.physical, a(0))),
+                // A theft that came off counts as a hit too (the merchant's and
+                // the cadet's clothes).
+                "IsRecevieAttackByHit" => Some((hit.damaged && hit.physical || hit.ab == 8 && self.units[i].robbed, a(0))),
                 "IsRecevieAbility" | "IsRecevieAbilitySystem" => Some((hit.by != usize::MAX && hit.ab == a(0), a(1))),
                 "IsRecevieItem" => Some((hit.item != 0 && hit.item == a(0), a(1))),
                 "IsCheckReceiveCommand" | "IsReceiveCommand" => Some((hit.kind != 0 && hit.kind == a(0), a(1))),
@@ -3120,6 +3103,13 @@ impl Battle {
                     said.clear();
                 }
                 "VariableAssign" => self.units[i].ai_vars[a(0).clamp(0, 15) as usize] = a(1),
+                // [side, place, condition type]: Naked (668) leaves the
+                // merchant or the cadet in his birthday suit, monster 316.
+                "IsUnitAddCondition" if a(2) == 668 => {
+                    if let Some(k) = self.placed(a(0), a(1)) {
+                        self.looks_like(g, k, 316);
+                    }
+                }
                 "ModeSet" => self.units[i].ai_mode = a(0),
                 "ModeCount" => self.units[i].ai_mode += 1,
                 "ExecMsg" => self.units[i].ai_msg_secs = rv.first().copied().unwrap_or(2).max(1) as f32,
@@ -3188,7 +3178,7 @@ impl Battle {
                     if let Some(words) = said.get(k).filter(|w| !w.is_empty()) {
                         let secs = if self.units[i].ai_msg_secs > 0.0 { self.units[i].ai_msg_secs } else { 1.5 };
                         for w in words.clone() {
-                            self.banner = crate::data::strip(g.d.msg(&w));
+                            self.banner = g.fill_text(g.d.msg(&w));
                             self.wait(g, secs);
                         }
                         self.banner.clear();
@@ -3283,6 +3273,16 @@ impl Battle {
     }
     /// FFVI scripts' [side, place]: the monster in that place (1-9) of the
     /// formation, when side is 2.
+    /// A foe wears another monster's picture and name from here on.
+    fn looks_like(&mut self, g: &Game, k: usize, monster: i32) {
+        let Some(p) = monster_picture(&g.d, monster) else { return };
+        self.shadows.push(ground_shadow(&p));
+        let feet = self.units[k].y;
+        let u = &mut self.units[k];
+        (u.w, u.h, u.sprite, u.y) = (p.w, p.h, self.pics.len(), feet);
+        u.name = crate::data::strip(g.d.msg(g.d.s("monster", monster, "mes_id_name")));
+        self.pics.push(p);
+    }
     fn placed(&self, side: i32, place: i32) -> Option<usize> {
         if side != 2 || !(1..=9).contains(&place) {
             return None;
@@ -3294,6 +3294,9 @@ impl Battle {
     fn six_react(&mut self, g: &mut Game, i: usize, act: Act, before: &[(i32, Vec<(i32, i32)>, bool)], no_escape: bool) -> Option<Outcome> {
         let mut hit = Struck { by: i, ..Struck::default() };
         match act {
+            // Steal is a move of its own (8), not a blow: Locke's merchant
+            // and soldier in South Figaro answer to it.
+            Act::Steal { mug: false, .. } => (hit.kind, hit.ab) = (4, 8),
             Act::Attack(_) | Act::Jump(_) | Act::Steal { .. } => (hit.kind, hit.ab, hit.physical) = (4, 1, true),
             Act::Cast { ab, .. } => {
                 hit.ab = ab;
@@ -3308,7 +3311,8 @@ impl Battle {
             let Some((hp0, c0, up0)) = before.get(k) else { continue };
             let u = &self.units[k];
             let fell = *up0 && !u.up();
-            if !fell && (!*up0 || (u.hp == *hp0 && u.cond == *c0)) {
+            let stolen = matches!(act, Act::Steal { mug: false, target } if target == k);
+            if !fell && (!*up0 || (u.hp == *hp0 && u.cond == *c0 && !stolen)) {
                 continue;
             }
             let ev = if fell { Ev::Death } else { Ev::Hit(Struck { damaged: u.hp < *hp0, ..hit }) };
@@ -3415,7 +3419,7 @@ impl Battle {
                     self.banner = g.d.plain_name(content);
                     self.pause(g, 0.3);
                     self.banner.clear();
-                    let t = if self.units[target].up() { target } else { self.foes_up().first().copied()? };
+                    let t = if self.units[target].up() { target } else { self.foes_open().first().copied()? };
                     let h = physical(&g.d, &mut g.rng, &a, &self.units[t]);
                     self.land(g, t, h.hits, h.dmg);
                     self.step_out(g, i, false);
@@ -3424,7 +3428,7 @@ impl Battle {
                 }
             }
             Act::Jump(target) => {
-                let mut t = if self.units[target].up() { target } else { self.foes_up().first().copied()? };
+                let mut t = if self.units[target].up() { target } else { self.foes_open().first().copied()? };
                 let mut a = self.units[i].clone();
                 a.six.bp = a.six.bp * 3 / 2;
                 // Up out of sight, then down on the foe; the Dragon Horn
@@ -3645,7 +3649,7 @@ impl Battle {
         }
         let r = wide(&g.d, g.d.i("item", it, "battle_renge_id"));
         let mine = self.units[i].hero.is_some();
-        let targets = if r == 4 { if mine { self.foes_up() } else { self.heroes_up() } } else { vec![target] };
+        let targets = if r == 4 { if mine { self.foes_open() } else { self.heroes_up() } } else { vec![target] };
         if targets.is_empty() {
             return;
         }
@@ -3724,7 +3728,7 @@ impl Battle {
         let t = if self.units[t].up() && !self.units[t].hidden {
             t
         } else {
-            let alive = if side { self.heroes_up() } else { self.foes_up() };
+            let alive = if side { self.heroes_up() } else { self.foes_open() };
             match alive.first() {
                 Some(&a) => a,
                 None => return,
@@ -3896,7 +3900,7 @@ impl Battle {
         let range = wide(d, d.i("ability", ab, "battle_renge_id"));
         let mine = self.units[i].hero.is_some();
         let friends = if mine { self.heroes().collect::<Vec<_>>() } else { self.foes().collect() };
-        let others = if mine { self.foes_up() } else { self.heroes_up() };
+        let others = if mine { self.foes_open() } else { self.heroes_up() };
         let targets: Vec<usize> = match range {
             2 => friends.iter().copied().filter(|&k| !self.units[k].gone && (self.units[k].up() || mine)).collect(),
             4 => others.clone(),
@@ -3998,6 +4002,21 @@ impl Battle {
                     let only_undead = g.d.i("ability", ab, "attribute_id") == 9 && self.units[t].hero.is_none() && !self.units[t].weak.contains(&9);
                     if only_undead {
                         self.pop(t, g.d.sys(17).to_string(), GREY);
+                        done = true;
+                        continue;
+                    }
+                    let el = g.d.i("ability", ab, "attribute_id");
+                    if el > 0 && self.units[t].absorb.contains(&el) {
+                        // The whole amount shows, whatever was missing (the
+                        // original: 1145 on Kefka with 10 HP).
+                        let u = &mut self.units[t];
+                        u.hp = (u.hp + n).min(u.mhp);
+                        self.pop(t, n.to_string(), GREEN);
+                        done = true;
+                        continue;
+                    }
+                    if el > 0 && self.units[t].null.contains(&el) {
+                        self.pop(t, g.d.sys(40).to_string(), GREY);
                         done = true;
                         continue;
                     }
@@ -4152,6 +4171,12 @@ impl Battle {
                         self.name_condition(g, t, c);
                         done = true;
                     }
+                }
+                // A foe's own flight (the merchant without his clothes);
+                // the party's is Teleport's, elsewhere.
+                16 if self.units[i].hero.is_none() && self.units[t].hero.is_none() => {
+                    self.units[t].gone = true;
+                    done = true;
                 }
                 27 => {
                     // Fear: foes run.
@@ -4437,7 +4462,7 @@ impl Battle {
         let list: Vec<usize> = match range {
             1 | 2 => self.heroes().collect(),
             5 => vec![me.unwrap_or(0)],
-            _ => self.foes_up(),
+            _ => self.foes_open(),
         };
         if list.is_empty() {
             return None;

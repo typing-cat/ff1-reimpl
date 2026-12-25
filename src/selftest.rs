@@ -383,6 +383,10 @@ impl Driver for Tour {
                     (c.mhp, c.hp, c.vit) = (9999, 9999, 200);
                 }
             }
+            // Puts the foes at N HP at most, once.
+            "foehp" => {
+                g.probe.insert("set_foe_hp", n(1));
+            }
             // Every blow fells a monster from now on, to get on with a scene.
             "frail" => {
                 g.probe.insert("frail", 1);
