@@ -824,3 +824,16 @@ The presets are read from the running original (driver order `presets`):
 | 3 | `use_raster`, amplitude 0 to 5, time scale 2, `blur_ratio` 0 to 1 | measured: rows swing 3 dots by sin(0.2333 row - 4 pi t); only green is blurred |
 
 The third and fourth numbers name a cell; only kind 2 uses it.
+
+## Split parties (FFVI)
+
+- ScenarioFlag3 45 lets the party key switch; 41 marks the two defences.
+- Foes carry `action_id` 9 and `move_type` 3: they walk the polyline (object
+  type 14) with the number `link_object_id`. Meeting a party, or the end of the
+  route, plays their script. MapLocalVariable 0 is then the party (0 to 2), or 3
+  at the end of the route: the defence is lost.
+- Pace: a step, then the pause of `move_interval_id` (3.15 s in the moogles'
+  defence, 1.575 s at Narshe). `estimated`
+- The moogles' defence begins with party 1 at (14, 15), the others at (13, 14)
+  and (15, 14) (original, 2026-12-25).
+- Trance is offered once the scene in the esper world has added state 56.

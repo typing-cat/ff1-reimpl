@@ -91,6 +91,8 @@ save game is involved, and it works in all six games:
 
     newgame 21 1                 new game on map 21, entry point 1, without the opening
     party 2:7 1:5 5:9            character_status ids and levels; growth is the game's own
+    slot 2 5:9 6:9               fills party 2 of FFVI (1 to 3)
+    op                           which script the original is on, and at which command
     flag ScenarioFlag1 41 1      the story so far
     item 2 5; gil 500; strong    the bag; 9999 HP
     goto 21 1                    enter again, now that the flags say who is there

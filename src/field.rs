@@ -101,6 +101,8 @@ pub struct Ent {
     /// The machine this one sits in (FFVI's RideVehicleNPC: 6 is Magitek
     /// armor); 0 or 1 on foot.
     pub ride: i32,
+    /// Which corner of its route this one walks to (move type 3).
+    pub leg: usize,
 }
 impl Ent {
     pub fn blank(id: i32) -> Ent {
@@ -136,7 +138,11 @@ impl Ent {
             walk_t: 0.0,
             still: 1.0,
             ride: 0,
+            leg: 0,
         }
+    }
+    fn clone_place(&self) -> (f32, f32, u8, u8) {
+        (self.x, self.y, self.layer, self.dir)
     }
     pub fn tx(&self) -> i32 {
         self.x.round() as i32
@@ -249,6 +255,14 @@ pub struct Field {
     pub vars: [i32; 32],
     /// Numbers kept for a whole area (several maps), used by FFV and FFVI.
     pub area_vars: [i32; 32],
+    /// FFVI's split parties: the script of a foe that met someone and whom
+    /// (a party's number less one; 3 is the end of its route), and the party
+    /// played before that fight.
+    pub met: Option<(i32, i32)>,
+    pub before_fight: usize,
+    /// Members whose places in `men` other parties' people hold while a scene
+    /// moves those: the place, and the figure's number among the people.
+    pub casts: Vec<(usize, i32)>,
     /// A countdown some scenes run: seconds left and the script to play at zero.
     pub timer: Option<(f32, String)>,
     /// The countdown runs unseen (FFVI's short ones, SetTimer i0 1).
@@ -625,6 +639,7 @@ impl Game {
     // ---- showing ------------------------------------------------------
     /// Moves everything on for one frame and draws the map into `hi`.
     pub fn field_frame(&mut self) {
+        self.show_parties();
         self.field_update();
         self.show_field();
     }
@@ -741,17 +756,18 @@ impl Game {
     fn wander(&mut self) {
         let Some(m) = self.f.map.clone() else { return };
         for i in 0..self.f.ents.len() {
+            if self.f.ents[i].obj.i("move_type") == 3 && self.f.ents[i].obj.i("move_interval_id") != 0 {
+                self.follow_route(&m, i);
+                continue;
+            }
             let e = &self.f.ents[i];
             if e.mv.is_some() || e.obj.i("move_type") == 0 || !matches!(e.obj.kind(), 6 | 17) {
                 continue;
             }
-            let wait = match e.obj.i("move_interval_id") {
-                1 => 3.15,
-                2 => 1.575,
-                3 => 6.3,
-                4 => 9.45,
-                _ => continue,
-            };
+            let wait = route_wait(e.obj.i("move_interval_id"));
+            if wait <= 0.0 {
+                continue;
+            }
             self.f.ents[i].idle += self.dt;
             if self.f.ents[i].idle < wait {
                 continue;
@@ -770,12 +786,194 @@ impl Game {
             }
         }
     }
+    /// The next tile of a person's route.  A foe (action 9) that comes upon a
+    /// party, or to the end of the route, starts its script.
+    fn follow_route(&mut self, m: &Map, i: usize) {
+        let e = &self.f.ents[i];
+        if e.mv.is_some() || e.alpha_to <= 0.0 || self.f.met.is_some() {
+            return;
+        }
+        let Some(route) = m.objs.iter().find(|o| o.kind() == 14 && o.i("object_id") == e.obj.i("link_object_id")) else { return };
+        // A step, then the data's own pause, as people who stroll about
+        // (estimated: the original's defence could not be watched).
+        let wait = route_wait(e.obj.i("move_interval_id"));
+        self.f.ents[i].idle += self.dt;
+        if self.f.ents[i].idle < wait {
+            return;
+        }
+        self.f.ents[i].idle = 0.0;
+        let e = &self.f.ents[i];
+        let (x, y, script) = (e.tx(), e.ty(), e.obj.i("script_id"));
+        let foe = e.obj.i("action_id") == 9;
+        let mut leg = e.leg;
+        while route.path.get(leg) == Some(&(x, y)) {
+            leg += 1;
+        }
+        let Some(&(tx, ty)) = route.path.get(leg) else {
+            if foe {
+                self.f.met = Some((script, 3));
+            }
+            return;
+        };
+        let d = match (tx - x, ty - y) {
+            (_, 1..) => 2,
+            (_, ..=-1) => 0,
+            (1.., _) => 1,
+            _ => 3,
+        };
+        let (nx, ny) = (x + DX[d], y + DY[d]);
+        let party = self.party_at(nx, ny);
+        let taken = party.is_some() || self.someone_at(nx, ny, i as i32);
+        let e = &mut self.f.ents[i];
+        (e.leg, e.dir) = (leg, d as u8);
+        if let (Some(p), true) = (party, foe) {
+            self.f.met = Some((script, p as i32 - 1));
+        } else if !taken {
+            e.go(d, 1.0, NPC_STEP);
+        }
+    }
+    /// The number of the party (from 1) that stands on a tile.
+    fn party_at(&self, x: i32, y: i32) -> Option<usize> {
+        if self.f.men.first().is_some_and(|m| m.at(x, y)) {
+            return Some(self.s.slot.max(1));
+        }
+        self.f.ents.iter().find(|e| (PARTY - 9..PARTY).contains(&e.id) && e.at(x, y)).map(|e| (PARTY - e.id) as usize)
+    }
+    /// A scene's "member k" (-1001 and on) means someone of another party for
+    /// a while: `picks` gives the place in `men`, the party and the member.
+    /// Everyone stays on the map as a figure of their own.
+    pub fn swap_cast(&mut self, picks: &[(usize, usize, usize)]) {
+        self.end_cast();
+        self.s.store_slot();
+        let from = self.f.men[0].clone_place();
+        for &(place, slot, member) in picks {
+            let id = CAST - (slot * 10 + member) as i32;
+            let mut e = match self.f.ents.iter().position(|e| e.id == id) {
+                Some(k) => self.f.ents.remove(k),
+                None => {
+                    let mut e = Ent::blank(id);
+                    (e.x, e.y, e.layer, e.dir) = from;
+                    (e.alpha, e.alpha_to) = (0.0, 0.0);
+                    if let Some(&cid) = self.s.slots.get(slot - 1).and_then(|s| s.0.get(member)) {
+                        let job = self.job_of(cid);
+                        e.sheet = self.member_field_sheet(cid, job);
+                    }
+                    e
+                }
+            };
+            e.id = LEADER - place as i32;
+            let mut own = std::mem::replace(&mut self.f.men[place], e);
+            own.id = CAST - place as i32;
+            self.f.ents.push(own);
+            self.f.casts.push((place, id));
+        }
+    }
+    /// The party's own people are "member k" again.
+    pub fn end_cast(&mut self) {
+        for (place, id) in std::mem::take(&mut self.f.casts) {
+            let Some(k) = self.f.ents.iter().position(|e| e.id == CAST - place as i32) else { continue };
+            let mut own = self.f.ents.remove(k);
+            own.id = LEADER - place as i32;
+            let mut e = std::mem::replace(&mut self.f.men[place], own);
+            e.id = id;
+            self.f.ents.push(e);
+        }
+    }
+    /// The leaders of parties 2 and 3 as the story figures -16 and -15.
+    pub fn dress_stand_ins(&mut self) {
+        for (id, slot) in [(-16, 2), (-15, 3)] {
+            let Some(cid) = self.s.slots.get(slot - 1).and_then(|s| s.0.first().copied()) else { continue };
+            if self.f.ent(id).is_none() {
+                self.spawn_actor(id);
+            }
+            let job = self.job_of(cid);
+            let sheet = self.member_field_sheet(cid, job);
+            if let Some(e) = self.f.ent(id) {
+                e.sheet = sheet;
+            }
+        }
+    }
+    /// The scene is over: the other parties' people leave the map.
+    pub fn clear_cast(&mut self) {
+        self.end_cast();
+        self.f.ents.retain(|e| !(CAST - 99..=CAST).contains(&e.id));
+    }
+    /// FFVI's party placement: where the scene left each other party's leader,
+    /// or beside the way to Terra (13, 14) and (15, 14) in the moogles'
+    /// defence (seen in the original), else where the party itself stands.
+    pub fn place_parties(&mut self, what: &str) {
+        let m = self.f.men[0].clone_place();
+        let map = self.s.at.map;
+        let here = crate::rules::Place { map, x: m.0.round() as i32, y: m.1.round() as i32, layer: m.2, dir: m.3 };
+        self.s.slot = self.s.slot.max(1);
+        for n in 1..=self.s.slots.len() {
+            if n == self.s.slot {
+                continue;
+            }
+            let mut at = here;
+            if let Some(e) = self.f.ents.iter().find(|e| e.id == CAST - 10 * n as i32) {
+                (at.x, at.y, at.layer, at.dir) = (e.tx(), e.ty(), e.layer, e.dir);
+                if what == "瓦礫の塔" {
+                    // Where their stand-ins came down.
+                    if let Some(e) = self.f.ents.iter().find(|e| e.id == [-16, -15][(n - 2) & 1]) {
+                        (at.x, at.y, at.layer, at.dir) = (e.tx(), e.ty(), here.layer, 2);
+                    }
+                }
+            } else if what == "ティナ防衛戦" {
+                (at.x, at.y) = (if n == 2 { 13 } else { 15 }, 14);
+            }
+            self.s.slots[n - 1].1 = Some(at);
+        }
+        self.s.at = here;
+        self.s.store_slot();
+    }
+    /// The leader's character number of the waiting party faced; 0 for none.
+    pub fn party_ahead(&self) -> i32 {
+        let d = self.man().dir as usize & 3;
+        let n = self.party_at(self.s.at.x + DX[d], self.s.at.y + DY[d]);
+        n.and_then(|n| self.s.slots.get(n - 1)).and_then(|s| s.0.first().copied()).unwrap_or(0)
+    }
+    fn job_of(&self, cid: i32) -> i32 {
+        self.s.reserve.iter().chain(&self.s.party).find(|c| c.cid == cid).map_or_else(|| self.d.i("character_status", cid, "job_id"), |c| c.job)
+    }
+    /// FFVI: the parties not being played stand where they were left; talking
+    /// to one plays sc_party.
+    fn show_parties(&mut self) {
+        if self.d.game != 6 || self.s.slots.len() < 2 {
+            return;
+        }
+        for n in 1..=self.s.slots.len() {
+            let id = PARTY - n as i32;
+            let (cids, at) = self.s.slots[n - 1].clone();
+            let here = at.filter(|a| n != self.s.slot && !cids.is_empty() && a.map == self.s.at.map);
+            let have = self.f.ents.iter().position(|e| e.id == id);
+            // Not twice: while a scene has their people out, those are seen.
+            let here = here.filter(|_| !self.f.ents.iter().any(|e| e.id == CAST - 10 * n as i32));
+            match (here, have) {
+                (Some(at), None) => {
+                    let mut e = Ent::blank(id);
+                    (e.x, e.y, e.layer, e.dir, e.solid) = (at.x as f32, at.y as f32, at.layer, at.dir, true);
+                    let job = self.job_of(cids[0]);
+                    e.sheet = self.member_field_sheet(cids[0], job);
+                    let script = self.d.t("script").ids.iter().copied().find(|&k| self.d.s("script", k, "script_name") == "sc_party");
+                    e.obj = Obj::person(2, script.unwrap_or(0));
+                    self.f.ents.push(e);
+                }
+                (None, Some(k)) => {
+                    self.f.ents.remove(k);
+                }
+                _ => {}
+            }
+        }
+    }
     fn someone_at(&self, x: i32, y: i32, not: i32) -> bool {
         let lay = self.f.men.first().map_or(2, |m| m.layer);
         self.f.ents.iter().enumerate().any(|(i, e)| i as i32 != not && e.solid && e.at(x, y) && (not >= 0 || e.layer == lay || self.map().walls.iter().filter(|w| !w.is_empty()).count() < 2))
     }
     pub fn camera(&self) -> (i32, i32) {
-        let (x, y) = self.f.cam.unwrap_or_else(|| self.f.men.first().map_or((0.0, 0.0), |m| (m.x, m.y)));
+        // The view stays with the party's own leader while a scene moves others.
+        let own = self.f.casts.iter().any(|c| c.0 == 0).then(|| self.f.ents.iter().find(|e| e.id == CAST)).flatten();
+        let (x, y) = self.f.cam.unwrap_or_else(|| own.or(self.f.men.first()).map_or((0.0, 0.0), |m| (m.x, m.y)));
         let (mut cx, mut cy) = ((x * 16.0).round() as i32 + 8 - self.lo.w / 2, (y * 16.0).round() as i32 + 8 - self.lo.h / 2);
         // The view stops at the edges of a place, and the party walks on alone.
         if let Some(m) = self.f.map.as_ref().filter(|m| !m.wrap) {
@@ -1709,6 +1907,15 @@ impl Game {
             if self.f.men[0].mv.is_some() {
                 continue;
             }
+            if let Some((script, whom)) = self.f.met.take() {
+                self.f.vars[0] = whom;
+                let name = self.d.s("script", script, "script_name").to_string();
+                let map = self.s.at.map;
+                match self.run_script(&name, map) {
+                    Flow::Go => continue,
+                    f => return f,
+                }
+            }
             // Shortcuts used only when pictures of a screen are wanted.
             if let Some(n) = self.probe.remove("go_parties") {
                 self.form_parties(n as usize);
@@ -1772,13 +1979,19 @@ impl Game {
             }
             // FFVI with two or three parties: the party key plays the next
             // one, as the original's sc_sht_corps and sc_sht_corps_after do.
-            if self.d.game == 6 && self.s.slots.iter().filter(|s| !s.0.is_empty()).count() > 1 && self.hit(pad::AUTO) {
+            if self.d.game == 6 && self.s.flag(3, 45) && self.s.next_slot().is_some() && self.hit(pad::AUTO) {
                 // Their own steps: fade out, switch, the map's music, fade in.
                 if let Some(n) = self.s.next_slot() {
-                    self.fade_out(0xff000000, 0.3);
+                    let map = self.s.at.map;
+                    self.fade_out(0xff000000, 0.35);
                     self.switch_slot(n, false);
                     self.music(self.field_music());
-                    self.fade_in(0.3);
+                    if self.s.at.map != map {
+                        if let f @ (Flow::Title | Flow::Reload) = self.map_script() {
+                            return f;
+                        }
+                    }
+                    self.fade_in(0.35);
                 }
                 continue;
             }
@@ -1861,6 +2074,11 @@ impl Game {
         let step = if rise.is_some() { Step::Go } else { self.can_step(dir) };
         if let Step::No = step {
             self.f.men[0].t = 0.0;
+            // Walking into a foe of the split-party fights starts it too.
+            if let Some(e) = self.f.ents.iter().find(|e| e.obj.i("action_id") == 9 && e.at(x, y)) {
+                self.f.met = Some((e.obj.i("script_id"), self.s.slot.max(1) as i32 - 1));
+                return Flow::Go;
+            }
             self.push_aside(x, y, dir);
             return Flow::Go;
         }
@@ -2290,6 +2508,7 @@ impl Game {
         self.s.ride = 1;
     }
     pub fn rebuild_men(&mut self) {
+        self.end_cast();
         for i in 0..self.f.men.len() {
             self.f.men[i].sheet = self.leader_sheet(i);
         }
@@ -2313,6 +2532,21 @@ fn type_col2(t: i32) -> String {
     type_col(t)
 }
 
+/// FFVI's waiting parties are people with these numbers, less the party's own.
+pub const PARTY: i32 = -3000;
+/// Other parties' people out in a scene: less ten times the party's number and
+/// the member's (party 0: the played party's own, while swapped out).
+const CAST: i32 = -4000;
+/// Seconds between two steps of someone who walks about, by move_interval_id.
+fn route_wait(id: i32) -> f32 {
+    match id {
+        1 => 3.15,
+        2 => 1.575,
+        3 => 6.3,
+        4 => 9.45,
+        _ => 0.0,
+    }
+}
 /// Over how many dots a figure placed out of the original's view comes in to
 /// where it really stands.
 const ENTER_RAMP: f32 = 96.0;

@@ -84,6 +84,8 @@ namespace AnimLogger
             {
                 case "startat": return StartAt(num(1, 1), num(2, 1));
                 case "party": return Party(w);
+                case "slot": return SetSlot(w);
+                case "op": return Op();
                 case "strong": return Strong();
                 case "gil": return Gil(num(1, 0));
                 case "item": return Item(num(1, 0), num(2, 1));
@@ -146,6 +148,37 @@ namespace AnimLogger
         // Who is in the party: `party 2:7 1:5` is Locke at level 7 and Terra at 5
         // (character_status ids). Whoever isn't owned yet joins as in the story;
         // levels are gained through the game's own growth, one at a time.
+        // Which script the original is on, and at which command.
+        static string Op()
+        {
+            var ig = Last.Interpreter.Integrator.Instance;
+            if (ig == null) return "op: none";
+            var c = ig.mainCore;
+            var said = "op: " + ig.scriptName;
+            if (c == null || c.currentInstruction == null) return said;
+            var m = c.currentInstruction;
+            int at = -1;
+            for (int k = 0; c.mnemonics != null && k < c.mnemonics.Length; k++) if (c.mnemonics[k] != null && c.mnemonics[k].Pointer == m.Pointer) at = k;
+            var o = m.operands;
+            return said + " at " + at + " " + m.mnemonic + " " + (o?.sValues != null && o.sValues.Length > 0 ? o.sValues[0] : "") + " " + (o?.iValues != null && o.iValues.Length > 1 ? o.iValues[0] + "," + o.iValues[1] : "");
+        }
+
+        // FFVI's two and three parties: slot N CID[:LEVEL] ... fills party N (1 to 3).
+        static int _slot = -1;
+        static string SetSlot(string[] w)
+        {
+            if (w.Length < 3) return "slot: N CID[:LEVEL] ...";
+            _slot = int.Parse(w[1]);
+            try { return Party(w.Skip(1).ToArray()); }
+            finally { _slot = -1; }
+        }
+        static string Slot(UserDataManager um, int n, System.Collections.Generic.List<int> ids)
+        {
+            var cl = new CorpsClient();
+            for (int i = 0; i < 4; i++) cl.SetSlot((UserDataManager.CorpsSlot)(n - 1), i, i < ids.Count ? ids[i] : 0);
+            return " in party " + n;
+        }
+
         static string Party(string[] w)
         {
             var um = UserDataManager.Instance();
@@ -185,6 +218,7 @@ namespace AnimLogger
                 ids.Add(c.Id);
                 said.Append(" " + cid + " " + c.Name + " lv" + c.Parameter.ConfirmedLevel() + " hp" + c.Parameter.currentHP + ",");
             }
+            if (_slot >= 0) return said + Slot(um, _slot, ids);
             var corps = um.corpsList;
             for (int i = 0; i < corps.Count; i++) corps[i].CharacterId = i < ids.Count ? ids[i] : 0;
             if (corps.Count < ids.Count) said.Append(" only " + corps.Count + " places!");

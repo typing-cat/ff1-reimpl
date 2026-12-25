@@ -67,8 +67,9 @@ By system. A finding goes here, not into the fix of something else.
   over for ever, because area variables were lost on a map change inside the area.
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
-- VI: the split-party fights' calls (`RTS：…`) aren't handled. They are the most
-  used gap left.
+- VI: the split-party fights work: foes walk their routes (move type 3), meet
+  whichever party stands in the way, and a lost fight goes on. The foes' pace is
+  estimated: a scene the driver starts doesn't fill the original's map with them.
 - II, IV, V: ScreenEffect 2 (the wave from one place) isn't drawn.
 - V: leaving vehicles. IV: `OnTheVehicle`, the
   Enterprise. III: chocobos, choosing an item, "is a Thief here", guests. II: every

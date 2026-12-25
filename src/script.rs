@@ -614,6 +614,7 @@ impl Game {
     /// Puts camera and party back in order when a scene is over.
     fn after_script(&mut self) {
         self.f.event = false;
+        self.clear_cast();
         self.msg_at = 0;
         self.f.bird = false;
         self.f.cam = None;
@@ -1434,6 +1435,8 @@ impl Game {
                     }
                 }
                 // The last fight's end, into the script's variable 0.
+                // Who leads the party just spoken to, by character number.
+                "SysCall" if op.s[0] == "RTS：他パーティと会話" => local[0] = self.party_ahead(),
                 "SysCall" if op.s[0] == "戦闘結果取得" => local[0] = self.battle_result,
                 "SysCall" => {
                     if let Some(e) = self.sys_call(&op.s[0]) {
@@ -1537,6 +1540,27 @@ impl Game {
         // request names them in Japanese; FFIII's companions only walk along.
         let joins = name.contains("加入");
         if (joins || name.contains("離脱") || name.starts_with("控えに移動")) && !name.contains("同行者") {
+            // FFVI's groups and doubles: the ten moogles of the defence, the
+            // two ghosts (both nameless), the Mog who chooses a scenario.
+            let several: &[i32] = match name.split('：').nth(1) {
+                _ if self.d.game != 6 => &[],
+                Some("モーグリたち") => &[19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+                Some("ゆうれい-１") => &[17],
+                Some("ゆうれい-２") => &[18],
+                Some("モグ（ナルシェSIM）") => &[29],
+                _ => &[],
+            };
+            if !several.is_empty() {
+                for &cid in several {
+                    if joins {
+                        self.s.join(&self.d, cid);
+                    } else {
+                        self.s.leave(cid);
+                    }
+                }
+                self.rebuild_men();
+                return None;
+            }
             let who = self.d.ja_names.iter().filter(|(_, n)| name.contains(n.as_str())).max_by_key(|(_, n)| n.chars().count()).map(|p| p.0);
             if let Some(cid) = who {
                 if joins {
@@ -1586,6 +1610,27 @@ impl Game {
         }
         // "RTS: switch the party being played" (the field's party key runs
         // sc_sht_corps, which calls this between a fade out and in).
+        // The fight belongs to the party the foe met, whose number is in the
+        // map's variable 0; afterwards the one played before goes on.
+        if name == "RTS：エンカウントパーティ切替" {
+            self.f.before_fight = self.s.slot.max(1);
+            let n = self.f.vars[0] as usize + 1;
+            if n != self.s.slot.max(1) && self.s.slots.get(n - 1).is_some_and(|s| !s.0.is_empty()) {
+                self.switch_slot(n, false);
+            }
+            return None;
+        }
+        if name == "RTS：エンカウント前パーティ復元" {
+            let n = std::mem::take(&mut self.f.before_fight);
+            if n > 0 && n != self.s.slot {
+                // Where a scene put the beaten party is where it stays.
+                if let Some(e) = self.f.men.first() {
+                    (self.s.at.x, self.s.at.y, self.s.at.layer, self.s.at.dir) = (e.tx(), e.ty(), e.layer, e.dir);
+                }
+                self.switch_slot(n, false);
+            }
+            return None;
+        }
         if name == "RTS：操作パーティ切替" {
             if let Some(n) = self.s.next_slot() {
                 self.switch_slot(n, false);
@@ -1854,7 +1899,76 @@ impl Game {
             // flag, the airship landing's own show, the bird view's saved
             // settings, smoke following, the map manager and the ending's
             // stand-in copies of the heroes.
+            "パペット入れ替え：解除" => self.end_cast(),
+            n if n.starts_with("パペット入れ替え：") && self.d.game == 6 => {
+                // "２", "３" name the party, "先頭" its leader alone and
+                // "先頭以外" the others; the tower's "NPC" kinds are the
+                // leaders' stand-ins. The fight's party (バトルパーティ) is
+                // the one being played already; the opera's cast stays.
+                let leads = n.contains("先頭") && !n.contains("以外");
+                let picks: Vec<(usize, usize, usize)> = if n.contains("２・３") {
+                    vec![(1, 2, 0), (2, 3, 0)]
+                } else if let Some(p) = if n.contains("スロット２") { Some(2) } else if n.contains("スロット３") { Some(3) } else { None } {
+                    (if n.contains("以外") { 1 } else { 0 }..if leads { 1 } else { 4 }).map(|k| (k, p, k)).collect()
+                } else {
+                    vec![]
+                };
+                self.swap_cast(&picks);
+                // Two story figures stand in for those leaders as they drop
+                // on Kefka's Tower (sc_e_0966_4): -16 and -15.
+                if n.contains("２・３") {
+                    self.dress_stand_ins();
+                }
+            }
+            n if n.starts_with("パーティ配置：") && self.d.game == 6 => self.place_parties(&n["パーティ配置：".len()..]),
             n if n.starts_with("パペット入れ替え") || n.starts_with("パーティ配置") || n == "後列配置" => {}
+            "後列配置：バナン" => {
+                if let Some(c) = self.s.party.iter_mut().find(|c| c.cid == 15) {
+                    c.back = true;
+                }
+            }
+            // The best gear for one who joins with nothing on.
+            "最強装備：ティナ" | "最強装備：エドガー" => {
+                let cid = if name.ends_with("ティナ") { 1 } else { 4 };
+                if let Some(k) = self.s.party.iter().position(|c| c.cid == cid) {
+                    let (s, d) = (&mut self.s, &self.d);
+                    s.equip_best(d, k);
+                }
+            }
+            // Cyan's dream teaches him every Bushido, Duncan Sabin's last Blitz.
+            "アビリティ習得：必殺剣" => self.learn_all(3, 124..=131),
+            "アビリティ習得：夢幻闘舞" => self.learn_all(6, 139..=139),
+            // Terra may use Trance from here on: its command waits for state 56.
+            "コマンド追加：トランス" => self.s.trance = true,
+            // Cyan's dream: one member goes on alone and finds the others.
+            "夢のダンジョン：分離" => {
+                let cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
+                self.s.slots = vec![(cids[..1].to_vec(), None), (cids.get(1).copied().into_iter().collect(), None), (cids.get(2..).unwrap_or(&[]).to_vec(), None)];
+                self.s.slot = 1;
+                let (s, d) = (&mut self.s, &self.d);
+                s.take_party(d, &cids[..1]);
+                self.rebuild_men();
+            }
+            "夢のダンジョン：１人目合流" | "夢のダンジョン：２人目合流" => {
+                let n = if name.contains('１') { 1 } else { 2 };
+                if let Some(slot) = self.s.slots.get_mut(n) {
+                    let more = std::mem::take(&mut slot.0);
+                    let mut cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
+                    cids.extend(more);
+                    let (s, d) = (&mut self.s, &self.d);
+                    s.take_party(d, &cids);
+                    s.slots[0].0 = cids;
+                    if n == 2 {
+                        s.slots.clear();
+                        s.slot = 0;
+                    }
+                    self.rebuild_men();
+                }
+            }
+            // Nothing to show or keep in ours: the bestiary counts what is
+            // fought, a lost defence plays its own scene, and the rest is
+            // housekeeping of the original's engine.
+            n if ["図鑑登録：", "ゲームオーバー設定：", "Entity更新状態：", "宝箱リセット：", "甲板で常時爆発：", "バトルデータ復元："].iter().any(|p| n.starts_with(p)) => {}
             "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "獣ヶ原にいる" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
             n if n.starts_with("バードビュー情報を") || n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
             // FFV: a crystal hands out a job.
@@ -2268,6 +2382,16 @@ pub fn read_roll(dir: &std::path::Path, parts: usize) -> Vec<Vec<(String, u32)>>
 impl Game {
     /// FFVI: leaves the party being played where it stands and takes up
     /// party `n` (where it was left, unless `stay`).
+    /// Someone learns a run of abilities at once.
+    fn learn_all(&mut self, cid: i32, abilities: std::ops::RangeInclusive<i32>) {
+        if let Some(c) = self.s.party.iter_mut().chain(&mut self.s.reserve).find(|c| c.cid == cid) {
+            for a in abilities {
+                if !c.known.contains(&a) {
+                    c.known.push(a);
+                }
+            }
+        }
+    }
     pub fn switch_slot(&mut self, n: usize, stay: bool) {
         self.s.store_slot();
         while self.s.slots.len() < n {
@@ -2280,6 +2404,12 @@ impl Game {
             s.take_party(d, &cids);
         }
         match at {
+            // On the same map only the party's own place changes.
+            Some(at) if !stay && at.map == self.s.at.map && !self.f.men.is_empty() => {
+                self.s.at = at;
+                let e = &mut self.f.men[0];
+                (e.x, e.y, e.layer, e.dir, e.mv) = (at.x as f32, at.y as f32, at.layer, at.dir, None);
+            }
             Some(at) if !stay && at != self.s.at => {
                 let m = match &self.f.map {
                     Some(m) if m.id == at.map => m.clone(),

@@ -2117,7 +2117,10 @@ impl Battle {
         }
         let c = &g.s.party[k];
         let me = &self.units[self.hero_at(k)];
-        let states: Vec<i32> = if self.mech.is_some() { vec![53] } else { vec![] };
+        let mut states: Vec<i32> = if self.mech.is_some() { vec![53] } else { vec![] };
+        if c.cid == 1 && g.s.trance {
+            states.push(56);
+        }
         let mut out = Vec::new();
         for n in 1..=6 {
             let id = g.d.i("character_status", c.cid, &format!("command_id{n}"));
@@ -2154,6 +2157,10 @@ impl Battle {
                 _ => false,
             };
             out.push((id, g.d.msg(g.d.s("command", id, "mes_id_name")).to_string(), usable));
+        }
+        // Maduin has no orders of his own and never fights in the story.
+        if out.is_empty() {
+            out.push((1, g.d.msg(g.d.s("command", 1, "mes_id_name")).to_string(), true));
         }
         out
     }

@@ -74,7 +74,7 @@ def run(n, items, orders, end, secs):
         last = names[-1]
         if end - time.time() < 3 and code == -1:
             return                                # out of time, not its fault
-        why = [l for l in got[last] if "panicked" in l] or ["no end: ran out of time" if code == -1 else f"panicked (code {code})"]
+        why = [l for l in got[last] if "panicked" in l] or ["no end: ran out of time" if code == -1 else "ended at the title screen (a lost fight, or the ending)" if code == 0 else f"panicked (code {code})"]
         yield last, got[last] + why, True
         items = items[items.index(last) + 1:]
 

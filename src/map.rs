@@ -131,10 +131,18 @@ pub struct Obj {
     pub off: (f32, f32),
     /// 0 bottom, 1 ground, 2 upper.
     pub layer: u8,
+    /// The corners of a drawn line (a route people walk), in tiles.
+    pub path: Vec<(i32, i32)>,
     num: HashMap<String, i32>,
     txt: HashMap<String, String>,
 }
 impl Obj {
+    /// A person made by the program: its kind, what it does when met and
+    /// the script it plays.
+    pub fn person(action: i32, script: i32) -> Obj {
+        let num = [("object_type", 6), ("action_id", action), ("script_id", script), ("accept_action_direction", 15)];
+        Obj { layer: 2, num: num.iter().map(|(k, v)| (k.to_string(), *v)).collect(), ..Obj::default() }
+    }
     pub fn i(&self, k: &str) -> i32 {
         self.num.get(k).copied().unwrap_or(0)
     }
@@ -280,6 +288,7 @@ pub fn read_objs(p: &Path) -> Vec<Obj> {
             b.off = (f("x").rem_euclid(16.0), f("y").rem_euclid(16.0));
             b.w = (f("width") / 16.0).round() as i32;
             b.h = (f("height") / 16.0).round() as i32;
+            b.path = o["polyline"].as_array().into_iter().flatten().map(|p| (((f("x") + js(p, "x")) / 16.0).floor() as i32, ((f("y") + js(p, "y")) / 16.0).floor() as i32)).collect();
             for q in o["properties"].as_array().into_iter().flatten() {
                 let k = q["name"].as_str().unwrap_or("").to_string();
                 match &q["value"] {

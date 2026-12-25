@@ -809,6 +809,8 @@ pub struct State {
     pub spent: Vec<(i32, i32)>,
     /// Ways back used by Teleport and Exit: leave map/point, entered map/point.
     pub telepo: Vec<[i32; 4]>,
+    /// FFVI: Terra has learnt what she is (the command Trance).
+    pub trance: bool,
     pub secs: f64,
     pub steps: i32,
     pub seen: BTreeSet<i32>,
@@ -853,6 +855,7 @@ impl State {
             events: Vec::new(),
             spent: Vec::new(),
             telepo: Vec::new(),
+            trance: false,
             secs: 0.0,
             steps: 0,
             seen: BTreeSet::new(),

@@ -144,7 +144,7 @@ impl Data {
         let mut ja = HashMap::new();
         for f in ["system", "story_cha"] {
             for l in std::fs::read_to_string(root.join("message").join(format!("{f}_ja.txt"))).unwrap_or_default().lines() {
-                if let Some((k, v)) = l.split_once('\t') {
+                if let Some((k, v)) = l.split_once('\t').filter(|p| !p.1.trim().is_empty()) {
                     ja.entry(k.to_string()).or_insert_with(|| v.trim().to_string());
                 }
             }

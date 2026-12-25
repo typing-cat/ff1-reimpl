@@ -356,6 +356,26 @@ impl Driver for Tour {
             "parties" => {
                 g.probe.insert("go_parties", n(1));
             }
+            // slot N CID ...: FFVI's parties 1 to 3.
+            "slot" => {
+                let k = n(1).max(1) as usize;
+                let cids: Vec<i32> = o[2..].iter().filter_map(|w| w.parse().ok()).collect();
+                for &c in &cids {
+                    g.s.join(&g.d, c);
+                }
+                while g.s.slots.len() < k {
+                    g.s.slots.push((vec![], None));
+                }
+                g.s.slots[k - 1].0 = cids.clone();
+                if k == 1 {
+                    g.s.slot = 1;
+                }
+                let first = g.s.slots[0].0.clone();
+                if !first.is_empty() {
+                    g.s.take_party(&g.d, &first);
+                    g.rebuild_men();
+                }
+            }
             "slots" => println!("slot {} of {:?}", g.s.slot, g.s.slots.iter().map(|s| (s.0.clone(), s.1.map(|p| (p.map, p.x, p.y)))).collect::<Vec<_>>()),
             // The party made hard to fell, to watch a fight's scripts play out.
             "strong" => {
