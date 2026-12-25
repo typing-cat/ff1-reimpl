@@ -89,6 +89,7 @@ namespace AnimLogger
                 case "op": return Op();
                 case "syscall": return SysCall(w.Length > 1 ? w[1] : "");
                 case "owned": return Everyone();
+                case "foehp": return FoeHp(num(1, 1));
                 case "colosseum": return Colosseum(rest(1));
                 case "bird": return Bird(rest(1));
                 case "birdlog": return BirdLog(rest(1));
@@ -355,6 +356,22 @@ namespace AnimLogger
                 }
             }
             return "syscall: no " + name;
+        }
+
+        // The foes at N HP at most, to reach a boss's next stage.
+        static string FoeHp(int n)
+        {
+            var b = Last.Battle.BattlePlugManager.instance;
+            if (b == null || !b.isBattle) return "foehp: no fight";
+            var said = new StringBuilder("foehp");
+            foreach (var u in b.GetEnemyUnits())
+            {
+                var p = u?.BattleUnitDataInfo?.Parameter;
+                if (p == null) continue;
+                said.Append(" " + p.currentHP);
+                if (p.currentHP > n) p.currentHP = n;
+            }
+            return said.ToString();
         }
 
         // Everyone who ever joined, with level and most HP.

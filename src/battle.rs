@@ -943,17 +943,7 @@ impl Game {
         // Back to the party's own records, but for a story fight that leaves
         // no trace and whoever only came for the fight.
         let own = self.s.party.len() - b.story.guests.len();
-        let keep = if b.story.forced == 2 { 0 } else { own };
-        for u in &b.units {
-            if let Some(i) = u.hero.filter(|&i| i < keep) {
-                let c = &mut self.s.party[i];
-                c.hp = u.hp.clamp(0, c.mhp);
-                c.cond = u.cond.iter().map(|k| k.0).filter(|k| [KO(), SILENCE(), DARK(), POISON(), STONE()].contains(k)).filter(|&k| k != SILENCE() && k != DARK() || false).collect();
-                if c.hp == 0 && !c.cond.contains(&STONE()) {
-                    c.cond.insert(KO());
-                }
-            }
-        }
+        b.keep(self);
         let guests = self.s.party.split_off(own);
         if out == Outcome::Lost && !self.may_lose && !b.flags.contains(&1) && !b.flags.contains(&23) {
             // The end of the game still shows them.
@@ -1049,6 +1039,21 @@ const FOES_X: i32 = 126;
 const PARTY_X: i32 = 290;
 
 impl Battle {
+    /// The fight's marks on the party's own records.
+    fn keep(&self, g: &mut Game) {
+        let own = g.s.party.len() - self.story.guests.len();
+        let keep = if self.story.forced == 2 { 0 } else { own };
+        for u in &self.units {
+            if let Some(i) = u.hero.filter(|&i| i < keep) {
+                let c = &mut g.s.party[i];
+                c.hp = u.hp.clamp(0, c.mhp);
+                c.cond = u.cond.iter().map(|k| k.0).filter(|k| [KO(), SILENCE(), DARK(), POISON(), STONE()].contains(k)).filter(|&k| k != SILENCE() && k != DARK() || false).collect();
+                if c.hp == 0 && !c.cond.contains(&STONE()) {
+                    c.cond.insert(KO());
+                }
+            }
+        }
+    }
     pub fn new(g: &mut Game, party: i32, bg: i32) -> Battle {
         let d = &g.d;
         let mut units: Vec<Unit> = Vec::new();
@@ -1241,10 +1246,23 @@ impl Battle {
             let w = lo.w.min(b.w - 40);
             let h = 232.min(b.h - 24);
             let x = (lo.w - w) / 2;
+            // A tall one (the last fight's tower) begins at its foot and is
+            // climbed by the battle script: its own rows, no rim. The
+            // original's screen starts 8 rows below ours.
+            if b.h > 300 {
+                let top = *self.story.view.get_or_insert((b.h - 216) as f32) as i32 - 8;
+                let jolt = if self.story.trembles { ((g.time * 30.0) as i32 * 7919 % 5) - 2 } else { 0 };
+                let rows = lo.h.min(b.h - top);
+                lo.part(b, (b.w - w) / 2, top, w, rows, x + jolt, 0, O);
+                for k in rows..lo.h {
+                    lo.part(b, (b.w - w) / 2, 2 * b.h - 1 - top - k, w, 1, x + jolt, k, O);
+                }
+            } else {
             lo.part(b, (b.w - w) / 2, 12, w, h, x, 0, O);
             // The last rows are mirrored to reach the edge of a 4:3 screen.
             for k in 0..lo.h - h {
                 lo.part(b, (b.w - w) / 2, 12 + h - 1 - k, w, 1, x, h + k, O);
+            }
             }
         }
         let (size, clear) = self.back;
@@ -1270,8 +1288,10 @@ impl Battle {
         order.sort_by_key(|&i| self.units[i].y);
         for i in order {
             let dye = self.show.as_ref().map(|s| s.dye(i)).into_iter().chain(self.story.plays.iter().filter_map(|p| p.show.as_ref()).map(|s| s.dye(i))).chain(self.marks.iter().filter(|m| m.0 == i).map(|m| m.2.dye(i))).find(|d| *d != fx::PLAIN);
+            let above = self.story.above as i32;
+            let clear = self.story.party.map_or(1.0, |p| p.0);
             let u = &mut self.units[i];
-            if u.away {
+            if u.away || u.hero.is_some() && clear <= 0.0 {
                 continue;
             }
             if u.blink > 0.0 {
@@ -1312,7 +1332,7 @@ impl Battle {
                 if let Some(im) = dyed.as_mut().filter(|_| u.fade < 1.0) {
                     fx_paint::crumble(im, u.fade * 1.15);
                 }
-                lo.blit(dyed.as_ref().unwrap_or(p), x, u.y - p.h);
+                lo.blit(dyed.as_ref().unwrap_or(p), x, u.y - p.h - above);
                 crate::trace::body("foe", i, &u.name, (x, u.y - p.h, p.w, p.h), u.fade, false);
             } else if let Some(s) = self.sheets.get(u.hero.unwrap()).and_then(|s| s.as_ref()) {
                 let pose = if self.story.staged {
@@ -1345,7 +1365,7 @@ impl Battle {
                 };
                 if let Some(&(sx, sy, w, h)) = s.rects.get(pose).or_else(|| s.rects.get("Default_00")) {
                     let x = u.x - w / 2 + u.shift as i32;
-                    let o = Opt { flip: u.flip || self.story.turned && pose == "Default_00", ..O };
+                    let o = Opt { flip: u.flip || self.story.turned && pose == "Default_00", alpha: (clear * 256.0) as u32, ..O };
                     if let Some(m) = &self.mech {
                         let k = if walking && m.rects.contains_key(pose) { pose } else { "WalkL_01" };
                         if let Some(&(mx, my, mw, mh)) = m.rects.get(k) {
@@ -1364,7 +1384,9 @@ impl Battle {
                         }
                         crate::trace::body("rider", i, pose, (x, top, w, rows), 1.0, false);
                     } else {
-                        lo.fill(x + 8, u.y - 3, 16, 3, 0x50000000);
+                        if clear >= 1.0 {
+                            lo.fill(x + 8, u.y - 3, 16, 3, 0x50000000);
+                        }
                         match dye {
                             Some(d) => lo.part(&s.img.dyed(sx, sy, w, h, &d), 0, 0, w, h, x, u.y - h, o),
                             None => lo.part(&s.img, sx, sy, w, h, x, u.y - h, o),
@@ -2025,6 +2047,10 @@ impl Battle {
                     if let Some(o) = self.over(g) {
                         return o;
                     }
+                }
+                // (The last fight may have moved on to its next round.)
+                if self.story.drop_acts || i >= self.units.len() {
+                    continue;
                 }
                 self.atb[i] = 0.0;
                 if let Some(h) = self.units[i].hero {
@@ -2723,6 +2749,9 @@ impl Battle {
         if self.heroes_up().is_empty() {
             self.pause(g, 0.6);
             return Some(Outcome::Lost);
+        }
+        if self.foes_up().is_empty() && self.story_goes_on() {
+            return None;
         }
         if self.foes_up().is_empty() {
             self.pause(g, 0.5);

@@ -12,12 +12,15 @@ const CALLS: &[&str] = &[
     "ティナが魔法を使用したか", "イベントチェック：0036", "状態異常解除：イベントバトル", "ATBゲージ取得(sc_b_0036)", "ATBゲージ設定(sc_b_0036)", "イベントバトル後見た目を状態異常に", "バルガスチェック",
     "参戦待ち表示", "バトルイベント向き変更：右", "バトルイベント向き変更：左", "バトルイベント向き変更：左(0460)", "バルガスで離脱", "オルトロス潜る", "ロックの変装チェック", "ATBリセット(ディッグアーマー)",
     "ケフカファイナルアタックチェック", "エフェクト再生：順番に", "プレイヤーの状況で戦闘終了", "アビリティテキスト表示：0555", "ケフカ歩く", "ケフカ正面向く", "バトル背景変更：0555", "バトル背景元に戻す",
+    "LB:バトル移行準備", "LB:画面揺れ再生", "LB:画面揺れ停止", "LB:プレイヤー消去", "LB:プレイヤー表示", "LB:2戦目BGMリクエスト", "LB:3戦目BGMリクエスト", "LB:BGM変更",
+    "LB:背景スクロールラウンド2", "LB:背景スクロールラウンド3", "LB:背景スクロールラウンド4", "LB:敵パーティラウンド2", "LB:敵パーティラウンド3", "LB:敵パーティラウンド4", "LB:ケフカ降臨",
     "WaitBattleEndEnemyDisappear", "CheckTimerIsUsing", "FinishBattleByTimeOut", "魔石化イベント用、ケフカの座標設定",
 ];
 const QUIET: &[&str] = &[
     "プレイヤーサイドZ値変更", "プレイヤーサイドZ値戻す", "プレイヤーZ値変更：0036", "プレイヤーZ値変更：0055", "プレイヤーZ値変更：0065ティナ", "プレイヤーZ値変更：0065", "プレイヤーZ値変更：0555", "ケフカZ値変更：0555",
     "プレイヤー重なり順変更：0547_リルム", "プレイヤー重なり順変更：0547", "空のテキストウィンドウ表示", "ティナダウン0036", "ティナ起き上がる0036", "マッシュIdle00", "図鑑登録：バルガス", "図鑑登録：オルトロス(幻獣の洞窟)",
     "バトルデータ保存：sc_b_0055", "ロック変装", "商人・兵士回復", "シャドウ追いかける", "ティナトランス解除", "ティナトランス再開", "タイマー一時停止", "全滅でタイマー停止",
+    "LB:バトル行動データ保存", "LB:バトル行動データ保存解除", "LB:バトル行動データ復元", "LB:死の宣告解除", "LB:プレイヤーパーティ変更",
     "ケフカ笑う_0460", "ケフカ指振り_0460", "ケフカ指振り終了_0460", "ケフカ驚く_0460", "ケフカ指振りのみ",
 ];
 /// Who a script brings into the fight, by the word in its SysCall.
@@ -81,6 +84,25 @@ pub struct Story {
     /// The backdrop as it was.
     scenery: Option<Option<Img>>,
     pub started: bool,
+    /// BattleEndEnabled off: the last foe's fall doesn't end the fight.
+    goes_on: bool,
+    /// The top row of a tall backdrop on the original's screen (216 rows),
+    /// and whether it trembles.
+    pub view: Option<f32>,
+    pub trembles: bool,
+    /// How clear the heroes are, and where that is heading.
+    pub party: Option<(f32, f32)>,
+    /// How far a foe still hangs above its place (Kefka coming down).
+    pub above: f32,
+}
+
+/// The last fight's rounds: formation, where its backdrop ends up, and the
+/// seconds it climbs. Measured picture by picture in the original.
+const ROUNDS: [(i32, f32, f32); 3] = [(513, 434.0, 15.0), (514, 284.0, 21.0), (515, 34.0, 21.0)];
+
+/// Which round a call of the last fight names, counted from its second.
+fn round(name: &str) -> usize {
+    name.chars().last().and_then(|c| c.to_digit(10)).map_or(0, |d| (d as usize).saturating_sub(2).min(2))
 }
 
 /// The lines of a battle script, or none when it holds a call not run here.
@@ -99,7 +121,7 @@ pub fn load(g: &Game, name: &str) -> Vec<Line> {
         let op = m["mnemonic"].as_str().unwrap_or("").to_string();
         let c = s[0].as_str();
         let known = op != "SysCall" || CALLS.contains(&c) || QUIET.contains(&c) || c.starts_with("バトル参戦：") || c.starts_with("エフェクト再生：");
-        if !known || matches!(op.as_str(), "BattleAddEnemy" | "SyncBGM" | "LoadSE") {
+        if !known || op == "BattleAddEnemy" {
             if std::env::var_os("FF1_TOUR").is_some() {
                 eprintln!("tour: battle script {name} left alone ({op} {c})");
             }
@@ -130,6 +152,10 @@ impl Battle {
         self.side_pass(g);
         self.story.started = true;
     }
+    /// The script holds back the end of the fight.
+    pub(super) fn story_goes_on(&self) -> bool {
+        self.story.goes_on && self.side_on()
+    }
     fn side_on(&self) -> bool {
         self.side_pc < self.side.len()
     }
@@ -142,7 +168,7 @@ impl Battle {
             self.story.told = true;
             self.side_vars[0] = 0;
             self.side_pass(g);
-            for _ in 0..4 {
+            for _ in 0..6 {
                 if !self.side_on() || !down(self) || self.story.forced > 0 {
                     break;
                 }
@@ -221,6 +247,13 @@ impl Battle {
     }
     /// Moves the scene's effects on.
     pub(super) fn play_story(&mut self, dt: f32) {
+        if let Some((now, to)) = &mut self.story.party {
+            // A second and a half either way (estimated from the pictures).
+            *now += (*to - *now).clamp(-dt / 1.5, dt / 1.5);
+            if *now >= 1.0 && *to >= 1.0 {
+                self.story.party = None;
+            }
+        }
         let mut plays = std::mem::take(&mut self.story.plays);
         for p in &mut plays {
             if p.show.as_mut().is_some_and(|s| !s.step(dt)) {
@@ -291,6 +324,46 @@ impl Battle {
         self.said.push(String::new());
         g.s.party.push(c);
         self.story.guests.push(cid);
+    }
+    /// The next foes of the last fight; those who fell make room for the
+    /// next who wait, and the rest close up (seen in the original).
+    fn next_round(&mut self, g: &mut Game, formation: i32) {
+        self.keep(g);
+        let order: Vec<usize> = (0..g.s.party.len()).collect();
+        let stand: Vec<usize> = order.iter().copied().filter(|&p| self.heroes().any(|i| self.units[i].hero == Some(p) && self.units[i].up())).collect();
+        let old: Vec<(i32, Unit)> = stand.iter().filter_map(|&p| self.heroes().find(|&i| self.units[i].hero == Some(p)).map(|i| (g.s.party[p].cid, self.units[i].clone()))).collect();
+        let mut party = Vec::new();
+        let mut fell = Vec::new();
+        for (p, c) in std::mem::take(&mut g.s.party).into_iter().enumerate() {
+            if stand.contains(&p) { party.push(c) } else { fell.push(c) }
+        }
+        while party.len() < 4 {
+            let Some(k) = g.s.reserve.iter().position(|c| c.hp > 0 && !g.s.away.contains(&c.cid) && c.cid <= 14) else { break };
+            party.push(g.s.reserve.remove(k));
+        }
+        g.s.party = party;
+        g.s.reserve.extend(fell);
+        let new = Battle::new(g, formation, 50);
+        let n = new.units.len();
+        (self.units, self.pics, self.shadows, self.sheets) = (new.units, new.pics, new.shadows, new.sheets);
+        (self.last, self.mem, self.said) = (new.last, new.mem, new.said);
+        self.formation = formation;
+        for i in 0..n {
+            let Some(p) = self.units[i].hero else { continue };
+            let cid = g.s.party[p].cid;
+            if let Some((_, was)) = old.iter().find(|o| o.0 == cid) {
+                let (x, y) = (self.units[i].x, self.units[i].y);
+                self.units[i] = Unit { x, y, hero: Some(p), pose: "Default_00", defending: false, ..was.clone() };
+            }
+        }
+        self.story.home = self.units.iter().map(|u| (u.x, u.y)).collect();
+        self.story.plays.clear();
+        self.story.drop_acts = true;
+        (self.show, self.active) = (None, None);
+        (self.marks, self.pops, self.extra, self.twin, self.auto) = Default::default();
+        self.summoned.clear();
+        self.atb = vec![0.0; n];
+        self.cast_at = vec![0.0; n];
     }
     fn unstage(&mut self) {
         self.story.staged = false;
@@ -387,6 +460,16 @@ impl Battle {
                 "StopSE" => g.mixer().lock().unwrap().stop_se(l.i[0], l.r[0]),
                 "StopEnvSe" => g.mixer().lock().unwrap().stop_se(crate::script::ENV_SE, l.r[0].max(0.1)),
                 "PlayBGM" => g.music(l.i[0]),
+                // Until the tune that plays once is over.
+                "SyncBGM" => {
+                    for _ in 0..60 * 40 {
+                        if g.mixer().lock().unwrap().music_done() {
+                            break;
+                        }
+                        self.rest(g, 0.001);
+                    }
+                }
+                "BattleEndEnabled" => self.story.goes_on = l.i[0] == 0,
                 "StopBGM" => g.mixer().lock().unwrap().stop_music(l.r[0]),
                 "FadeOut" => {
                     let secs = l.r[0].max(0.01);
@@ -521,6 +604,45 @@ impl Battle {
             "ShowBattleUI" => {
                 self.hide_ui = false;
                 self.unstage();
+            }
+            "LB:バトル移行準備" => {
+                if self.side_vars[0] >= 0 {
+                    self.side_vars[0] = (self.foes_up().is_empty() && !self.heroes_up().is_empty()) as i32;
+                }
+            }
+            "LB:画面揺れ再生" => self.story.trembles = true,
+            "LB:画面揺れ停止" => self.story.trembles = false,
+            "LB:プレイヤー消去" => self.story.party = Some((self.story.party.map_or(1.0, |p| p.0), 0.0)),
+            "LB:プレイヤー表示" => self.story.party = Some((0.0, 1.0)),
+            "LB:2戦目BGMリクエスト" => g.music_with(66, 0.5),
+            "LB:3戦目BGMリクエスト" => g.music_with(67, 0.5),
+            "LB:BGM変更" => g.music_with(68, 0.5),
+            "LB:ケフカ降臨" => {
+                let (from, secs) = (self.story.above, 2.5);
+                let mut t = 0.0;
+                while t < secs {
+                    t += g.dt;
+                    self.story.above = from * (1.0 - (t / secs).min(1.0));
+                    self.draw(g);
+                    g.end_frame();
+                }
+                self.story.above = 0.0;
+            }
+            n if n.starts_with("LB:背景スクロールラウンド") => {
+                let (_, to, secs) = ROUNDS[round(n)];
+                let from = self.story.view.unwrap_or(to);
+                let mut t = 0.0;
+                while t < secs {
+                    t += g.dt;
+                    self.story.view = Some(from + (to - from) * (t / secs).min(1.0));
+                    self.draw(g);
+                    g.end_frame();
+                }
+            }
+            n if n.starts_with("LB:敵パーティラウンド") => {
+                let k = round(n);
+                self.next_round(g, ROUNDS[k].0);
+                self.story.above = if k == 2 { 200.0 } else { 0.0 };
             }
             "StopAutoBattle" => g.auto_battle = false,
             "RemoveAllAct" => self.story.drop_acts = true,

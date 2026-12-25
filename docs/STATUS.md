@@ -75,7 +75,10 @@ By system. A finding goes here, not into the fix of something else.
   their end in ours: 0036, 0055 (Vargas), 0065, 0067 and 0071 (Locke's clothes), 0017,
   0086, 0115, 0460_1, 0547 (Relm and Ultros), 0555_1, 0555_2. Compared with the original:
   0555_2, 0067, 0071. A script with an order we don't know is left alone as a whole.
-  Still so: 0239, 0709_1, 0738, 0939, 0977, 2000 and most of 2004 to 2029, among them the last fight (2022).
+  Still so: 0239, 0709_1, 0738, 0939, 0977, 2000 and most of 2004 to 2029.
+- VI: the last fight (2022) plays through its four rounds as in the original. Open: the
+  screen that puts all fighters in order (ours takes the four chosen, then the reserve),
+  Kefka's long crumbling, and his shadow, which the original doesn't draw.
 - VI, open in these: the backdrop's change in 0555, Kefka's poses in 0460.
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.

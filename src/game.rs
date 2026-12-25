@@ -307,7 +307,8 @@ impl Game {
         if bgm <= 0 || m.lock().unwrap().music_id == bgm {
             return;
         }
-        let looped = !matches!(bgm, 80 | 13 | 84);
+        // FFVI's 68 leads into Kefka's own (its script waits for the end).
+        let looped = !matches!(bgm, 80 | 13 | 84) && !(self.d.game == 6 && bgm == 68);
         let track = self.d.track(bgm);
         let rate = self.mixer().lock().unwrap().rate;
         let src = audio::own_file(&self.dirs.music, track).and_then(|p| audio::open_file(&p, rate, looped))

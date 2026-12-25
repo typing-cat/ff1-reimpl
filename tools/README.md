@@ -30,7 +30,8 @@ words of a case mean the same in both games:
 | Word | |
 |---|---|
 | `party 2:7 1:5` · `item CONTENT N` · `gil N` · `strong` | who, at which level; the bag; 9999 HP |
-| `frail` · `foehp N` | ours only: one blow kills a foe; the foes down to N HP, for a boss's next stage |
+| `foehp N` | in a fight: the foes at N HP at most, for a boss's next stage |
+| `frail` | ours only: one blow kills a foe |
 | `flag S1:41 1` | a story flag (S1–S4) or treasure (T1) |
 | `goto MAP POINT` · `gotocell MAP X Y [DIR]` | the game's own map change |
 | `script NAME` · `battle PARTY [BG]` | plays a scene; starts a fight |

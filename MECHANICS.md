@@ -904,3 +904,15 @@ parties of known levels.
 - Someone who comes back keeps the level they had. Terra starts at 3 (`in_type_id` 1);
   Biggs, Wedge, Maduin and the esper Terra stay at 1.
 - HP agree: Sabin at level 39 has 2442 in both.
+
+## The last fight (FFVI), measured (2026-12-25)
+
+Formations 472, 513, 514, 515 in one fight, by the script `sc_b_2022`.
+
+- The backdrop (472×784) shows 384×216 dots of itself on the original's screen, as every
+  battle backdrop does. Its top row there: 568, then 434, 284 and 34. It climbs evenly in
+  15, 21 and 21 seconds and jolts up to 2 dots sideways meanwhile (every picture fits to the dot).
+- The statues have no pictures of their own: they are painted on the backdrop.
+- The party fades out before each climb and back in after it. Those who fell are gone from the
+  next round and the rest close up; whoever waits takes a free place.
+- Tunes 65, 66 and 67 for the rounds, 68 once through on the way to Kefka, then 70.

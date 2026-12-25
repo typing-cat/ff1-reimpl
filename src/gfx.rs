@@ -526,6 +526,8 @@ fn glyph(c: char) -> (Glyph, u8) {
         let cols = [[0x08, 0x1C, 0x2A, 0x08, 0x08], [0x08, 0x08, 0x2A, 0x1C, 0x08], [0x04, 0x02, 0x7F, 0x02, 0x04], [0x10, 0x20, 0x7F, 0x20, 0x10], [0x60, 0x60, 0x3F, 0x02, 0x04]][k];
         return (Glyph { cols, w: 5 }, 0);
     }
+    // Full-width letters are the plain ones.
+    let c = if ('！'..='～').contains(&c) { char::from_u32(c as u32 - 0xFEE0).unwrap_or(c) } else { c };
     let (b, a) = plain(c);
     let i = (b as usize).wrapping_sub(32);
     let g = FONT.get(i).copied().unwrap_or(FONT[31]);

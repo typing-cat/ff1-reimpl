@@ -94,6 +94,7 @@ save game is involved, and it works in all six games:
     slot 2 5:9 6:9               fills party 2 of FFVI (1 to 3)
     op                           which script the original is on, and at which command
     syscall JoinMash             one of the game's script calls by its function's name
+    foehp 500                    in a fight: the foes at 500 HP at most
     owned                        everyone who ever joined: level, most HP, experience
     colosseum PATH               writes FFVI's bets: thing, formation, prize, secret or not
     bird PATH                    the view from the air: camera, bent ground, flyers
