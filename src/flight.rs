@@ -56,6 +56,43 @@ pub struct Flight {
     pub lift: Option<(f32, f32, f32, f32)>,
     /// Flying on: seconds left, right and ahead in tiles a second.
     pub go: Option<(f32, f32, f32)>,
+    /// Flown by hand: how fast it turns (degrees) and climbs, each sixtieth
+    /// of a second.
+    pub spin: f32,
+    pub rising: f32,
+}
+
+/// The pace flown by hand, in tiles a second (logged: 533 dots a second).
+pub const BY_HAND: f32 = 33.3;
+impl Flight {
+    /// One frame flown by hand: -1 to 1 for turning left and for climbing,
+    /// and whether it goes ahead.  The original counts in frames: the turn
+    /// builds up by 0.2 degrees to 2 and fades by 0.1, the climb by 0.005 to
+    /// 0.02 and fades by 0.00125.  Returns the way gone in tiles.
+    pub fn steer(&mut self, left: f32, higher: f32, ahead: bool, dt: f32) -> (f32, f32) {
+        let k = dt * 60.0;
+        let drive = |v: &mut f32, to: f32, add: f32, most: f32, fade: f32| {
+            if to != 0.0 {
+                *v = (*v + to * add * k).clamp(-most, most);
+            } else {
+                *v = v.signum() * (v.abs() - fade * k).max(0.0);
+            }
+        };
+        drive(&mut self.spin, left, 0.2, 2.0, 0.1);
+        drive(&mut self.rising, higher, 0.005, 0.02, 0.00125);
+        self.heading = (self.heading + self.spin * k).rem_euclid(360.0);
+        let was = self.alt;
+        self.alt = (self.alt + self.rising * k).clamp(0.0, 1.0);
+        if self.alt == was {
+            self.rising = 0.0;
+        }
+        self.lean(ahead, left, self.alt - was, dt);
+        if !ahead {
+            return (0.0, 0.0);
+        }
+        let (s, c) = self.heading.to_radians().sin_cos();
+        (-s * BY_HAND * dt, -c * BY_HAND * dt)
+    }
 }
 
 fn run(job: &mut Option<(f32, f32, f32, f32)>, v: &mut f32, dt: f32) -> f32 {

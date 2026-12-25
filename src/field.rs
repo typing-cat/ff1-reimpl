@@ -276,6 +276,9 @@ pub struct Field {
     /// A message left up while the scene goes on (a script's `Msg` with no
     /// wait), until `MsgClose`: speaker, lines, bare (no window), letters shown.
     pub open_msg: Option<(Option<String>, Vec<String>, bool, f32)>,
+    /// Seconds until that message goes by itself, past its scene's end
+    /// (0: it goes with the scene).
+    pub msg_left: f32,
     /// Steps still to walk before the next fight.
     pub need: i32,
     pub walked: i32,
@@ -661,6 +664,12 @@ impl Game {
         if let Some((who, lines, bare, shown)) = self.f.open_msg.take() {
             self.draw_message_as(who.as_deref(), &lines, shown as usize, bare);
             self.f.open_msg = Some((who, lines, bare, shown + 1.5));
+            if self.f.msg_left > 0.0 {
+                self.f.msg_left -= self.dt;
+                if self.f.msg_left <= 0.0 {
+                    self.f.open_msg = None;
+                }
+            }
         }
         if self.screen == "walk" && !self.f.event && !self.f.no_ui && self.f.fade.1 <= 0.0 {
             self.hud();
@@ -1140,7 +1149,7 @@ impl Game {
         (self.s.ride, self.f.air) = (1, 0.0);
     }
     /// Has the ship, and the party in it, at a place on the map in tiles.
-    fn put_ship(&mut self, x: f32, y: f32) {
+    pub fn put_ship(&mut self, x: f32, y: f32) {
         let Some(m) = self.f.map.clone() else { return };
         let (w, h) = (m.w as f32, m.h as f32);
         let (x, y) = if m.wrap { (x.rem_euclid(w), y.rem_euclid(h)) } else { (x, y) };
@@ -1640,14 +1649,26 @@ impl Game {
                 self.hi.blit(&s.img, x, y);
                 let (px, py) = s.spot(self.s.at.x, self.s.at.y, s.img.w, s.img.h);
                 let (px, py) = (x + px, y + py);
-                self.hi.tri(px, py, 6, self.f.men[0].dir, 0xff400808);
-                self.hi.tri(px, py, 5, self.f.men[0].dir, 0xffff2020);
+                // Aboard FFVI's airship it points where that heads.
+                let dir = if self.s.ride == 3 && self.six_view() { [0u8, 3, 2, 1][(self.f.fly.heading / 90.0).round() as usize % 4] } else { self.f.men[0].dir };
+                self.hi.tri(px, py, 6, dir, 0xff400808);
+                self.hi.tri(px, py, 5, dir, 0xffff2020);
             }
         }
         let t = self.d.msg("MSG_SYSTEM_CS_0_036").to_string();
         let x = gw() - 20 - gfx::text_w(&t);
-        self.hi.text(x, 444, &t, gfx::WHITE);
-        self.key_cap(crate::ui::Key::Pause, x - 34, 441);
+        // In flight the way down stands below it (FFVI: "Disembark").
+        let up = if self.s.ride == 3 && self.six_view() { 24 } else { 0 };
+        self.hi.text(x, 444 - up, &t, gfx::WHITE);
+        self.key_cap(crate::ui::Key::Pause, x - 34, 441 - up);
+        if up > 0 {
+            let t = self.d.msg("MSG_SYSTEM_435").to_string();
+            let x = x.min(gw() - 20 - gfx::text_w(&t));
+            // Measured out of sight first: a keyboard's cap is wider.
+            let w = self.key_cap(crate::ui::Key::Back, -400, 441);
+            self.hi.text(x, 444, &t, gfx::WHITE);
+            self.key_cap(crate::ui::Key::Back, x - 13 - w, 441);
+        }
     }
     /// Draws the people of one layer from back to front; 9 = those above all.
     fn draw_ents(&self, lo: &mut gfx::Img, cx: i32, cy: i32, layer: u8) {
@@ -2224,6 +2245,16 @@ impl Game {
                 }
                 continue;
             }
+            // FFVI in flight: the menu button goes inside the ship (the
+            // pause menu has the main menu too).
+            if self.hit(pad::MENU) && self.s.ride == 3 && self.s.flown == 0 && self.six_view() {
+                let name = if self.s.airship_kind == 5 { "sc_e_FAinboard" } else { "sc_e_BJinboard" };
+                match self.run_script(name, self.s.at.map) {
+                    Flow::Go => {}
+                    f => return f,
+                }
+                continue;
+            }
             if self.hit(pad::MENU) {
                 self.move_sound();
                 match self.main_menu() {
@@ -2268,6 +2299,13 @@ impl Game {
                 self.move_sound();
                 continue;
             }
+            if self.s.ride == 3 && self.six_view() {
+                match self.fly_by_hand() {
+                    Flow::Go => {}
+                    f => return f,
+                }
+                continue;
+            }
             if self.hit(pad::OK) {
                 match self.act() {
                     Flow::Go => {}
@@ -2292,6 +2330,23 @@ impl Game {
                 f => return f,
             }
         }
+    }
+    /// FFVI's airship under the player's hand: OK goes ahead, left and right
+    /// turn it, down climbs and up sinks (as the original), BACK lands.
+    fn fly_by_hand(&mut self) -> crate::script::Flow {
+        if self.hit(pad::BACK) {
+            return self.act();
+        }
+        let way = |g: &Self, a: u32, b: u32| f32::from(g.held(a) as u8) - f32::from(g.held(b) as u8);
+        let (left, higher) = (way(self, pad::LEFT, pad::RIGHT), way(self, pad::DOWN, pad::UP));
+        let ahead = self.held(pad::OK);
+        let dt = self.dt;
+        let (dx, dy) = self.f.fly.steer(left, higher, ahead, dt);
+        if ahead {
+            let at = self.f.men.first().map_or((0.0, 0.0), |e| (e.x, e.y));
+            self.put_ship(at.0 + dx, at.1 + dy);
+        }
+        crate::script::Flow::Go
     }
     /// Shows the name of a quick setting in the place of the map's title.
     fn tell(&mut self, key: &str) {
@@ -2756,6 +2811,20 @@ impl Game {
         if self.d.i("landing_group", self.d.i("transportation", self.transport(3), "landing_group_id"), &type_col2(t)) != 1 || self.f.ents.iter().any(|e| matches!(e.obj.kind(), 3 | 2) && e.obj.covers(here.0, here.1)) {
             self.no_sound();
             return;
+        }
+        if self.six_view() {
+            // It sinks first, then the view tips back to the one on foot.
+            while self.f.fly.alt > 0.0 {
+                self.f.fly.alt = (self.f.fly.alt - 2.4 * self.dt).max(0.0);
+                self.field_frame();
+                self.end_frame();
+            }
+            // The nearest way back to north.
+            if self.f.fly.heading > 180.0 {
+                self.f.fly.heading -= 360.0;
+            }
+            (self.f.fly.spin, self.f.fly.rising) = (0.0, 0.0);
+            self.put_ship(here.0 as f32, here.1 as f32);
         }
         while self.f.air > 0.0 {
             self.f.air = (self.f.air - self.dt * 1.5).max(0.0);

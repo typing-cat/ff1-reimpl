@@ -798,6 +798,10 @@ pub struct State {
     /// the letter; 0 otherwise.
     #[serde(default)]
     pub flown: i32,
+    /// Where the airship hangs while the party is inside it: map, place in
+    /// tiles, heading and height.
+    #[serde(default)]
+    pub hangs: Option<(i32, f32, f32, f32, f32)>,
     pub airship_hidden: bool,
     /// FFVI: which world-map record the map screen uses (ChangeGpsData:
     /// gps.csv ids; 4 and 5 are world1 with Figaro Castle's other places).
@@ -848,6 +852,7 @@ impl State {
             set_vehicle: 0,
             airship_kind: 0,
             flown: 0,
+            hangs: None,
             airship_hidden: false,
             gps: 0,
             cid_secs: 0.0,

@@ -626,7 +626,9 @@ impl Game {
         self.f.cam_mv = None;
         self.f.shake = (0.0, 0.0);
         self.f.brisk = 1.0;
-        self.f.open_msg = None;
+        if self.f.msg_left <= 0.0 {
+            self.f.open_msg = None;
+        }
         let map = self.s.at.map;
         if let Some(e) = self.f.men.first_mut() {
             let m = e.mv.take();
@@ -915,6 +917,7 @@ impl Game {
                         // itself after that many seconds.
                         let bare = i[0] == 3;
                         self.msg_at = i[1].clamp(0, 2);
+                        self.f.msg_left = 0.0;
                         if r[0] < 0.0 {
                             let page = self.pages(&t).into_iter().next().unwrap_or_default();
                             self.f.open_msg = Some((w, page, bare, 0.0));
@@ -1927,6 +1930,22 @@ impl Game {
                 }
             }
             "マップUI全て表示" => self.f.no_ui = false,
+            // The ship waits in the air while the party is inside it.
+            "バードビュー情報を保存" => {
+                let at = self.f.men.first().map_or((self.s.at.x as f32, self.s.at.y as f32), |e| (e.x, e.y));
+                self.s.hangs = Some((self.s.at.map, at.0, at.1, self.f.fly.heading, self.f.fly.alt));
+            }
+            "バードビュー情報を設定" => {
+                if let Some((_, x, y, heading, alt)) = self.s.hangs.take().filter(|h| h.0 == self.s.at.map) {
+                    (self.f.fly.heading, self.f.fly.alt) = (heading, alt);
+                    self.put_ship(x, y);
+                }
+            }
+            // The words said last go by themselves while the party walks on
+            // (FFVI's "hurry it up"): their <WAIT04>, by the fitted times.
+            "一定時間後メッセージ消去" => self.f.msg_left = 0.45 + 0.24 * 4.0,
+            // The cliff flashes with the ground, which the tile colour does.
+            n if n.starts_with("ラストバトルの崖カラー変更") => {}
             "タイマー表示" => self.f.timer_hidden = false,
             "魔大陸遠景１のみ表示" | "魔大陸遠景２のみ表示" => self.f.far_hidden = false,
             "魔大陸遠景１フェードアウト" => self.f.far_hidden = true,
@@ -2031,7 +2050,7 @@ impl Game {
             // housekeeping of the original's engine.
             n if ["図鑑登録：", "ゲームオーバー設定：", "Entity更新状態：", "宝箱リセット：", "甲板で常時爆発：", "バトルデータ復元："].iter().any(|p| n.starts_with(p)) => {}
             "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "獣ヶ原にいる" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
-            n if n.starts_with("バードビュー情報を") || n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
+            n if n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
             // FFV: a crystal hands out a job.
             n if n.starts_with("ジョブ開放：") => self.open_job(&n["ジョブ開放：".len()..]),
             // FFV's memories in sepia (100 uses); the "not under the black

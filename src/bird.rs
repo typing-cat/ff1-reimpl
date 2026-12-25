@@ -113,7 +113,9 @@ impl Sky {
             let tone = if dark { "dark" } else { "normal" };
             Img::load(&sky.join(format!("bird_view_{kind}_{m}_{tone}.png"))).or_else(|| Img::load(&sky.join(format!("bird_view_{kind}_{m}_normal.png"))))
         };
-        Some(Sky { clouds: get("skybox")?, sky_fog: get("skyfog")?, fog: get("fogtex")?, backdrop: false, risen: None })
+        // FFVI's ruined world lies in a golden haze of its own.
+        let twilight = if m == "map_10020" { Img::load(&sky.join("bird_view_fogtex_twilight.png")) } else { None };
+        Some(Sky { clouds: get("skybox")?, sky_fog: get("skyfog")?, fog: twilight.or_else(|| get("fogtex"))?, backdrop: false, risen: None })
     }
     /// A skybox picture of its own (`nalshe_op`) with its ground haze.
     pub fn backdrop(sky: &Path, name: &str) -> Option<Sky> {

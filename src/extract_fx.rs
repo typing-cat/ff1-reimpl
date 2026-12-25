@@ -494,6 +494,24 @@ impl One<'_> {
                                 "to": w.at("endPositionType").i(), "turn": w.at("isTurn").i()});
                             self.flying.push((me, w.at("curvePrefab").link().0));
                         }
+                        // What a story fight has someone do: a pose, or a move
+                        // from one place to another along curves.
+                        let kind = v.at("currentType").i();
+                        if matches!(kind, 16 | 32) {
+                            r["pose"] = json!([e.at("motion").i(), e.at("isSpriteReverse").i(), e.at("isNotReset").i(), e.at("changeMotion").i()]);
+                        }
+                        let path = match kind {
+                            24 | 35 => e.at("moveCharaV2Property"),
+                            28 => e.at("targetMoveProperty"),
+                            44 => e.at("moveCharaV2IgnoreSelfTargetProperty"),
+                            _ => v.at("none"),
+                        };
+                        if matches!(kind, 24 | 28 | 35 | 44) {
+                            let two = |k: &str| json!([num(path.at(k).at("x").f()), num(path.at(k).at("y").f())]);
+                            r["go"] = json!({"x": keys(path.at("x")), "y": keys(path.at("y")), "from": path.at("startTargetType").i(), "to": path.at("endTargetType").i(),
+                                "a": two("startDirectPosition"), "b": two("endDirectPosition"), "a2": two("startInjectionPosition"), "b2": two("endInjectionPosition"),
+                                "high": num(path.at("parabolaValue").f()), "at": path.at("endPositionType").i(), "keep": e.at("isNotReset").i()});
+                        }
                         let l = self.nodes[me].as_object_mut().unwrap().entry("react").or_insert(json!([]));
                         l.as_array_mut().unwrap().push(r);
                     }

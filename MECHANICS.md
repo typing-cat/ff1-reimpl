@@ -862,6 +862,11 @@ The third and fourth numbers name a cell; only kind 2 uses it.
   0.3333 + dots ahead × 0.0036.
 - **Speed** of `AddAirShipMoveTask`: kind 0 goes 26.67 tiles a second at 1.0, kind 3
   6.67. Kinds 1, 2 and 4 are `estimated` (13.33, 13.33, 6.67).
+- **By hand:** ahead 533 dots (33.3 tiles) a second, at once. Counted in frames of a
+  sixtieth: the turn builds up by 0.2° to 2° a frame, the climb by 0.005 to 0.02 of the
+  height; both fade out after (0.1° and 0.00125, read off the log). The menu button runs
+  `sc_e_BJinboard` or `sc_e_FAinboard`; the ship hangs where it was till the party is back.
+- **The ruined world's haze** is `fogtex_twilight`, not its own `fogtex` (by picture).
 - **Flights to a named place** follow `src/flight_paths.rs`, made by
   `tools/flightpaths.py` from logs of the original.
 - **The capital** (map 575): its picture scrolls from -0.1016 by -0.01373 heights a
