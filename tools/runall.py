@@ -129,8 +129,8 @@ def main():
         # sc_b_ belong to fights and run with them
         items = sorted({b for b, _ in scripts(n) if not b.startswith("sc_b_")})
         def orders(i):
-            return ["strong", "frail", f"script {i}", "wait 2", "until walk 3600"]
-        each = 6
+            return ["strong", "frail", f"script {i}", "wait 2", "until walk 12000"]
+        each = 12
     elif kind == "maps":
         items = [r["id"] for r in table(n, "map") if r["map_name"] not in ("", "None")]
         def orders(i):

@@ -440,7 +440,7 @@ impl Driver for Tour {
                     }
                     // `until walk 3600`: gives up after so many frames.
                     if n(2) == 1 {
-                        println!("tour: TIMED OUT waiting for {} on screen {}", a(1), g.screen);
+                        println!("tour: TIMED OUT waiting for {} on screen {} at {}", a(1), g.screen, g.at_op);
                     } else if n(2) > 1 {
                         self.orders.push_front(vec!["until".into(), a(1).into(), (n(2) - 1).to_string()]);
                     } else {

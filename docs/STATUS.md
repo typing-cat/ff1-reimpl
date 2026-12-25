@@ -67,9 +67,10 @@ By system. A finding goes here, not into the fix of something else.
   over for ever, because area variables were lost on a map change inside the area.
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
-- VI: the split-party fights' calls (`RTS：…`), `ScreenEffect` and `Water` aren't
-  handled. They are the most used gaps.
-- V: `ScreenEffect`, leaving vehicles. IV: `ScreenEffect`, `OnTheVehicle`, the
+- VI: the split-party fights' calls (`RTS：…`) aren't handled. They are the most
+  used gap left.
+- II, IV, V: ScreenEffect 2 (the wave from one place) isn't drawn.
+- V: leaving vehicles. IV: `OnTheVehicle`, the
   Enterprise. III: chocobos, choosing an item, "is a Thief here", guests. II: every
   keyword question (`NbrAsk`, `NbrSelect`: 63 scenes) and paying at inns.
 - VI: many of the scenes that don't end stop because nothing led up to them.
@@ -78,8 +79,6 @@ By system. A finding goes here, not into the fix of something else.
   fixed code in the original. See `ff6/AUDIT.md`.
 
 **3 Field sprites**
-- VI: people who ride a chocobo are drawn without it (Figaro Castle's guards;
-  case `ff6/field-people`).
 
 **4 Maps**
 - VI: the original shows both worlds from the tilted camera all the time, the

@@ -658,6 +658,46 @@ pub fn grey(img: &mut Img) {
     }
 }
 
+/// ScreenEffect 3 at strength `k` (0 to 1): the rows swing sideways along a
+/// wave that runs down the picture, and the green light alone is blurred.
+/// Measured on the original (sc_e_0017_1, 2026-12-25): 0.2333 a row, 3 dots
+/// each way, two waves a second.
+pub fn ripple(img: &mut Img, time: f32, k: f32) {
+    let (w, h) = (img.w as usize, img.h as usize);
+    let mut row = vec![0u32; w];
+    let phase = std::f32::consts::TAU * (time * 2.0).fract();
+    for (y, line) in img.px.chunks_mut(w).enumerate() {
+        let dx = ((y as f32 * 0.2333 - phase).sin() * 3.0 * k).round() as i32;
+        if dx != 0 {
+            row.copy_from_slice(line);
+            for (x, p) in line.iter_mut().enumerate() {
+                *p = row[(x as i32 - dx).clamp(0, w as i32 - 1) as usize];
+            }
+        }
+    }
+    let part = (k.clamp(0.0, 1.0) * 256.0) as u32;
+    if part == 0 {
+        return;
+    }
+    // Five dots across, then five down.
+    let near = |i: usize, d: usize, max: usize| (i + d).saturating_sub(2).min(max - 1);
+    let g = |p: u32| p >> 8 & 255;
+    let mut across = vec![0u16; w * h];
+    for (line, out) in img.px.chunks(w).zip(across.chunks_mut(w)) {
+        for (x, o) in out.iter_mut().enumerate() {
+            *o = (0..5).map(|d| g(line[near(x, d, w)])).sum::<u32>() as u16;
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let soft = (0..5).map(|d| across[near(y, d, h) * w + x] as u32).sum::<u32>() / 25;
+            let p = &mut img.px[y * w + x];
+            let v = (g(*p) * (256 - part) + soft * part) >> 8;
+            *p = *p & 0xffff00ff | v << 8;
+        }
+    }
+}
+
 /// Mixes another picture of the same size in, `k` 0 to 1.
 pub fn mix_in(img: &mut Img, with: &[u32], k: f32) {
     let k = (k.clamp(0.0, 1.0) * 255.0) as u32;

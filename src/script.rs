@@ -657,6 +657,7 @@ impl Game {
         let mut answer = 0;
         let mut local = [0i32; 32];
         let mut guard = 0u32;
+        let traced = std::env::var_os("FF1_TRACE").is_some();
         loop {
             let Some(op) = code.ops.get(pc) else { return End::Done };
             // The player chose to skip: on with the scene the script named.
@@ -665,6 +666,9 @@ impl Game {
             }
             if std::env::var_os("FF1_OPS").is_some() {
                 eprintln!("op {pc} {} {:?} at frame {}", op.name, &op.i[..3], self.frame);
+            }
+            if traced {
+                self.at_op = format!("op {pc} {} {:?} {}", op.name, &op.i[..3], op.s[0]);
             }
             pc += 1;
             guard += 1;

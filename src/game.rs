@@ -109,6 +109,8 @@ pub struct Game {
     /// When the current tune began, on the game's clock (scenes timed to
     /// the music keep their pace with no sound device).
     pub music_began: f32,
+    /// With FF1_TRACE: the script and command being played.
+    pub at_op: String,
     /// More than one game is ready, so the title screen can go back to the choice.
     pub other_games: bool,
 }
@@ -168,6 +170,7 @@ impl Game {
             msg_at: 0,
             battle_result: 0,
             music_began: 0.0,
+            at_op: String::new(),
             other_games: false,
         };
         g.volumes();

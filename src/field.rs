@@ -1132,6 +1132,9 @@ impl Game {
         if self.f.mono {
             crate::gfx::grey(&mut lo);
         }
+        if self.f.looks[3].0 > 0.0 {
+            crate::gfx::ripple(&mut lo, self.time, self.f.looks[3].0);
+        }
         if self.f.dizzy {
             crate::gfx::sway(&mut lo, self.time);
         }

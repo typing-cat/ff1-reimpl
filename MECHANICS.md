@@ -811,3 +811,16 @@ camera's height in the log differs by game; `FxQuad2` stands 2 rows above its to
 | I | (252,80) (260,104) (268,128) (276,152): 8 right and 24 down each | party 5: (83,71) (75,106) (67,141) |
 
 VI is in the code. The others still use the old rows.
+
+## Screen effects (ScreenEffect kind, 0 begin / 1 end; seconds), all games
+
+The presets are read from the running original (driver order `presets`):
+
+| Kind | Preset | In ours |
+|---|---|---|
+| 0 | `use_raster`, amplitude 0 to 0.5, time scale 0.5, distortion 3 | nothing: a third of a dot |
+| 1 | `sepia_ratio` 0 to 1 | the map toned, people in colour |
+| 2 | `use_wave`, distortion 4.2 to 0, from the cell given | not yet (II, IV and V use it) |
+| 3 | `use_raster`, amplitude 0 to 5, time scale 2, `blur_ratio` 0 to 1 | measured: rows swing 3 dots by sin(0.2333 row - 4 pi t); only green is blurred |
+
+The third and fourth numbers name a cell; only kind 2 uses it.
