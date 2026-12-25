@@ -24,6 +24,12 @@ pub struct Tex {
 }
 
 impl Tex {
+    /// How bright it is at a place, from the left and from the top.
+    pub fn grey(&self, x: f32, y: f32) -> f32 {
+        let (w, h, px) = &self.levels[0];
+        let (x, y) = (((x * *w as f32) as i32).clamp(0, w - 1), (((1.0 - y) * *h as f32) as i32).clamp(0, h - 1));
+        (px[(y * w + x) as usize] >> 8 & 255) as f32 / 255.0
+    }
     pub fn load(p: &Path, smooth: bool, wrap: [u8; 2], bake: &dyn Fn([u8; 4]) -> [u8; 4]) -> Option<Tex> {
         let mut im = Img::load(p)?;
         im.flip_v();
@@ -623,32 +629,13 @@ pub fn dye(px: &mut [u32], k: &Dye) {
         *p = (a * alpha >> 8) << 24 | t[0][q[0] as usize] << 16 | t[1][q[1] as usize] << 8 | t[2][q[2] as usize];
     }
 }
-/// Crumbles from below: the dots come loose in a broad ragged front and some
-/// drop off before they are gone (the look is `estimated`, the pace measured).
-pub fn crumble_up(im: &mut Img, left: f32) {
-    let gone = (1.0 - left.clamp(0.0, 1.0)) * 1.4 - 0.2;
-    let old = im.px.clone();
-    im.px.fill(0);
+/// Takes away the dots a picture is brightest at first (`Dissolve`).
+pub fn melt(im: &mut Img, by: &Tex, left: f32) {
     let (w, h) = (im.w, im.h);
-    for y in 0..h {
-        for x in 0..w {
-            let c = old[(y * w + x) as usize];
-            if c >> 24 == 0 {
-                continue;
-            }
-            let n = ((y * w + x) as u32 ^ 0x5bd1).wrapping_mul(0x9e37_79b1);
-            let n = (n ^ n >> 15).wrapping_mul(0x85eb_ca6b);
-            let r = (n >> 24) as f32 / 255.0;
-            let since = gone - ((h - y) as f32 / h as f32 + (r - 0.5) * 0.4);
-            if since <= 0.0 {
-                im.px[(y * w + x) as usize] = c;
-            } else if since < 0.12 && n & 3 == 0 {
-                let (dx, dy) = (((n >> 4 & 15) as f32 - 7.5) * since * 12.0, since * since * 40.0 * 60.0 / 4.0);
-                let (qx, qy) = (x + dx as i32, y + dy as i32);
-                if (0..w).contains(&qx) && (0..h).contains(&qy) {
-                    im.px[(qy * w + qx) as usize] = c;
-                }
-            }
+    for (i, p) in im.px.iter_mut().enumerate() {
+        let (x, y) = (i as i32 % w, i as i32 / w);
+        if by.grey((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32) > left {
+            *p = 0;
         }
     }
 }

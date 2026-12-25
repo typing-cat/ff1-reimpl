@@ -459,6 +459,12 @@ struct React {
     /// A story fight's: the pose taken (`MotionType`, turned over) or the way gone.
     pose: Option<(usize, bool)>,
     go: Option<Go>,
+    /// What it did stays when its time is over (`isNotReset`).
+    keep: bool,
+    /// Dissolve: the picture of what goes first, and how much is left.
+    melt: Option<(Arc<Tex>, Keys)>,
+    /// Away from its place along curves, so far at most.
+    sway: Option<(Keys, Keys, [f32; 2])>,
 }
 /// A way from one place to another along curves.  Places: 0 where it is,
 /// 1 the target, 2 `a` and `b` themselves (from the middle, up), 3 its own
@@ -703,6 +709,12 @@ impl Store {
             let mut raw: HashMap<String, Option<Arc<Tex>>> = HashMap::new();
             list(&v["mats"]).iter().map(|m| Look::read(m, &mut |n, bake| self.tex(&mut raw, n, bake))).collect()
         };
+        let mut melts: HashMap<String, Arc<Tex>> = HashMap::new();
+        for r in list(&v["nodes"]).iter().flat_map(|x| list(&x["react"])) {
+            if let Some((n, t)) = r["melt"][0].as_str().and_then(|n| Some((n, self.tex(&mut HashMap::new(), n, None)?))) {
+                melts.insert(n.to_string(), t);
+            }
+        }
         let (shapes, solids, own) = (&self.shapes, &mut self.solids, &v["shapes"]);
         let mut shape_of = |k: &str| {
             solids
@@ -732,6 +744,9 @@ impl Store {
                     shake: n(&r["shake"]),
                     each: f(&r["each"]),
                     fly: c.is_object().then(|| Fly { x: keys(&c["x"]), y: keys(&c["y"]), from: n(&c["from"]), to: n(&c["to"]), node: n(&c["node"]) as usize }),
+                    keep: n(&r["keep"]) == 1,
+                    melt: r["melt"][0].as_str().and_then(|n| melts.get(n)).map(|t| (t.clone(), keys(&r["melt"][1]))),
+                    sway: r["sway"].is_object().then(|| (keys(&r["sway"]["x"]), keys(&r["sway"]["y"]), [f(&r["sway"]["far"][0]), f(&r["sway"]["far"][1])])),
                     pose: r["pose"].is_array().then(|| (n(&r["pose"][0]).max(0) as usize, n(&r["pose"][1]) == 1)),
                     go: r["go"].is_object().then(|| {
                         let (g, two) = (&r["go"], |k: &str| [f(&r["go"][k][0]), f(&r["go"][k][1])]);
@@ -1107,12 +1122,14 @@ impl Show {
         for _ in 0..pieces as i32 {
             busy = self.advance(dt / pieces);
         }
-        busy && self.t < 12.0
+        // Kefka's end takes 28 s; endless ones are cut.
+        let longest = self.fx.reacts.iter().filter(|r| r.melt.is_some() || r.sway.is_some()).map(|r| r.delay + r.time).fold(12.0, f32::max);
+        busy && self.t < longest
     }
     fn advance(&mut self, dt: f32) -> bool {
         self.t += dt;
         let fx = self.fx.clone();
-        let mut busy = fx.reacts.iter().any(|r| r.kind != 11 && !r.again && r.time < 15.0 && self.t < r.delay + r.time);
+        let mut busy = fx.reacts.iter().any(|r| r.kind != 11 && !r.again && (r.time < 15.0 || r.melt.is_some() || r.sway.is_some()) && self.t < r.delay + r.time);
         let mut endless = false;
         for c in &mut self.casts {
             let mut step = dt;
@@ -1229,7 +1246,28 @@ impl Show {
 
     /// Colours for someone in the fight; `who` 0 the struck, 3 the one acting.
     pub fn dye(&self, unit: usize) -> Dye {
-        self.dyes(|r| (r.who == 0 && self.targets.contains(&unit)) || (r.who == 3 && unit == self.from))
+        self.dyes(|r| self.means(r, unit))
+    }
+    fn means(&self, r: &React, unit: usize) -> bool {
+        (r.who == 0 && self.targets.contains(&unit)) || (r.who == 3 && unit == self.from)
+    }
+    /// How much of someone is left, and the picture of what goes first.
+    pub fn melt(&self, unit: usize) -> Option<(Arc<Tex>, f32)> {
+        let r = self.fx.reacts.iter().find(|r| r.melt.is_some() && self.means(r, unit) && self.t >= r.delay && (r.keep || self.t < r.delay + r.time))?;
+        let (t, k) = r.melt.as_ref()?;
+        Some((t.clone(), on_keys(k, ((self.t - r.delay) / r.time.max(0.01)).min(1.0))))
+    }
+    /// How far someone is moved from their place, right and up.
+    pub fn sway(&self, unit: usize) -> (f32, f32) {
+        let Some(r) = self.fx.reacts.iter().find(|r| r.sway.is_some() && self.means(r, unit) && self.t >= r.delay && (r.keep || self.t < r.delay + r.time)) else { return (0.0, 0.0) };
+        let (x, y, far) = r.sway.as_ref().unwrap();
+        let k = ((self.t - r.delay) / r.time.max(0.01)).min(1.0);
+        // Curves shorter than the whole time go round and round.
+        let at = |c: &Keys| {
+            let end = c.last().map_or(1.0, |e| e[0]);
+            on_keys(c, if end > 0.0 && k > end { k % end } else { k })
+        };
+        (at(x) * far[0], at(y) * far[1])
     }
     pub fn backdrop(&self) -> Dye {
         self.dyes(|r| r.who == 1)
@@ -1241,10 +1279,10 @@ impl Show {
             if r.again {
                 t = t.rem_euclid(r.time.max(0.01));
             }
-            if t < 0.0 || t >= r.time || !hit(r) {
+            if t < 0.0 || t >= r.time && !r.keep || !hit(r) {
                 continue;
             }
-            let k = t / r.time;
+            let k = (t / r.time.max(1e-3)).min(1.0);
             let fade = on_keys(&r.fade, k).clamp(0.0, 1.0);
             let c = r.tint.at(k);
             let w = fade * r.weight;

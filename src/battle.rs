@@ -426,6 +426,8 @@ fn six_magic(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit, ab: i32, p
     }
     dmg.clamp(1, 9999)
 }
+/// Kefka at the very last.
+const KEFKA: i32 = 299;
 /// Added to a target: its whole side is meant.
 const ALL: usize = 1 << 32;
 /// Damage of an attack spell.
@@ -1309,8 +1311,8 @@ impl Battle {
         lo.ox = (lo.w - 320).max(0) / 2;
         self.play_effects(g);
         let lo = &mut g.lo;
-        if let Some(s) = &self.show {
-            fx_paint::dye(&mut lo.px, &s.backdrop());
+        for d in self.show.iter().chain(self.story.plays.iter().filter_map(|p| p.show.as_ref())).map(|s| s.backdrop()).chain(self.story.dim) {
+            fx_paint::dye(&mut lo.px, &d);
         }
         // Two of an effect's layers lie behind everyone.
         for layer in [4, 2] {
@@ -1321,6 +1323,9 @@ impl Battle {
         for i in order {
             let dye = self.show.as_ref().map(|s| s.dye(i)).into_iter().chain(self.story.plays.iter().filter_map(|p| p.show.as_ref()).map(|s| s.dye(i))).chain(self.marks.iter().filter(|m| m.0 == i).map(|m| m.2.dye(i))).find(|d| *d != fx::PLAIN);
             let above = self.story.above as i32;
+            let shows = || self.show.iter().chain(self.story.plays.iter().filter_map(|p| p.show.as_ref()));
+            let melt = shows().find_map(|s| s.melt(i));
+            let sway = shows().map(|s| s.sway(i)).find(|w| *w != (0.0, 0.0)).unwrap_or_default();
             let clear = self.story.party.map_or(1.0, |p| p.0);
             let u = &mut self.units[i];
             if u.away || u.hero.is_some() && clear <= 0.0 {
@@ -1341,7 +1346,7 @@ impl Battle {
                 let p = &self.pics[u.sprite];
                 let x = u.x - p.w / 2 + u.shift as i32;
                 // Nothing under one that hangs in the air (Kefka at the last).
-                if u.rises.is_none() && !u.ends && !(g.d.game == 6 && u.monster == 299) {
+                if u.rises.is_none() && !u.ends && !(g.d.game == 6 && u.monster == KEFKA) {
                     let (sh, foot) = &self.shadows[u.sprite];
                     lo.part(sh, 0, 0, sh.w, sh.h, x + SHADOW_SHIFT, u.y - p.h + foot, Opt { alpha: (u.fade.clamp(0.0, 1.0) * 256.0) as u32, ..O });
                 }
@@ -1363,13 +1368,13 @@ impl Battle {
                     lo.part(&dark, 0, 0, p.w, p.h, x, u.y - p.h, Opt { alpha: (t.min(1.0) * 256.0) as u32, ..O });
                     continue;
                 }
-                let mut dyed = dye.or(u.ends.then_some(fx::PLAIN)).map(|d| p.dyed(0, 0, p.w, p.h, &d));
-                if let Some(im) = dyed.as_mut().filter(|_| u.ends) {
-                    fx_paint::crumble_up(im, u.fade);
+                let mut dyed = dye.or(melt.as_ref().map(|_| fx::PLAIN)).map(|d| p.dyed(0, 0, p.w, p.h, &d));
+                if let (Some(im), Some((by, left))) = (dyed.as_mut(), &melt) {
+                    fx_paint::melt(im, by, *left);
                 } else if let Some(im) = dyed.as_mut().filter(|_| u.fade < 1.0) {
                     fx_paint::crumble(im, u.fade * 1.15);
                 }
-                lo.blit(dyed.as_ref().unwrap_or(p), x, u.y - p.h - above);
+                lo.blit(dyed.as_ref().unwrap_or(p), x + sway.0.round() as i32, u.y - p.h - above - sway.1.round() as i32);
                 crate::trace::body("foe", i, &u.name, (x, u.y - p.h, p.w, p.h), u.fade, false);
             } else if let Some(s) = self.sheets.get(u.hero.unwrap()).and_then(|s| s.as_ref()) {
                 let pose = if self.story.staged {
@@ -2782,6 +2787,10 @@ impl Battle {
         }
         if self.foes_up().is_empty() && self.story_goes_on() {
             return None;
+        }
+        if self.foes_up().is_empty() && self.units.iter().any(|u| u.ends && u.monster == KEFKA) && g.d.game == 6 {
+            // Nobody cheers: from the dimmed sky straight to black.
+            return Some(Outcome::Won);
         }
         if self.foes_up().is_empty() {
             self.pause(g, 0.5);

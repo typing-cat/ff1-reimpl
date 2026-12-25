@@ -962,3 +962,22 @@ where the pointer starts: 1, 2 and 4 on our side, the rest on the foes'.
   tools don't share. For FFII to FFV ours does the same when a spell is spread by choice (`estimated`).
 - 13 as "by chance" is `estimated`.
 - A foe that is aimed at answers with its script even when nothing about it changes.
+
+## Battle effects' reactions (all games), read from the original (2026-12-25)
+
+`EffectReactionInspector.currentType`, in the original's own words: 0 CameraShake,
+1 CameraShakeStop, 2 DamageColor, 3 MultiplicationColor, 4 AdditionalColor, 5 NegativePositive,
+6 BlendMode, 7 Mosaic, 8 MultiSprite, 9 Raster, 10 Cutting, 11 Curve, 12 Preset, 13 OverrideColor,
+14 MoveCharaProg, 15 MoveEffect, 16 Sprite, 17 DirectSprite, 18 Unique, 19 MoveEntity,
+20 EnemyChangeSprite, 21 CreatePrefab, 22 ChangeBackGround, 23 Follow, 24 MoveCharaV2,
+25 HollowColor, 26 Afterimage, 27 Zpos, 28 TargetMove, 29 WhiteOut, 30 CaracterMask,
+31 MoveCharaMulti, 32 CharaReverse, 33 CharaVoltex, 34 MoveCharaRandom, 35 MoveCharaV2Target,
+36 Dissolve, 37 Dice, 38 Rotation, 39 Offset, 40 ShakeEntity, 41 PlaySe, 42 SwitchBgSprite,
+43 AlwaysUpdatingSprite, 44 MoveCharaV2IgnoreSelfTarget, 45 ConditionEffectView.
+
+- `isNotReset`: what a reaction did stays when its time is over (the sky dimmed at Kefka's end).
+- Dissolve: dots whose place in its picture is brighter than the curve's value are gone.
+- MoveCharaProg: away from its place, curves × `maxPosition`; curves shorter than the time repeat.
+- Kefka's end (1041): sky × (0.37, 0.32, 0.29) from 0.8 s over 2 s, he sinks 90 dots in 25 s from
+  3 s on and crumbles over 23 s; then black, with no cheering.
+

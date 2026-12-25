@@ -96,6 +96,8 @@ pub struct Story {
     pub party: Option<(f32, f32)>,
     /// How far a foe still hangs above its place (Kefka coming down).
     pub above: f32,
+    /// How the sky is coloured from now on.
+    pub dim: Option<fx::Dye>,
     /// Gau has leapt, and whose ways he takes with him.
     pub leapt: bool,
     pub prey: Vec<i32>,
@@ -267,6 +269,10 @@ impl Battle {
         let mut plays = std::mem::take(&mut self.story.plays);
         for p in &mut plays {
             if p.show.as_mut().is_some_and(|s| !s.step(dt)) {
+                // What the last end did to the sky stays (Kefka's).
+                if p.target.is_some_and(|t| self.units[t].ends) {
+                    self.story.dim = p.show.as_ref().map(|s| s.backdrop()).filter(|d| *d != fx::PLAIN);
+                }
                 p.show = None;
             }
             p.t += dt;
@@ -283,10 +289,10 @@ impl Battle {
                     }
                 }
                 if let (true, Some(t)) = (d.dissolve, p.target) {
-                    if self.units[t].ends {
-                        self.units[t].fade = 1.0 - ((p.t - d.delay) / d.time.max(0.01)).min(1.0);
-                    } else {
-                        self.units[t].hidden = true;
+                    // The picture's dots go by themselves (`Show::melt`).
+                    if p.t >= d.delay + d.time {
+                        self.units[t].fade = 0.0;
+                        self.units[t].hidden = !self.units[t].ends;
                     }
                 }
                 if let Some(go) = &d.go {
@@ -313,6 +319,12 @@ impl Battle {
             }
         }
         plays.retain(Play::busy);
+        // One with an end of its own is gone when that is over.
+        for i in 0..self.units.len() {
+            if self.units[i].ends && !plays.iter().any(|p| p.target == Some(i)) {
+                self.units[i].fade = 0.0;
+            }
+        }
         self.story.plays = plays;
     }
     /// Brings a character into the fight, beside the party.
