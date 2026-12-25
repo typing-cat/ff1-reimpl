@@ -342,6 +342,14 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
         "Wait" => p.wait = r[0],
         "Hide" | "Show" => {
             let to = if op.name == "Show" { 1.0 } else { 0.0 };
+            // A trigger tile hidden by its own scene is spent (one-time).
+            if g.f.ents.iter().any(|e| e.id == who && e.obj.kind() == 2) && who > 0 {
+                let k = (g.s.at.map, who);
+                g.s.spent.retain(|s| *s != k);
+                if to == 0.0 {
+                    g.s.spent.push(k);
+                }
+            }
             if let Some(e) = g.f.ent(who) {
                 e.alpha_to = to;
                 if r[0] > 0.0 {
@@ -558,11 +566,16 @@ fn shake(g: &mut Game, op: &Op) {
 impl Game {
     /// Runs a script to its end, following it across maps.
     pub fn run_script(&mut self, name: &str, map: i32) -> Flow {
+        self.trace_script = name.to_string();
+        crate::trace::event("script", name);
         let mut next = Some((name.to_string(), map));
         // A scene asked for by a picture-taking run plays instead.
         if let Some((map, at, air, name)) = self.jump.take() {
-            self.enter_map(map, at);
-            self.set_bird(air);
+            // Map 0: the scene plays on the map the party stands on.
+            if map > 0 {
+                self.enter_map(map, at);
+                self.set_bird(air);
+            }
             next = Some((name, self.s.at.map));
         }
         while let Some((n, m)) = next.take() {
@@ -871,6 +884,8 @@ impl Game {
                     }
                 }
                 "Msg" | "MsgFunfare" => {
+                    self.trace_msg = op.s[0].clone();
+                    crate::trace::event("msg", &op.s[0]);
                     if op.name == "MsgFunfare" {
                         let m = self.mixer();
                         m.lock().unwrap().push();
@@ -1355,12 +1370,34 @@ impl Game {
                 // Party members climb into the same machine (FFVI: Biggs
                 // and Wedge in their Magitek armor beside Terra).
                 "RideVehicleNPC" => {
-                    if op.i[1] < -1000 && self.d.i("transportation", op.i[0], "type_id") == 12 {
+                    let armor = self.d.i("transportation", op.i[0], "type_id") == 12;
+                    if op.i[1] < -1000 && armor {
                         self.s.armor = op.i[0];
                         // Seated only: Biggs and Wedge show once a SetPos
                         // places them (the original never shows them at
                         // their resting spot on the cliff).
                         self.load_vehicles();
+                    } else if op.i[1] < -1000 && op.i[0] == 1 {
+                        // Transportation 1 is on foot: out of the machine.
+                        self.s.armor = 0;
+                    } else if op.i[1] != 0 {
+                        // People of the map climb in too: Biggs and Wedge
+                        // beside Terra at Narshe's gate ("The esper's gotta be
+                        // here"), drawn in their machines like the party.
+                        if armor {
+                            let asset = self.d.i("transportation", op.i[0], "asset_id");
+                            let name = self.d.s("field_character_asset", asset, "asset_name").to_string();
+                            self.sheets.get(&name);
+                        }
+                        let id = op.i[1];
+                        // Story actors (-N: character asset N) are made here
+                        // if no scene has used them yet; they stay unseen.
+                        if (-99..=-1).contains(&id) && self.f.ent(id).is_none() {
+                            self.spawn_actor(id);
+                        }
+                        if let Some(e) = self.f.ent(id) {
+                            e.ride = if armor { op.i[0] } else { 0 };
+                        }
                     }
                 }
                 // The last fight's end, into the script's variable 0.
@@ -1897,7 +1934,11 @@ impl Game {
                 let t = self.d.msg(key).to_string();
                 self.caption(&t);
             }
-            _ => {}
+            _ => {
+                if std::env::var_os("FF1_TRACE").is_some() {
+                    eprintln!("not handled: SysCall {name}");
+                }
+            }
         }
         None
     }

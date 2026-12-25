@@ -1,0 +1,11 @@
+system = "maps"
+about = "Map 3 on foot from a new game: layers, who stands where"
+at = [3, 1]
+party = "1:5 2:5 3:5 4:5"
+checks = ["people", "first-alpha", "picture"]
+steps = """
+log on
+wait 1.5
+shot town
+log off
+"""

@@ -1,6 +1,6 @@
 # FFV jobs and their abilities
 
-Made by `tools/ff5-equipment.py`; do not edit by hand.  Stats are added to the member's own (`job.csv`); commands are `change_command_1-4` (0 a free place for a learnt ability; the Berserker's second place is empty, not free); ABP totals per level are `exp_table` type 101; each level teaches `learning` type 5's content.
+Made by `tools/docs/equipment-ff5.py`; do not edit by hand.  Stats are added to the member's own (`job.csv`); commands are `change_command_1-4` (0 a free place for a learnt ability; the Berserker's second place is empty, not free); ABP totals per level are `exp_table` type 101; each level teaches `learning` type 5's content.
 
 ## Freelancer (job 1)
 

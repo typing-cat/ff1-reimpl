@@ -4,7 +4,7 @@ The language is the one all six remasters share: a JSON list of `Mnemonics`, eac
 
 - FFV uses 102 command kinds in 207 067 commands over 2614 scripts.
 - Its 642 SysCalls use 53 names.
-- Ours knows every command and every SysCall name (SCRIPT-CATALOGUE.md, made by `tools/ff6-survey.py ff5`).
+- Ours knows every command and every SysCall name (SCRIPT-CATALOGUE.md, made by `tools/docs/survey.py ff5`).
 
 ## FFV's own commands
 

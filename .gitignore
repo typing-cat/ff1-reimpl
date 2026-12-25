@@ -5,10 +5,10 @@
 !/music/README.txt
 /dist
 /shots
-/tools/anim-logger/obj
-/tools/anim-logger/build
+/tools/original/obj
+/tools/original/build
 *.hca
 *.ogg
 *.wav
-/tools/anim-logger/stubs/obj
-/tools/anim-logger/stream.capture.sink=true
+/tools/original/stubs/obj
+__pycache__

@@ -21,6 +21,7 @@
   <ItemGroup>
     <Compile Include="Plugin.cs" />
     <Compile Include="Driver.cs" />
+    <Compile Include="State.cs" />
   </ItemGroup>
 
   <ItemGroup Condition="'$(GameDir)' != ''">

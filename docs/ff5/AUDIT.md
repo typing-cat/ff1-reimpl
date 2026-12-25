@@ -12,7 +12,7 @@ Each problem found in the deep dive was filed on GitHub, fixed, and checked with
 | [#49](https://github.com/typing-cat/ff1-reimpl/issues/49) | No Blue Magic learning | `blue_learn`: school 9 spells reaching a hero with Learn | Code path; MSG_SYSTEM_057 |
 | [#50](https://github.com/typing-cat/ff1-reimpl/issues/50) | Monster scripts unused | FFV uses the script reader, with its extra lines (BATTLE.md) | Goblin script answers hits |
 | [#51](https://github.com/typing-cat/ff1-reimpl/issues/51) | Late joiners at 0 HP; EXP read job levels | Shared growth group 1 when a member's group has no rows; type 101 rows left out of EXP | Lenna 44/44, Galuf 37/37 |
-| [#52](https://github.com/typing-cat/ff1-reimpl/issues/52) | 30 SysCalls, 3 commands unknown | All handled or knowingly left out (SCRIPTS.md); the survey shows 642 of 642 SysCalls and 207 067 of 207 067 commands known | `tools/ff6-survey.py ff5` |
+| [#52](https://github.com/typing-cat/ff1-reimpl/issues/52) | 30 SysCalls, 3 commands unknown | All handled or knowingly left out (SCRIPTS.md); the survey shows 642 of 642 SysCalls and 207 067 of 207 067 commands known | `tools/docs/survey.py ff5` |
 | [#53](https://github.com/typing-cat/ff1-reimpl/issues/53) | Accessories, supports, purchase limits, the Berserker's places | Worn lasting conditions for FFV; Sprint, Equip X supports; `purchase_limit`; the Berserker has one free place | Abilities screen; shop code |
 
 ## Matches the original already

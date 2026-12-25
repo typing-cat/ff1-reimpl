@@ -28,6 +28,7 @@ mod save;
 mod script;
 mod selftest;
 mod title;
+mod trace;
 mod shop;
 mod ui;
 mod unity;
@@ -47,6 +48,9 @@ struct Args {
     game: Option<PathBuf>,
     shot: Option<PathBuf>,
     test: Option<PathBuf>,
+    /// Start a new game on this map and entry point, without the title and the
+    /// opening scenes (tests).
+    at: Option<(i32, i32)>,
     full: bool,
     lang: String,
     /// Start this game (1-6) straight away, without the choosing screen.
@@ -54,7 +58,7 @@ struct Args {
 }
 
 fn args() -> Args {
-    let mut a = Args { extract_only: false, effects: false, game: None, shot: None, test: None, full: false, lang: "en".into(), play: None };
+    let mut a = Args { extract_only: false, effects: false, game: None, shot: None, test: None, full: false, lang: "en".into(), play: None, at: None };
     let mut it = std::env::args().skip(1);
     while let Some(s) = it.next() {
         match s.as_str() {
@@ -65,6 +69,7 @@ fn args() -> Args {
             "--self-test" => a.test = it.next().map(PathBuf::from),
             "--fullscreen" => a.full = true,
             "--lang" => a.lang = it.next().unwrap_or_else(|| "en".into()),
+            "--at" => a.at = it.next().and_then(|s| s.split_once(':').and_then(|(m, p)| Some((m.parse().ok()?, p.parse().ok()?)))),
             "--play" => a.play = it.next().and_then(|n| n.trim_start_matches("ff").parse().ok()).filter(|n| (1..=6).contains(n)),
             "-h" | "--help" => {
                 println!("ff1 [--fullscreen] [--lang en|fr|de|it|es|pt] [--play 1-6] [--game <installed game folder>]\nff1 extract [--game <folder>]   (every installed game without --game)\nff1 extract-effects [--game <folder>]\nff1 [--play 1-6] --screenshot <file.png>\nff1 [--play 1-6] --self-test <file.json>");
@@ -277,6 +282,15 @@ fn main() {
             }
         }
     }
+    // Where monsters stand in battle, for copies made before it was taken.
+    for (n, g) in &found {
+        let own = games::own_dir(&gamedata, *n);
+        if pick.is_none_or(|k| k == *n) && extract::is_ready(&own) && !extract::extras_ready(&own) {
+            if let Err(e) = extract::run_extras(g, &gamedata) {
+                eprintln!("{e}");
+            }
+        }
+    }
     // The lettered music versions, for copies made before they were taken.
     for (n, g) in &found {
         let own = games::own_dir(&gamedata, *n);
@@ -332,7 +346,7 @@ fn main() {
             // The single-game version kept the player's own music straight in music/.
             dirs.music = base.join("music");
         }
-        if quiet {
+        if quiet || a.at.is_some() {
             // Test runs never touch the player's own saves.
             dirs.saves = std::env::temp_dir().join(format!("ff1-test-{}", std::process::id()));
             p.unthrottled = a.test.is_some() || tour.is_some();
@@ -341,7 +355,10 @@ fn main() {
         if let Some(s) = &a.shot {
             g.driver = Some(Box::new(selftest::Shot { path: s.clone(), frames: 0 }));
         }
+        g.begin = a.at;
         if let Some(t) = &tour {
+            // The same tour plays the same way every time.
+            g.rng = rng::Rng::new(20_261_225);
             g.driver = Some(Box::new(selftest::Tour::new(t)));
         }
         if let Some(t) = &a.test {
@@ -374,7 +391,13 @@ fn main() {
 /// Plays one game until the player goes back to choose another.
 fn play(g: &mut Game) {
     loop {
-        let mut flow = match g.title() {
+        if let Some((map, point)) = g.begin.take() {
+            let flow = g.begin_at(map, point);
+            g.play_on(flow);
+            continue;
+        }
+        let first = g.title();
+        let flow = match first {
             Start::OtherGame => return,
             Start::New(party) => {
                 g.s = State::new(&g.d, party);
@@ -385,18 +408,38 @@ fn play(g: &mut Game) {
                 g.resume()
             }
         };
-        loop {
-            match flow {
-                Flow::Title => break,
-                Flow::Reload => flow = g.resume(),
-                Flow::Go => flow = g.field_loop(),
-            }
-        }
-        g.mixer().lock().unwrap().stop_music(0.5);
+        g.play_on(flow);
     }
 }
 
 impl Game {
+    /// Plays until the title is asked for.
+    fn play_on(&mut self, mut flow: Flow) {
+        loop {
+            match flow {
+                Flow::Title => break,
+                Flow::Reload => flow = self.resume(),
+                Flow::Go => flow = self.field_loop(),
+            }
+        }
+        self.mixer().lock().unwrap().stop_music(0.5);
+    }
+    /// A new game that starts anywhere (`--at MAP:POINT`), for tests: the game's
+    /// first party under its own names, and no opening scene.
+    fn begin_at(&mut self, map: i32, point: i32) -> Flow {
+        let mut who = self.d.init_list("INIT_PARTY_");
+        if who.is_empty() {
+            who = (1..=4).collect();
+        }
+        let name = |c: i32| Some(rules::Char::default_name(&self.d, c)).filter(|n| !n.is_empty() && n != "None" && !n.starts_with("MSG_")).unwrap_or_else(|| format!("Hero{c}"));
+        let party = who.into_iter().map(|c| rules::Char::from_status(&self.d, c, &name(c))).collect();
+        self.s = State::new(&self.d, party);
+        self.s.gil = self.d.init("INIT_GIL").0;
+        for (c, n) in self.d.init_items() {
+            self.s.give(c, n);
+        }
+        self.arrive(map, point)
+    }
     fn new_game(&mut self) -> Flow {
         self.mixer().lock().unwrap().stop_music(0.6);
         // Where the story begins and the event that opens it, from the game's own table.

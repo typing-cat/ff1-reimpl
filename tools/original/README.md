@@ -1,4 +1,4 @@
-# Animation logger for the original game
+# Driver and frame logger for the original games
 
 A BepInEx 6 (IL2CPP) plugin that writes down, frame by frame, what the original
 games draw (any of the six Pixel Remaster games: they share Unity 2019.4 and
@@ -12,7 +12,7 @@ from the game.
    it: either the Steam launch option `WINEDLLOVERRIDES="winhttp=n,b" %command%`
    or a `"winhttp"="native,builtin"` override in the game's Proton prefix
    (`compatdata/<app id>/pfx/user.reg`, section `[Software\\Wine\\DllOverrides]`).
-2. Run `app/tools/anim-logger/install.sh`. With no arguments it finds all six
+2. Run `app/tools/original/install.sh`. With no arguments it finds all six
    games in Steam's usual folder (or name game folders as arguments). It
    builds the plugin against the first game whose BepInEx has made its
    `BepInEx/interop` folder, copies `AnimLogger.dll` into every game's
@@ -69,11 +69,11 @@ The same plugin can play the game by itself, so the rebuild can be checked
 against the original without anyone at the keyboard. `drive.sh` does it from
 the shell:
 
-    app/tools/anim-logger/drive.sh start 6                 # start FFVI and wait for the plugin
-    app/tools/anim-logger/drive.sh send 6 'wait 5; keys action; shot /tmp/ffx/orig/ff6/title'
-    app/tools/anim-logger/drive.sh send 6 -f my-test.txt   # commands from a file
-    app/tools/anim-logger/drive.sh stop 6                  # close it
-    app/tools/anim-logger/drive.sh run 6 my-test.txt       # all three in one go
+    app/tools/original/drive.sh start 6                 # start FFVI and wait for the plugin
+    app/tools/original/drive.sh send 6 'wait 5; keys action; shot /tmp/title'
+    app/tools/original/drive.sh send 6 -f my-test.txt   # commands from a file
+    app/tools/original/drive.sh stop 6                  # close it
+    app/tools/original/drive.sh run 6 my-test.txt       # all three in one go
 
 The commands are listed at the top of `Driver.cs`. With them a script can:
 
@@ -81,7 +81,24 @@ The commands are listed at the top of `Driver.cs`. With them a script can:
 - wait for a time, or for a text, scene or map to show;
 - take screenshots and bursts to any folder;
 - start and stop animation logs;
-- write down every text on screen and where the party is.
+- write down every text on screen and where the party is;
+- start one of the current map's scenes by name (`script sc_e_0010`), set a
+  story flag (`flag`), list the map's doors (`doors`) and read the game's
+  state (`state`, `until free`).
+
+To reach a place in the story, start a new game there and set the state. No
+save game is involved, and it works in all six games:
+
+    newgame 21 1                 new game on map 21, entry point 1, without the opening
+    party 2:7 1:5 5:9            character_status ids and levels; growth is the game's own
+    flag ScenarioFlag1 41 1      the story so far
+    item 2 5; gil 500; strong    the bag; 9999 HP
+    goto 21 1                    enter again, now that the flags say who is there
+    until free 20
+    battle 26                    or: script sc_e_0011
+
+`newgame` answers the naming screens by itself. For a comparison with ours,
+write a case instead (`../README.md`): it does all this in both games.
 
 The game reads them from `BepInEx/driver/in.txt` and answers in
 `BepInEx/driver/out.txt`.
@@ -90,8 +107,8 @@ Safety:
 
 - Nothing is driven until a script sends its first command, so playing
   normally is unchanged.
-- From that first command until the game closes, the game never saves:
-  its save calls are turned away.
+- From that first command until the game closes, nothing is written: saving,
+  deleting, cloud and achievement calls are all turned away (`guards` says how many).
 - `drive.sh` also copies the save folder to `~/.cache/pr-driver/saves/`
   before each start, keeping the last ten copies.
 
@@ -99,3 +116,12 @@ Keys are pressed through the game's own input layer (`InputListener`): its
 `GetKey`, `GetKeyDown` and `GetKeyUp` answer "yes" for the key being held.
 This works the same way in all six games. The game's window doesn't need to
 be in front.
+
+## Comparing with the rebuild
+
+Battles are logged too: `mesh` lines are the fighters (their texture, uv box
+and screen box), and `fx` lines are effect parts (path, screen box, layer and
+order). The rebuild writes the same kind of log with the tour command
+`log FILE`. `python3 app/tools/compare.py ORIGINAL.jsonl OURS.jsonl` rebuilds
+both logs frame by frame and prints numbered PASS/FAIL checks, with no
+screenshots needed.

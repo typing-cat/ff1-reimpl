@@ -13,6 +13,8 @@ pub struct Frame {
     pub oy: f32,
     pub flip: bool,
     pub alpha: f32,
+    /// The picture's name in the sheet (for the frame log).
+    pub name: String,
 }
 pub struct Anim {
     pub frames: Vec<Frame>,
@@ -24,7 +26,7 @@ pub struct Anim {
 }
 impl Anim {
     pub fn copy(&self) -> Anim {
-        let frames = self.frames.iter().map(|f| Frame { rect: f.rect, ox: f.ox, oy: f.oy, flip: f.flip, alpha: f.alpha }).collect();
+        let frames = self.frames.iter().map(|f| Frame { rect: f.rect, ox: f.ox, oy: f.oy, flip: f.flip, alpha: f.alpha, name: f.name.clone() }).collect();
         Anim { frames, cycle: self.cycle, mode: self.mode, next: self.next.clone() }
     }
     pub fn frame(&self, t: f32, repeat: i32) -> &Frame {
@@ -74,8 +76,9 @@ impl Sheet {
             .as_array()?
             .iter()
             .filter_map(|f| {
-                let rect = *self.rects.get(f["sprite_name"].as_str()?)?;
-                Some(Frame { rect, ox: js(f, "offsetx"), oy: js(f, "offsety"), flip: f["flip"].as_bool().unwrap_or(false) != mirrored, alpha: f["alpha"].as_f64().unwrap_or(1.0) as f32 })
+                let name = f["sprite_name"].as_str()?;
+                let rect = *self.rects.get(name)?;
+                Some(Frame { rect, ox: js(f, "offsetx"), oy: js(f, "offsety"), flip: f["flip"].as_bool().unwrap_or(false) != mirrored, alpha: f["alpha"].as_f64().unwrap_or(1.0) as f32, name: name.to_string() })
             })
             .collect();
         if frames.is_empty() {

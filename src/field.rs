@@ -91,6 +91,16 @@ pub struct Ent {
     pub offstage: bool,
     /// Just placed: whether it is out of view is decided on the next frame.
     pub fresh: bool,
+    /// Tiles walked so far: the walking picture follows the step.
+    pub dist: f32,
+    /// Seconds spent walking so far (FFVI's walking pictures follow time),
+    /// and since the last step ended (one move straight after another
+    /// keeps the walking picture).
+    pub walk_t: f32,
+    pub still: f32,
+    /// The machine this one sits in (FFVI's RideVehicleNPC: 6 is Magitek
+    /// armor); 0 or 1 on foot.
+    pub ride: i32,
 }
 impl Ent {
     pub fn blank(id: i32) -> Ent {
@@ -122,6 +132,10 @@ impl Ent {
             over: false,
             offstage: false,
             fresh: false,
+            dist: 0.0,
+            walk_t: 0.0,
+            still: 1.0,
+            ride: 0,
         }
     }
     pub fn tx(&self) -> i32 {
@@ -154,14 +168,18 @@ impl Ent {
             let d = (self.alpha_to - self.alpha).clamp(-self.alpha_step * dt, self.alpha_step * dt);
             self.alpha += d;
         }
+        self.still = if self.mv.is_some() { 0.0 } else { self.still + dt };
         if let Some(m) = &mut self.mv {
             let d = (dt / m.secs).min(m.left);
             self.x += m.dx * d;
             self.y += m.dy * d;
+            self.dist += d;
+            self.walk_t += dt;
             m.left -= d;
             if m.left <= 0.0001 {
                 self.x = self.x.round();
                 self.y = self.y.round();
+                self.dist = self.dist.round();
                 self.mv = None;
             }
         }
@@ -328,6 +346,34 @@ pub fn roll_secs(lines: usize) -> f32 {
     (crate::game::H as f32 + lines as f32 * ROLL_LINE + 20.0) / ROLL_SPEED
 }
 
+/// The walking picture by the step: a stepping picture, then the standing
+/// one (the animation's last), over and over while walking; the standing one
+/// while standing. On every other step, starting with the first, FFVI's
+/// sheets step with the other foot ("WalkB-S" beside "WalkB"); sheets
+/// without those use the one animation throughout (anim logs: the march's
+/// WalkB_01, 00, 02, 00 and the guards' WalkL_02, 01, 00, 01).
+fn step_frame<'a>(s: &'a Sheet, key: &str, e: &Ent) -> Option<&'a crate::map::Frame> {
+    let a = s.anims.get(key)?;
+    // FFVI's sheets (the ones with "-S" animations) change picture every
+    // 0.15 s of walking, whatever the pace (anim logs: the march's machines
+    // 7.3 dots a picture at 0.33 s a tile, Biggs's and Wedge's 10 dots at
+    // Narshe's gate, the guards' 9); the other games' every half tile.
+    let half = if s.anims.contains_key(&format!("{key}-S")) { (e.walk_t / WALK_PICTURE) as i64 } else { (e.dist * 2.0 + 0.001).floor() as i64 };
+    let a = if (half / 2) % 2 == 0 { s.anims.get(&format!("{key}-S")).unwrap_or(a) } else { a };
+    let rest = a.frames.last()?;
+    let walking = e.mv.is_some() || e.still < 0.05;
+    if !walking || half % 2 == 1 {
+        return Some(rest);
+    }
+    Some(a.frames.iter().find(|f| f.rect != rest.rect || f.flip != rest.flip).unwrap_or(&a.frames[0]))
+}
+/// Seconds each walking picture of FFVI shows (anim logs of the original).
+const WALK_PICTURE: f32 = 0.15;
+/// The standing picture of a walking animation (its last).
+fn rest_frame<'a>(s: &'a Sheet, key: &str) -> Option<&'a crate::map::Frame> {
+    s.anims.get(key).or_else(|| s.anims.get("Default"))?.frames.last()
+}
+
 /// Scenes park people and craft just off the edge of a map until they are
 /// needed (the soldiers beside the Red Wings' deck, the airships of the world
 /// map); standing there they are not to be seen, even where the map wraps.
@@ -492,6 +538,9 @@ impl Game {
         let o = read_objs(&m.dir.join(format!("{}.json", name.to_lowercase())));
         let ids: Vec<i32> = o.iter().map(|o| o.i("entity_id")).collect();
         self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
+        // Laid out afresh: its triggers are live again.
+        let here = self.s.at.map;
+        self.s.spent.retain(|s| s.0 != here || !ids.contains(&s.1));
         self.add_ents(&o);
         self.s.events.retain(|n| n != name);
         self.s.events.push(name.to_string());
@@ -1274,39 +1323,80 @@ impl Game {
         let Some(a) = s.anims.get(key).or_else(|| s.anims.get("Default")).or_else(|| s.anims.values().next()) else { return };
         let speed = if e.forced && e.cycle > 0.0 { a.cycle / e.cycle } else { 1.0 };
         let man = e.id < -1000;
-        // The party and people who stroll about change their walking picture
-        // with the step itself (anim logs of the original): the first picture
-        // of the pair for the first half of each tile, the second for the
-        // other half and while standing. People who stay put step in place.
+        // Walkers change their picture with the step itself (anim logs of
+        // the original): a stepping picture for the first half of each tile,
+        // the standing one for the other half and while standing; FFVI
+        // steps with the other foot on every second tile (its "-S"
+        // animations), starting with that one. The party and people who
+        // stroll about stand on the standing picture; in FFVI everyone does
+        // (no one with a walking pair steps in place there); elsewhere those who stay put step
+        // in place.
         let stroller = man || (e.obj.i("move_type") != 0 && matches!(e.obj.kind(), 6 | 17));
-        let f = if stroller && !e.forced && a.frames.len() == 2 {
-            let first = e.mv.is_some_and(|m| m.left - (m.left - 0.0001).floor() > 0.5);
-            &a.frames[if first { 0 } else { 1 }]
-        } else {
-            let t = if man && e.mv.is_none() && !e.forced { 0.0 } else { e.t * speed };
-            e.pick(a, t)
-        };
-        if man && self.s.armor > 0 && self.armor_sheet().is_some() {
-            // In Magitek armor: the machine, then the rider 14 dots up with
-            // her lowest 8 rows inside it (matched dot for dot against the
-            // original at Narshe).
-            let arm = self.armor_sheet().unwrap();
-            let k = if arm.anims.contains_key(e.facing()) { e.facing() } else { "Default" };
-            if let Some(a) = arm.anims.get(k) {
-                let af = if e.mv.is_some() || e.forced { a.frame(e.t, -1) } else { &a.frames[0] };
-                draw_frame(lo, arm, af, x, y, o);
+        let stepper = !e.forced && (stroller || e.mv.is_some() || (self.d.game == 6 && s.anims.contains_key("WalkB-S")));
+        let f = match stepper.then(|| step_frame(s, key, e)).flatten() {
+            Some(f) => f,
+            None => {
+                let t = if man && e.mv.is_none() && !e.forced { 0.0 } else { e.t * speed };
+                e.pick(a, t)
             }
-            let (rx, ry, w, h) = f.rect;
-            let px = (x + f.ox).round() as i32 + (16 - w) / 2;
-            let py = (y - f.oy).round() as i32 + 16 - h - 14;
-            lo.part(&s.img, rx, ry, w, (h - 8).max(0), px, py, Opt { flip: f.flip != o.flip, alpha: (o.alpha as f32 * f.alpha) as u32, ..o });
+        };
+        let ride = if man { self.s.armor } else { e.ride };
+        let arm = (ride > 0 && self.d.i("transportation", ride, "type_id") == 12).then(|| self.ride_sheet(ride)).flatten();
+        if let Some(arm) = arm {
+            // In Magitek armor: the machine, then the rider 14 dots up with
+            // the lowest 8 rows inside it (matched dot for dot against the
+            // original at Narshe). The rider shows its back while the machine
+            // walks away, a riding picture in step with it sideways, and its
+            // standing picture facing down (anim logs of the original's
+            // march: RideOnCharacterVisual WalkB_00, RideL_00/01).
+            let k = if arm.anims.contains_key(e.facing()) { e.facing() } else { "Default" };
+            if let Some(af) = step_frame(arm, k, e) {
+                draw_frame(lo, arm, af, x, y, o);
+                self.trace_frame(e, "armor", af, x, y, o.alpha);
+            }
+            let side = matches!(e.dir & 3, 1 | 3);
+            let rf = if e.forced {
+                f
+            } else if let Some(r) = s.anims.get(if e.dir & 3 == 1 { "RideR" } else { "RideL" }).filter(|r| side && r.frames.len() >= 2) {
+                let half = (e.walk_t / WALK_PICTURE) as i64;
+                &r.frames[if (e.mv.is_some() || e.still < 0.05) && half % 2 == 0 { 0 } else { 1 }]
+            } else {
+                rest_frame(s, e.facing()).unwrap_or(f)
+            };
+            let (rx, ry, w, h) = rf.rect;
+            let px = (x + rf.ox).round() as i32 + (16 - w) / 2;
+            let py = (y - rf.oy).round() as i32 + 16 - h - 14;
+            lo.part(&s.img, rx, ry, w, (h - 8).max(0), px, py, Opt { flip: rf.flip != o.flip, alpha: (o.alpha as f32 * rf.alpha) as u32, ..o });
+            self.trace_rect(e, "rider", rf, (px, py, w, h - 8), o.alpha);
         } else if man && self.in_trees(e) {
             draw_frame_in_trees(lo, s, f, x, y, o);
+            self.trace_frame(e, "body", f, x, y, o.alpha);
         } else {
             draw_frame(lo, s, f, x, y, o);
+            self.trace_frame(e, "body", f, x, y, o.alpha);
         }
         if man && self.s.party.get((LEADER - e.id) as usize).is_some_and(|c| c.cond.contains(&STONE())) {
             draw_frame(lo, s, f, x, y, Opt { tint: (0xff808080, 200), ..o });
+        }
+    }
+    /// The picture of a machine someone rides, by its transportation number.
+    fn ride_sheet(&self, ride: i32) -> Option<&Sheet> {
+        let asset = self.d.i("transportation", ride, "asset_id");
+        self.sheets.peek(self.d.s("field_character_asset", asset, "asset_name"))
+    }
+    /// Notes a figure drawn as `draw_frame` places it, for the frame log.
+    fn trace_frame(&self, e: &Ent, part: &str, f: &crate::map::Frame, x: f32, y: f32, alpha: u32) {
+        if crate::trace::on() {
+            let (_, _, w, h) = f.rect;
+            let px = (x + f.ox).round() as i32 + (16 - w) / 2;
+            let py = (y - f.oy).round() as i32 + 16 - h;
+            self.trace_rect(e, part, f, (px, py, w, h), alpha);
+        }
+    }
+    fn trace_rect(&self, e: &Ent, part: &str, f: &crate::map::Frame, r: (i32, i32, i32, i32), alpha: u32) {
+        if crate::trace::on() {
+            let who = if e.id == LEADER { "player" } else if e.id < -1000 { "man" } else { "npc" };
+            crate::trace::spr(e.id, &format!("{who}/{part}"), &f.name, r, (e.x * 16.0, e.y * 16.0), alpha as f32 / 256.0 * f.alpha, e.layer, f.flip);
         }
     }
 
@@ -1479,6 +1569,10 @@ impl Game {
             } else {
                 self.field_frame();
                 self.end_frame();
+            }
+            if let Some(s) = self.loading.take() {
+                self.s = *s;
+                return Flow::Reload;
             }
             // A scene asked for by a self-test plays now.
             if self.jump.is_some() {
@@ -1749,7 +1843,10 @@ impl Game {
         if self.s.ride != 3 {
             // Ground that hurts, doors, stairs, exits and events.
             let layer = self.man().layer;
-            let here: Vec<Obj> = self.f.ents.iter().map(|e| &e.obj).filter(|o| matches!(o.kind(), 2 | 3 | 4 | 8) && o.covers(x, y)).cloned().collect();
+            // Events a scene has hidden don't fire (one-time triggers).
+            let map_id = self.s.at.map;
+            let spent = &self.s.spent;
+            let here: Vec<Obj> = self.f.ents.iter().filter(|e| e.obj.kind() != 2 || (e.alpha_to > 0.0 && !spent.contains(&(map_id, e.id)))).map(|e| &e.obj).filter(|o| matches!(o.kind(), 2 | 3 | 4 | 8) && o.covers(x, y)).cloned().collect();
             // Doors of one-way regions fall shut behind the party.
             let mut go: Option<(i32, i32, i32)> = None;
             let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;

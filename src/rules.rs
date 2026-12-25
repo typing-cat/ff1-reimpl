@@ -442,6 +442,17 @@ impl Char {
             (need - self.exp).max(0)
         }
     }
+    /// Brings someone up to a level by the game's own growth, and to full
+    /// health (tests start in the middle of the story this way).
+    pub fn raise_to(&mut self, d: &Data, lv: i32, rng: &mut Rng) {
+        while self.lv < lv {
+            let need = self.exp_at(d, self.lv + 1) - self.exp;
+            if need <= 0 || self.gain_exp(d, need, rng) == 0 {
+                break;
+            }
+        }
+        (self.hp, self.mp, self.charges) = (self.mhp, self.mmp, self.max_charges);
+    }
     /// Adds experience; returns how many levels were gained.
     pub fn gain_exp(&mut self, d: &Data, n: i32, rng: &mut Rng) -> i32 {
         // FFII has no levels: its people grow by what they do.
@@ -787,6 +798,12 @@ pub struct State {
     pub canoe: bool,
     /// Event people present on the current map.
     pub events: Vec<String>,
+    /// Trigger tiles a scene has hidden (map, entity): one-time events such
+    /// as Narshe's ambushes hide their own trigger when done (sc_e_0002_1:
+    /// Hide on entity 177), and stay spent until a scene lays that event
+    /// layer out again.
+    #[serde(default)]
+    pub spent: Vec<(i32, i32)>,
     /// Ways back used by Teleport and Exit: leave map/point, entered map/point.
     pub telepo: Vec<[i32; 4]>,
     pub secs: f64,
@@ -829,6 +846,7 @@ impl State {
             kept_party: vec![],
             canoe: false,
             events: Vec::new(),
+            spent: Vec::new(),
             telepo: Vec::new(),
             secs: 0.0,
             steps: 0,

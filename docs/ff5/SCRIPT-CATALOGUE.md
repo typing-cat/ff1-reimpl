@@ -1,6 +1,6 @@
 # FF5 script catalogue
 
-Made by `tools/ff6-survey.py` from the copied game data; do not edit by hand.
+Made by `tools/docs/survey.py` from the copied game data; do not edit by hand.
 
 2614 scripts, 207067 commands of 102 kinds, 53 SysCall names.
 Commands whose name our source knows: 207067 of 207067 (100.0%).

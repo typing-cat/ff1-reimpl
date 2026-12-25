@@ -5,7 +5,7 @@ Reads the copied game data (gamedata/ff6) and our source (src/), and writes
 docs/ff6/SCRIPT-CATALOGUE.md: every script command and every SysCall name,
 how often the original's scripts use it, and whether src/ mentions it.
 
-    python3 -I tools/ff6-survey.py            (run in app/)
+    python3 -I tools/docs/survey.py            (run in app/)
 
 "Handled" only means the name is written in our source; docs/ff6/SCRIPTS.md
 says what each one does and how faithfully.
@@ -17,7 +17,7 @@ import os
 import re
 import sys
 
-APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+APP = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GAME = sys.argv[1] if len(sys.argv) > 1 else "ff6"
 DATA = os.path.join(APP, "gamedata", GAME)
 
@@ -70,7 +70,7 @@ def main():
     lines = [
         f"# {GAME.upper()} script catalogue",
         "",
-        "Made by `tools/ff6-survey.py` from the copied game data; do not edit by hand.",
+        "Made by `tools/docs/survey.py` from the copied game data; do not edit by hand.",
         "",
         f"{len(files)} scripts, {total} commands of {len(ops)} kinds, {len(sys_calls)} SysCall names.",
         f"Commands whose name our source knows: {done} of {total} ({100 * done / max(total, 1):.1f}%).",

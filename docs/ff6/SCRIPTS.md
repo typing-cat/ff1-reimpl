@@ -18,7 +18,7 @@ Puppets are the people on the map. `SetPuppet who, entity, segment` gives a pupp
 
 `BranchByOriginalAudioType` picks the timing for the arranged or the original soundtrack. The original then waits on the music (`WaitBgmTiming <seconds into the tune>`), so FFVI's opera and ending are cut to the music.
 
-## Counts (from `tools/ff6-survey.py`)
+## Counts (from `tools/docs/survey.py`)
 
 - 2832 scripts, 174 116 commands of 120 kinds. Ours knows 173 834 of them (99.8 %).
 - 1500 SysCalls of 149 names. Ours knows about 714 of the uses.

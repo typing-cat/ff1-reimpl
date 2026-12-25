@@ -36832,6 +36832,9 @@ Install folder `FINAL FANTASY VI PR`, bundles in `FINAL FANTASY VI_Data/Streamin
 - `battle_assets_all_9f6f917cbafb496b153b89eb5ee17bd8.bundle`
   - Assets/GameAssets/Serial/Res/Chara/Battle/shadow_bt.png
 
+- `battleextradata_assets_all_2f7a501118a6b340ea6b1b2c93607b21.bundle`
+  - Assets/GameAssets/Serial/Data/BattleExtraData/battle_extra_data.json
+
 - `battle_script_assets_all_d324779337d10824f4fb042faab0ca1f.bundle`
   - Assets/GameAssets/Serial/Res/Battle/BattleScript/sc_b_0011.json
   - Assets/GameAssets/Serial/Res/Battle/BattleScript/sc_b_0017.json

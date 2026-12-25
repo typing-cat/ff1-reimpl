@@ -1,6 +1,6 @@
 # FFV data tables (master/*.csv)
 
-Made by `tools/ff5-equipment.py` from the copied game data (`gamedata/ff5/master`). Rows, and the first columns after `id`.
+Made by `tools/docs/equipment-ff5.py` from the copied game data (`gamedata/ff5/master`). Rows, and the first columns after `id`.
 
 | Table | Rows | Columns |
 |---|---:|---|

@@ -1,0 +1,243 @@
+// State: puts the original game at any point of its story, and says what state
+// it is in.  No save game is read or written: Driver.cs' `newgame` starts a new
+// game, and these set its state in memory:
+//
+//   party CID[:LEVEL] ...  who is in the party (character_status ids)
+//   strong                the party at 9999 HP
+//   gil N   item CONTENT N
+//   goto MAP POINT        the game's own map change, to an entry point
+//   gotocell MAP X Y [DIR]  the same, to a cell of the map
+//   battle PARTY [BG]     fight monster_party PARTY here (BG battle_background_asset, 0 the map's)
+//   get CAT N             read a story flag or variable
+//   flags PATH            write every set flag and variable to PATH as JSON
+//
+// While the driver is armed nothing leaves the game: disk writes, cloud writes
+// and Steam achievements are all refused, so a jump to the ending costs the
+// owner nothing.
+using System;
+using System.IO;
+using System.Linq;
+using System.Text;
+using HarmonyLib;
+using Il2CppInterop.Runtime.InteropTypes.Arrays;
+using Last.Management;
+using UnityEngine;
+using FileOps = Il2CppSystems.Files.FileOperationUtility;
+using Storage = Last.Interpreter.DataStorage;
+
+namespace AnimLogger
+{
+    internal static class State
+    {
+        static int _refused;
+
+        internal static bool Guarded;     // every guard below is in place
+
+        internal static void Init(Harmony h)
+        {
+            int n = 0;
+            n += Guard(h, typeof(FileOps), "FileWrite", nameof(FileWritePre));
+            n += Guard(h, typeof(FileOps), "FileDelete", nameof(FileDeletePre));
+            foreach (var m in new[] { "SetAchievment", "SetAchievmentProgress", "UploadUserStats", "ResetProgress" })
+                n += Guard(h, typeof(SteamSDKManager), m, nameof(Refuse));
+            foreach (var m in new[] { "CloudFileWriteAsync", "CloudFileForget" })
+                n += Guard(h, typeof(SteamSDKManager), m, nameof(Refuse));
+            Guarded = n == 8;
+            if (!Guarded) Plugin.L.LogError("State: only " + n + " of 8 guards are in place; state commands are off");
+        }
+
+        static int Guard(Harmony h, Type t, string name, string pre)
+        {
+            int n = 0;
+            foreach (var m in t.GetMethods())
+            {
+                if (m.Name != name || m.DeclaringType != t) continue;
+                try { h.Patch(m, prefix: new HarmonyMethod(typeof(State).GetMethod(pre, AccessTools.all))); n++; }
+                catch (Exception e) { Plugin.L.LogWarning("State: could not guard " + t.Name + "." + name + ": " + e.Message); }
+            }
+            return n > 0 ? 1 : 0;
+        }
+
+        static bool FileWritePre(string __0, Il2CppStructArray<byte> __3, ref FileOps.ResultCode __result)
+        {
+            if (!Driver.Armed) return true;
+            _refused++;
+            __result = FileOps.ResultCode.Success;
+            return false;
+        }
+        static bool FileDeletePre(ref FileOps.ResultCode __result)
+        {
+            if (!Driver.Armed) return true;
+            _refused++;
+            __result = FileOps.ResultCode.Success;
+            return false;
+        }
+        static bool Refuse() { if (!Driver.Armed) return true; _refused++; return false; }
+
+        // ---- the commands ---------------------------------------------------------
+        internal static string Run(string cmd, string[] w, Func<int, string> rest)
+        {
+            if (!Guarded) return cmd + ": off, because the save and achievement guards could not be put in place";
+            int num(int i, int d) => i < w.Length && int.TryParse(w[i], out var v) ? v : d;
+            switch (cmd)
+            {
+                case "startat": return StartAt(num(1, 1), num(2, 1));
+                case "party": return Party(w);
+                case "strong": return Strong();
+                case "gil": return Gil(num(1, 0));
+                case "item": return Item(num(1, 0), num(2, 1));
+                case "goto": return Goto(num(1, 0), num(2, 1), null, 0);
+                case "gotocell": return Goto(num(1, 0), 0, new Vector3(num(2, 0), num(3, 0), 0), num(4, 0));
+                case "battle": return Battle(num(1, 0), num(2, 0));
+                case "get": return "get " + rest(1) + " = " + Get(w);
+                case "flags": return Flags(rest(1));
+                case "guards": return "guards on; " + _refused + " writes refused so far";
+            }
+            return "unknown";
+        }
+
+        // Where the next new game begins: the game's own table says which map and
+        // which opening scene.  In memory it now says the map asked for, and that
+        // map's own set-up script in place of the opening.
+        static string StartAt(int map, int point)
+        {
+            var mm = Last.Data.Master.MasterManager.Instance;
+            var m = mm.GetData<Last.Data.Master.Map>(map);
+            if (m == null) return "newgame: no map " + map;
+            var list = mm.GetList<Last.Data.Master.InitializeData>();
+            int n = 0;
+            var ids = new System.Collections.Generic.List<(int, string, int, int)>();
+            foreach (var e in list)
+            {
+                if (e.Value.KeyName == "INT_START_MAP_ID") ids.Add((e.Key, e.Value.KeyName, map, m.ScriptId));
+                if (e.Value.KeyName == "INT_MAP_POINTIN") ids.Add((e.Key, e.Value.KeyName, point, 0));
+            }
+            foreach (var (id, key, a, b) in ids) { list[id] = new Last.Data.Master.InitializeData(id + "," + key + "," + a + "," + b); n++; }
+            return n == 2 ? "new game starts at map " + map + " point " + point : "newgame: only " + n + " of 2 settings found";
+        }
+
+        // Who is in the party: `party 2:7 1:5` is Locke at level 7 and Terra at 5
+        // (character_status ids). Whoever isn't owned yet joins as in the story;
+        // levels are gained through the game's own growth, one at a time.
+        static string Party(string[] w)
+        {
+            var um = UserDataManager.Instance();
+            if (um == null || w.Length < 2) return "party: CID[:LEVEL] ...";
+            var cl = new OwnedCharacterClient();
+            var ids = new System.Collections.Generic.List<int>();
+            var said = new StringBuilder("party");
+            foreach (var spec in w.Skip(1))
+            {
+                var p = spec.Split(':');
+                int cid = int.Parse(p[0]), lv = p.Length > 1 ? int.Parse(p[1]) : 0;
+                var c = Owned(um, cid);
+                if (c == null)
+                {
+                    var m = Last.Data.Master.MasterManager.Instance.GetData<Last.Data.Master.CharacterStatus>(cid);
+                    if (m == null) return "party: no character_status " + cid;
+                    cl.AddFromMaster(m, "");
+                    c = Owned(um, cid);
+                    if (c == null) return "party: " + cid + " did not join";
+                }
+                if (lv > c.Parameter.BaseLevel)
+                {
+                    var up = StatusUpProviderInstanceManager.Instance().GetCurrentProvider();
+                    for (int k = c.Parameter.BaseLevel + 1; k <= lv && up != null; k++)
+                    {
+                        int need = c.GetNextExp();
+                        if (need <= 0) break;          // FFII has no levels
+                        c.AdditionalExp += need;
+                        var r = up.Execution(c, k);
+                        if (r != null) { cl.SetOwnedCharacter(r); c = Owned(um, cid); }
+                    }
+                }
+                cl.SetEnableCorps(c.Id, true);
+                c.UpdateParameter();
+                c.Parameter.currentHP = c.Parameter.ConfirmedMaxHp();
+                c.Parameter.currentMP = c.Parameter.ConfirmedMaxMp();
+                ids.Add(c.Id);
+                said.Append(" " + cid + " " + c.Name + " lv" + c.Parameter.ConfirmedLevel() + " hp" + c.Parameter.currentHP + ",");
+            }
+            var corps = um.corpsList;
+            for (int i = 0; i < corps.Count; i++) corps[i].CharacterId = i < ids.Count ? ids[i] : 0;
+            if (corps.Count < ids.Count) said.Append(" only " + corps.Count + " places!");
+            return said.ToString();
+        }
+        static Last.Data.User.OwnedCharacterData Owned(UserDataManager um, int cid)
+        {
+            foreach (var c in um.OwnedCharacterList) if (c != null && c.characterStatusId == cid) return c;
+            return null;
+        }
+
+        // The party made hard to fell, to watch a fight's scripts play out.
+        static string Strong()
+        {
+            foreach (var c in UserDataManager.Instance().OwnedCharacterList)
+            {
+                if (c == null) continue;
+                c.Parameter.BaseMaxHp = 9999;
+                c.UpdateParameter();
+                c.Parameter.currentHP = c.Parameter.ConfirmedMaxHp();
+            }
+            return "strong";
+        }
+
+        static string Gil(int n)
+        {
+            UserDataManager.Instance().OwendGil = n;
+            return "gil " + n;
+        }
+        static string Item(int content, int n)
+        {
+            new OwnedItemClient().AddOwnedItem(content, n);
+            return "item " + content + " +" + n;
+        }
+
+        static Last.Map.FieldController Field(out FieldMap fm)
+        {
+            fm = UnityEngine.Object.FindObjectOfType<FieldMap>();
+            return fm != null ? fm.fieldController : null;
+        }
+
+        static string Goto(int map, int point, Vector3? cell, int dir)
+        {
+            var fc = Field(out _);
+            if (fc == null || fc.eventHandle == null) return "goto: no field map (`newgame` first)";
+            var d = new Last.Map.LoadData();
+            if (cell.HasValue) d.NextMapData(map, cell.Value, 1, dir);
+            else d.NextMapData(map, point);
+            fc.eventHandle.EventGotoMap(d, false, false);
+            return "goto map " + map + (cell.HasValue ? " cell " + cell.Value.x + "," + cell.Value.y : " point " + point);
+        }
+
+        static string Battle(int id, int bg)
+        {
+            var fc = Field(out _);
+            if (fc == null) return "battle: no field map";
+            var party = Last.Data.Master.MasterManager.Instance.GetData<Last.Data.Master.MonsterParty>(id);
+            if (party == null) return "battle: no monster_party " + id;
+            fc.Last_Map_IMapEncounter_ExcuteEncount(party, bg);
+            return "battle party " + id;
+        }
+
+        internal static bool InBattle()
+        {
+            try { var b = Last.Battle.BattlePlugManager.instance; return b != null && b.isBattle; } catch { return false; }
+        }
+
+        static string Get(string[] w)
+        {
+            var ds = Storage.instance;
+            if (ds == null || w.Length < 3) return "no data storage";
+            return Enum.TryParse<Storage.Category>("k" + w[1], out var cat) ? ds.Get(cat, int.Parse(w[2])).ToString() : "no category " + w[1];
+        }
+
+        static string Flags(string path)
+        {
+            var ds = Storage.instance;
+            if (ds == null) return "flags: no data storage";
+            File.WriteAllText(Driver.WinPath(path), ds.Serialize());
+            return "flags written to " + path;
+        }
+    }
+}

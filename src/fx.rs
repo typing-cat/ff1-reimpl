@@ -401,6 +401,8 @@ struct Place {
     delay: f32,
     once: bool,
     big: bool,
+    /// Laid by one of FFVI's effects (its name begins EF_FF6_).
+    six: bool,
 }
 struct Track {
     node: usize,
@@ -717,7 +719,7 @@ impl Store {
                     width: curve(&r["width"]),
                     cols: colour(&r["cols"]),
                 }),
-                place: x.get("place").map(|p| Place { kind: n(&p["use"]), layer: n(&p["layer"]).clamp(0, 4) as usize, at: n(&p["at"]), delay: f(&p["delay"]), once: n(&p["once"]) == 1, big: n(&p["big"]) == 1 }),
+                place: x.get("place").map(|p| Place { kind: n(&p["use"]), layer: n(&p["layer"]).clamp(0, 4) as usize, at: n(&p["at"]), delay: f(&p["delay"]), once: n(&p["once"]) == 1, big: n(&p["big"]) == 1, six: x["name"].as_str().is_some_and(|k| k.starts_with("EF_FF6_")) }),
                 clip: x.get("clip").map(|c| Clip {
                     end: f(&c["end"]),
                     again: n(&c["loop"]) == 1,
@@ -840,6 +842,11 @@ struct State {
 struct Cast {
     root: usize,
     layer: usize,
+    /// A layer-4 part of FFVI's laid on each target that is drawn in front
+    /// of the fighters rather than behind them (Ymir's Slime: its mud
+    /// figure, EF_FF6_EskillEnergydrain _H01_4, covers the one it hits).
+    /// Asked for as layer 5.
+    front: bool,
     wait: f32,
     t: f32,
     reverse: bool,
@@ -852,6 +859,8 @@ struct Cast {
 pub struct Show {
     fx: Arc<Effect>,
     casts: Vec<Cast>,
+    /// Whether the next part placed is one of `Cast::front`.
+    front_next: bool,
     pub t: f32,
     dice: Dice,
     next: u32,
@@ -875,6 +884,16 @@ pub struct Spot {
     pub h: f32,
     pub face: [f32; 2],
     pub mouth: [f32; 2],
+}
+impl Cast {
+    /// Layer 5 is layer 4's parts that go in front (`front`).
+    fn on_layer(&self, layer: usize) -> bool {
+        match layer {
+            5 => self.layer == 4 && self.front,
+            4 => self.layer == 4 && !self.front,
+            l => self.layer == l,
+        }
+    }
 }
 impl Spot {
     fn at(&self, k: i32, reverse: bool) -> V3 {
@@ -921,7 +940,7 @@ pub const FALLING: Dye = Dye { mul: [1.0, 0.0, 0.0, 1.0], add: [0.03, 0.0, 0.11]
 impl Show {
     /// `reverse`: the foes' side is the one acting.
     pub fn new(fx: Arc<Effect>, from: (usize, Spot), targets: &[(usize, Spot)], reverse: bool, seed: u32) -> Show {
-        let mut s = Show { fx: fx.clone(), casts: vec![], t: 0.0, dice: Dice(seed | 1), next: 1, targets: targets.iter().map(|t| t.0).collect(), from: from.0, length: 0.0, seen: None, wide: 320.0 };
+        let mut s = Show { fx: fx.clone(), casts: vec![], front_next: false, t: 0.0, dice: Dice(seed | 1), next: 1, targets: targets.iter().map(|t| t.0).collect(), from: from.0, length: 0.0, seen: None, wide: 320.0 };
         let mut roots: Vec<usize> = (0..fx.nodes.len()).filter(|&i| fx.nodes[i].up == 0).collect();
         if roots.is_empty() {
             roots.push(0);
@@ -937,17 +956,23 @@ impl Show {
             for q in spots {
                 let mut pos = if kind == 1 { [0.0, 0.0, x.pos[2]] } else { q.at(at, reverse) };
                 pos[2] = x.pos[2];
+                // The frame log: where each part starts, in screen dots.
+                let caster = [from.1.x, from.1.y];
+                crate::trace::fx(if matches!(kind, 2 | 3) { "from" } else { "at" }, (MIDDLE.0 + pos[0], MIDDLE.1 - pos[1]), (MIDDLE.0 + caster[0], MIDDLE.1 - caster[1]), layer);
                 let mut scale = x.scale;
                 if big && q.w * q.h >= 4096.0 {
                     scale = mul(scale, 1.5);
                 }
+                s.front_next = kind == 4 && x.place.as_ref().is_some_and(|p| p.six);
                 s.place(r, layer, delay, reverse, pos, scale, None);
+                s.front_next = false;
             }
         }
         for (i, r) in fx.reacts.iter().enumerate() {
             if let Some(w) = &r.fly {
                 for t in targets {
                     let (a, b) = (from.1.at(w.from, reverse), t.1.at(w.to, reverse));
+                    crate::trace::fx("fly", (MIDDLE.0 + a[0], MIDDLE.1 - a[1]), (MIDDLE.0 + b[0], MIDDLE.1 - b[1]), 0);
                     s.place(w.node, 0, r.delay, reverse, a, fx.nodes[w.node].scale, Some((i, a, b)));
                 }
             }
@@ -959,7 +984,7 @@ impl Show {
         let seen = Some((Arc::new(Tex::of(field)), [field.w as f32, field.h as f32]));
         // The picture keeps the screen's shape: 240 rows to a screen's height.
         let wide = (240.0 * field.w as f32 / field.h.max(1) as f32).max(320.0);
-        let mut s = Show { fx, casts: vec![], t: 0.0, dice: Dice(seed | 1), next: 1, targets: vec![], from: 0, length: 0.0, seen, wide };
+        let mut s = Show { fx, casts: vec![], front_next: false, t: 0.0, dice: Dice(seed | 1), next: 1, targets: vec![], from: 0, length: 0.0, seen, wide };
         s.place(0, 0, 0.0, false, [0.0; 3], [1.0; 3], None);
         s
     }
@@ -1017,7 +1042,8 @@ impl Show {
         nodes[0].pos = side(pos);
         nodes[0].scale = scale;
         let fly = fly.map(|(i, a, b)| (i, side(a), side(b)));
-        self.casts.push(Cast { root, layer, wait, t: 0.0, reverse, fly, nodes, started: false });
+        let front = layer == 4 && self.front_next;
+        self.casts.push(Cast { root, layer, front, wait, t: 0.0, reverse, fly, nodes, started: false });
     }
 
     /// Moves everything on; `false` once nothing is left to see.
@@ -1725,14 +1751,14 @@ pub const MIDDLE: (f32, f32) = (160.0, 116.0);
 
 impl Show {
     pub fn has(&self, layer: usize) -> bool {
-        self.casts.iter().any(|c| c.layer == layer && c.started)
+        self.casts.iter().any(|c| c.on_layer(layer) && c.started)
     }
     pub fn scene(&self, layer: usize, out: &mut Scene) {
         out.v.clear();
         out.tris.clear();
         out.batches.clear();
         let tall = if layer == 0 { 216.0 } else { 256.0 };
-        for c in self.casts.iter().filter(|c| c.layer == layer && c.started) {
+        for c in self.casts.iter().filter(|c| c.on_layer(layer) && c.started) {
             let (first_v, first_b) = (out.v.len(), out.batches.len());
             for (i, s) in c.nodes.iter().enumerate() {
                 let x = &self.fx.nodes[c.root + i];

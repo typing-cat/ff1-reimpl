@@ -63,6 +63,10 @@ pub struct Game {
     /// Shops describe gear in words instead of numbers.
     pub show_words: bool,
     pub driver: Option<Box<dyn crate::selftest::Driver>>,
+    /// The script last started and the message last opened, for the frame
+    /// log (they line our record up with the original's by story progress).
+    pub trace_script: String,
+    pub trace_msg: String,
     pub frame: u64,
     pub quit: bool,
     /// Milliseconds spent drawing and thinking in the last frames.
@@ -84,6 +88,10 @@ pub struct Game {
     pub probe: std::collections::HashMap<&'static str, i32>,
     /// A scene to play at once, for pictures: map, entrance, from the air, script.
     pub jump: Option<(i32, i32, bool, String)>,
+    /// A state to go to (a test's `state FILE`).
+    pub loading: Option<Box<crate::rules::State>>,
+    /// Where a test's new game starts (`--at`), taken once.
+    pub begin: Option<(i32, i32)>,
     /// A scene that may be skipped (SetEventSkipMode): the map, entrance
     /// and script to go on with; and whether the player chose to.
     pub skip_to: Option<(i32, i32, String)>,
@@ -136,6 +144,8 @@ impl Game {
             auto_battle: false,
             show_words: false,
             driver: None,
+            trace_script: String::new(),
+            trace_msg: String::new(),
             frame: 0,
             quit: false,
             work: Vec::new(),
@@ -149,6 +159,8 @@ impl Game {
             shown: Vec::new(),
             probe: Default::default(),
             jump: None,
+            loading: None,
+            begin: None,
             skip_to: None,
             skipping: false,
             asking_skip: false,
@@ -348,11 +360,14 @@ impl Game {
             let Some(b) = t[a..].find('>') else { break };
             let tag = &t[a + 1..a + b];
             let drop = tag.starts_with('C') && tag[1..].chars().all(|c| c.is_ascii_digit()) && tag.len() > 1
-                || tag.starts_with("WAIT") || tag == "PRESS" || tag == "AUTO_P";
+                || tag.starts_with("WAIT") || tag == "AUTO_P";
             if drop {
                 t.replace_range(a..a + b + 1, "");
             } else if tag == "CT" {
                 t.replace_range(a..a + b + 1, "\u{1}");
+            } else if tag == "PRESS" {
+                // FFVI: wait for the button, then go on in the same window.
+                t.replace_range(a..a + b + 1, "\u{3}");
             } else {
                 // Keep it (icons, page breaks) and look past it.
                 let rest = t[a + b + 1..].to_string();
@@ -364,15 +379,54 @@ impl Game {
     }
     /// Splits a message into pages of up to four lines.
     pub fn pages(&self, text: &str) -> Vec<Vec<String>> {
+        self.pages_stops(text).into_iter().map(|p| p.0).collect()
+    }
+    /// The same, with where on each page the text waits for the button
+    /// before going on (FFVI's <PRESS>), counted in letters from its start.
+    pub fn pages_stops(&self, text: &str) -> Vec<(Vec<String>, Vec<usize>)> {
         let t = self.fill_text(text);
         let mut out = Vec::new();
         for page in t.split("<P>") {
-            let lines: Vec<String> = page.trim_matches('\n').split('\n').flat_map(|l| gfx::wrap(l, MSG_W - 2 * MSG_PAD)).collect();
-            for c in lines.chunks(MSG_LINES) {
-                out.push(c.to_vec());
+            // Each line wrapped, and the places of its marks among the
+            // wrapped lines (line, letter).
+            let mut lines: Vec<String> = Vec::new();
+            let mut marks: Vec<(usize, usize)> = Vec::new();
+            for raw in page.trim_matches('\n').split('\n') {
+                let mut at = Vec::new();
+                let mut n = 0;
+                for (k, part) in raw.split('\u{3}').enumerate() {
+                    if k > 0 {
+                        at.push(n);
+                    }
+                    n += part.chars().count();
+                }
+                let first = lines.len();
+                let wrapped = gfx::wrap(&raw.replace('\u{3}', ""), MSG_W - 2 * MSG_PAD);
+                for m in at {
+                    let (mut line, mut left) = (first, m);
+                    for w in &wrapped {
+                        let c = w.chars().count();
+                        if left <= c {
+                            break;
+                        }
+                        left -= c;
+                        line += 1;
+                    }
+                    marks.push((line.min(first + wrapped.len().saturating_sub(1)), left));
+                }
+                lines.extend(wrapped);
+            }
+            for (k, c) in lines.chunks(MSG_LINES).enumerate() {
+                let base = k * MSG_LINES;
+                let stops = marks
+                    .iter()
+                    .filter(|m| m.0 >= base && m.0 < base + c.len())
+                    .map(|m| c[..m.0 - base].iter().map(|l| l.chars().count()).sum::<usize>() + m.1)
+                    .collect();
+                out.push((c.to_vec(), stops));
             }
         }
-        out.retain(|p| p.iter().any(|l| !l.trim().is_empty()));
+        out.retain(|p| p.0.iter().any(|l| !l.trim().is_empty()));
         out
     }
     /// The message window as the games lay it out (measured on FFIV's
@@ -449,23 +503,28 @@ impl Game {
     }
     /// The same, bare (no window) when asked.
     pub fn say_as(&mut self, text: &str, who: Option<&str>, bare: bool) {
-        for p in self.pages(text) {
+        for (p, stops) in self.pages_stops(text) {
             let total: usize = p.iter().map(|l| l.chars().count()).sum();
             let mut shown = 0.0f32;
+            // The text runs on to the next <PRESS> mark, then waits.
+            let mut stop = stops.iter().copied();
+            let mut wait_at = stop.next().unwrap_or(total);
             loop {
                 self.field_frame();
                 self.draw_message_as(who, &p, shown as usize, bare);
-                if !bare && shown as usize >= total && (self.time * 3.0) as i32 % 2 == 0 {
+                if !bare && shown as usize >= wait_at && (self.time * 3.0) as i32 % 2 == 0 {
                     self.hi.text(MSG_X + MSG_W - 26, self.msg_y() + MSG_H - 26, "v", gfx::WHITE);
                 }
                 self.end_frame();
                 if self.skipping {
                     return;
                 }
-                shown += if self.held(pad::BACK) { 4.0 } else { 1.5 };
+                shown = (shown + if self.held(pad::BACK) { 4.0 } else { 1.5 }).min(wait_at as f32);
                 if self.hit(pad::OK) {
-                    if (shown as usize) < total {
-                        shown = total as f32;
+                    if (shown as usize) < wait_at {
+                        shown = wait_at as f32;
+                    } else if wait_at < total {
+                        wait_at = stop.next().unwrap_or(total);
                     } else {
                         break;
                     }

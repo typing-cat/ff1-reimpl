@@ -1,0 +1,110 @@
+# Where each game stands
+
+Kept up to date by whoever works on it; how to work is in `GUIDE.md`. Numbers
+come from the tools, on the date given.
+
+**Now: FFVI, system 1 (scene scripts).**
+
+## Systems
+
+Closed = every item runs, every kind has a measured rule, its cases pass.
+
+| # | System | VI | V | IV | III | II | I |
+|---|---|---|---|---|---|---|---|
+| 1 | Scene scripts | open | open | open | open | open | open |
+| 2 | Story progress | open | open | open | open | open | open |
+| 3 | Field sprites | open; armor and walking measured | open | open | open | open | open |
+| 4 | Maps | open | open | open | open | open | open |
+| 5 | Battle layout | open; places measured | open | open | open | open | open |
+| 6 | Monster scripts | open | open | open | open | open | open |
+| 7 | Battle effects | open; Magitek beam measured | open | open | open | open | open |
+| 8 | Battle rules | open | open | open | open | open | open |
+| 9 | The game's own | open | open | not begun | not begun | not begun | open |
+| 10 | Menus | open | open | open | open | open | open |
+| 11 | Sound | open | open | open | open | open | open |
+| 12 | Speed | open | open | open | open | open | open |
+
+No system is called closed yet, FFI's included: none has been through the
+four steps. FFI has been played and compared the most.
+
+## First full run of our build (2026-12-25, `tools/runall.py`)
+
+All there are / with something to look at:
+
+| | VI | V | IV | III | II | I |
+|---|---|---|---|---|---|---|
+| Scene scripts | 2637 / 484 | 2467 / 633 | 885 / 282 | 810 / 219 | 514 / 131 | 492 / 30 |
+| Maps | 649 / 102 | 643 / 160 | 353 / 113 | 361 / 114 | 347 / 178 | 130 / 2 |
+| Formations | 1071 / 9 | 658 / 1 | 476 / 1 | 568 / 0 | 1183 / 0 | 830 / 0 |
+
+What the numbers do and don't say:
+
+- **Scripts** were started from a new game with no story behind them. Many stop
+  because the people or flags they need aren't there. The commands "not handled"
+  are real gaps. Lists: `../../reference/runs/ffN/all-*.txt`.
+- **Maps:** nearly all of these name a set-up script that has no file. In VI, V
+  and III a few maps have no files at all, and ours stops there.
+- **Formations** only shows monsters off the screen or on top of each other. That
+  they stand where the original puts them is a case's job, and so far only VI's do.
+
+## Differences on purpose
+
+- **Screen.** 640×480 (4:3), so the field shows 240 rows where the original
+  shows 180. People the original keeps out of sight stay out of sight. Menus
+  and battle windows have our own layout with larger letters.
+- **Name entry** works with a pad; the original wants a keyboard.
+- **Code-drawn extras** of FFV that its data doesn't carry (tutorial pages, the
+  elder tree close-up, ending camera offsets, epilogue pictures) are skipped.
+- **Languages** that need the game's encrypted fonts (Japanese, Korean,
+  Russian, Thai, Chinese) aren't offered.
+
+## Known and open
+
+By system. A finding goes here, not into the fix of something else.
+
+**1 Scene scripts**
+- VI: boarding and leaving a chocobo (`乗り物に乗る：チョコボ`, `リーダーがチョコボに乗る`,
+  `乗り物から降りる`), the split-party fights' calls (`RTS：…`), `ScreenEffect`
+  and `Water` aren't handled. They are the most used gaps.
+- V: `ScreenEffect`, leaving vehicles. IV: `ScreenEffect`, `OnTheVehicle`, the
+  Enterprise. III: chocobos, choosing an item, "is a Thief here", guests. II: every
+  keyword question (`NbrAsk`, `NbrSelect`: 63 scenes) and paying at inns.
+- VI: many of the scenes that don't end stop because nothing led up to them.
+  Set their flags first (`tools/scene.py`), then count again.
+- VI: Mog's puppet swap in the opera and where split parties are placed are
+  fixed code in the original. See `ff6/AUDIT.md`.
+
+**3 Field sprites**
+- VI: people who ride a chocobo are drawn without it (Figaro Castle's guards;
+  case `ff6/field-people`).
+
+**4 Maps**
+- VI: the sea of the world map is black.
+- V: the meteor scene's sky has narrow blue bands at its sides (256 wide, not stretched).
+- I: Cornelia Castle stands off the middle of the town's road on the world map.
+- Some maps name a set-up script, or whole maps, that have no file here. Check
+  that the original has none either, and that ours carries on without.
+
+**5 Battle layout**
+- V, IV, III and II use our old rows of monsters and heroes. The originals use places of
+  their own, already recorded (cases `first-battle`): measure the grid as was done for VI.
+- I: party and monsters stand about 6 to 10 dots off the original's places (case `ff1/first-battle`).
+- VI: on top of each other or off the screen, to compare with the original:
+  parties 272, 438, 441, 443, 457, 460, 471, 485, 3220. Bosses made of parts
+  may overlap on purpose.
+
+**6 Monster scripts**
+- VI: `MonsterActRemove`, `IsUnitAddCondition`, `IsReverseUnit` and
+  `IsUsedConditionTargetAct` never hold. All games: `SWEEP.md`.
+
+**8 Battle rules**
+- 79 values in `mechanics.json` are `estimated`. Most are VI's and V's.
+- VI: some worn gear raises max HP by an eighth in the original (seen on three heroes, probably their hats); ours adds nothing.
+- VI: random start of the time gauges, Steal's chances, casting time and
+  Control's odds aren't measured.
+
+**9 The games' own**
+- VI: Blitz takes no button input; Dance has no terrain or stumbling; Rages
+  don't come from Leap; Slot shows words for pictures; the Colosseum isn't made;
+  weapons that cast or change a blow; equipment that teaches. Details: `ff6/AUDIT.md`.
+- IV active time, III jobs, II growth by use and keywords: not begun.
