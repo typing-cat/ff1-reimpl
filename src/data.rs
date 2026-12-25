@@ -292,6 +292,11 @@ impl Data {
     pub fn cond_group(&self, group: i32) -> Vec<i32> {
         self.group("condition_group", group, "condition_id")
     }
+    /// The first condition of a type.
+    pub fn cond_of_type(&self, ty: i32) -> Option<i32> {
+        let t = self.t("condition");
+        t.ids.iter().copied().filter(|&i| t.i(i, "condition_type") == ty).min()
+    }
     pub fn attributes(&self, group: i32) -> Vec<(i32, i32)> {
         let t = self.t("attribute_group");
         t.ids.iter().filter(|&&i| t.i(i, "group_id") == group).map(|&i| (t.i(i, "attribute_id"), t.i(i, "type_id"))).collect()

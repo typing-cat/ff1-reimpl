@@ -16,6 +16,11 @@ const CALLS: &[&str] = &[
     "LB:背景スクロールラウンド2", "LB:背景スクロールラウンド3", "LB:背景スクロールラウンド4", "LB:敵パーティラウンド2", "LB:敵パーティラウンド3", "LB:敵パーティラウンド4", "LB:ケフカ降臨",
     "ガウバトルモード設定", "とびこむで離脱", "敵パーティをガウに", "ガウ登場アニメ", "バトル加入：ガウ", "ガウ初回予約", "メンバー加入：ガウ", "血塗られた盾", "シャドウ離脱抽選", "バトルでシャドウ離脱",
     "ゴエティア敵チェック", "プリン敵チェック", "チェイサー消滅チェック", "オピニンクス時間計測開始", "オピニンクス敵チェック",
+    "オルトロスバトル終了時処理", "オルトロス移動チェック", "オルトロス移動アクションOut", "オルトロス移動アクションIn", "オルトロス移動後処理",
+    "イフリート・シヴァ移動チェック", "イフリート・シヴァ出現アクション", "No128戦復活可能チェック", "インフェルノ敵チェック", "エアフォース生存チェック", "ヒドゥン敵チェック",
+    "プレゼンター死亡チェック", "プレゼンター頭非表示チェック", "プレゼンター頭表示チェック", "ResetATBGaugeAllEnemy", "チャダルヌーク切り替え処理", "魔神のカウンター処理", "ネラパ死の宣告",
+    "デスゲイズHP設定", "デスゲイズHP保存", "狂信者の塔状態異常付与", "とりつくで離脱", "しょくしゅバトル", "フンババブレスで離脱", "ソウルセイバーチェック", "敵バトル行動：ヒューリー",
+    "キングベヒーモス乱入", "魔列車逃走アニメーション開始",
     "WaitBattleEndEnemyDisappear", "CheckTimerIsUsing", "FinishBattleByTimeOut", "魔石化イベント用、ケフカの座標設定",
 ];
 const QUIET: &[&str] = &[
@@ -23,6 +28,12 @@ const QUIET: &[&str] = &[
     "プレイヤー重なり順変更：0547_リルム", "プレイヤー重なり順変更：0547", "空のテキストウィンドウ表示", "ティナダウン0036", "ティナ起き上がる0036", "マッシュIdle00", "図鑑登録：バルガス", "図鑑登録：オルトロス(幻獣の洞窟)",
     "バトルデータ保存：sc_b_0055", "ロック変装", "商人・兵士回復", "シャドウ追いかける", "ティナトランス解除", "ティナトランス再開", "タイマー一時停止", "全滅でタイマー停止",
     "LB:バトル行動データ保存", "LB:バトル行動データ保存解除", "LB:バトル行動データ復元", "LB:死の宣告解除", "LB:プレイヤーパーティ変更",
+    // Empty in the original as well.
+    "トンベリ移動初期処理", "トンベリ移動チェック", "インフェルノ敵初期処理",
+    // Places are kept by the foes themselves here.
+    "ソウルセイバー座標保存",
+    // The three stop for half a minute when everyone wears Reflect: not done.
+    "夢の三兄弟バトル",
     "ケフカ笑う_0460", "ケフカ指振り_0460", "ケフカ指振り終了_0460", "ケフカ驚く_0460", "ケフカ指振りのみ",
 ];
 /// Who a script brings into the fight, by the word in its SysCall.
@@ -104,12 +115,22 @@ pub struct Story {
     /// Who leaves the party and who joins it once the fight is over.
     pub leaves: Vec<i32>,
     pub joins: Vec<i32>,
+    /// Clocks of the script's own, by the monster they are for.
+    clocks: Vec<(i32, f32)>,
+    /// Whom a tentacle holds: tentacle, hero, since when.
+    held_by: Vec<(usize, usize, f32)>,
+    /// The party runs all through the fight (from the Phantom Train).
+    pub runs: bool,
+    /// Who a breath has carried off (Humbaba's).
+    pub blown: Vec<i32>,
     /// When the script began to count the time.
     since: f64,
 }
 
 /// The last fight's rounds: formation, where its backdrop ends up, and the
 /// seconds it climbs. Measured picture by picture in the original.
+/// How long the Soul Savers stay down.
+const SOULS_SECS: f32 = 1.0;
 const ROUNDS: [(i32, f32, f32); 3] = [(513, 434.0, 15.0), (514, 284.0, 21.0), (515, 34.0, 21.0)];
 
 /// Which round a call of the last fight names, counted from its second.
@@ -352,7 +373,7 @@ impl Battle {
         self.story.guests.push(cid);
     }
     /// One more foe, at a place of the formation (1 to 9).
-    fn add_foe(&mut self, g: &mut Game, monster: i32, place: i32) {
+    pub(super) fn add_foe(&mut self, g: &mut Game, monster: i32, place: i32) {
         let d = &g.d;
         let mut u = monster_unit(d, monster);
         let pic = monster_picture(d, monster).unwrap_or_else(|| Img::new(32, 32));
@@ -598,8 +619,16 @@ impl Battle {
             (s, w) => self.named(g, s, w).into_iter().collect(),
         };
         for k in hit {
+            if l.i[3] == 0 && matches!(l.i[2], 67 | 84) {
+                self.dive(k, l.i[2], false);
+                continue;
+            }
             if l.i[3] == 0 {
                 self.units[k].cond.retain(|c| c.0 != l.i[2]);
+                continue;
+            }
+            if matches!(l.i[2], 67 | 84) {
+                self.dive(k, l.i[2], true);
                 continue;
             }
             self.inflict(&g.d, k, l.i[2]);
@@ -627,6 +656,9 @@ impl Battle {
             if l.i[5] == 0 {
                 self.plays_done(g);
             }
+            if let Some(t) = t {
+                self.six_quiet(g, a, l.i[2], &[t]);
+            }
             return;
         }
         let Some(t) = t else { return };
@@ -641,8 +673,377 @@ impl Battle {
             u.cond.retain(|c| c.0 != KO());
         }
     }
+    /// Out of the fight and back into it, by condition 67 or 84.
+    pub(super) fn dive(&mut self, i: usize, cond: i32, down: bool) {
+        let u = &mut self.units[i];
+        u.cond.retain(|c| c.0 != cond);
+        if down {
+            u.cond.push((cond, 0));
+        }
+        u.hidden = u.cond.iter().any(|c| matches!(c.0, 67 | 84));
+        if !down {
+            u.gone = false;
+        }
+    }
+    /// The foes of one kind, fallen or not.
+    fn kind(&self, monster: i32) -> Vec<usize> {
+        self.foes().filter(|&k| self.units[k].monster == monster && self.units[k].place >= 0).collect()
+    }
+    /// Seconds since something began to hold; 0 when it doesn't.
+    fn held_for(&mut self, key: i32, holds: bool) -> f32 {
+        let now = self.clock;
+        if !holds {
+            self.story.clocks.retain(|c| c.0 != key);
+            return 0.0;
+        }
+        match self.story.clocks.iter().find(|c| c.0 == key) {
+            Some(c) => now - c.1,
+            None => {
+                self.story.clocks.push((key, now));
+                0.0
+            }
+        }
+    }
+    /// A fallen foe up again with all its HP.
+    fn rise_again(&mut self, k: usize) {
+        let u = &mut self.units[k];
+        u.hp = u.mhp;
+        u.cond.clear();
+        (u.gone, u.hidden, u.fade) = (false, false, 0.0);
+        if let Some(a) = self.atb.get_mut(k) {
+            *a = 0.0;
+        }
+    }
+    /// An arm that comes back while the body stands.
+    fn reborn(&mut self, body: i32, arm: i32, secs: f32) {
+        let stands = self.kind(body).iter().any(|&k| self.units[k].up());
+        let Some(k) = self.kind(arm).first().copied() else { return };
+        let down = stands && !self.units[k].up();
+        if self.held_for(arm, down) >= secs {
+            self.rise_again(k);
+            self.units[k].ai_vars[9] = 1;
+            self.held_for(arm, false);
+        }
+    }
+    fn erase_foes(&mut self) {
+        for k in self.foes().collect::<Vec<_>>() {
+            let u = &mut self.units[k];
+            u.hidden = false;
+            u.hp = 0;
+            u.cond = vec![(KO(), 0)];
+        }
+    }
+    /// The bosses' own checks, as the original's functions of `Current` have
+    /// them (MECHANICS.md, "The bosses' own scripts").
+    fn boss_call(&mut self, g: &mut Game, name: &str) -> bool {
+        match name {
+            // Ultros at the falls' four places: his script says where he comes
+            // up next (9) and what he says there (8).
+            "オルトロス移動チェック" => {
+                let all: Vec<usize> = self.foes().collect();
+                if let Some(&k) = all.iter().find(|&&k| !self.units[k].has(67) && self.units[k].ai_vars[9] != 0 && self.units[k].up()) {
+                    let vars = self.units[k].ai_vars;
+                    (self.side_vars[1], self.side_vars[2], self.side_vars[3]) = (self.units[k].place + 1, vars[9], vars[8]);
+                    for &j in &all {
+                        let v = &mut self.units[j].ai_vars;
+                        (v[8], v[9]) = (0, 0);
+                    }
+                    if let Some(j) = self.named(g, 2, vars[9]) {
+                        let from = self.units[k].ai_vars;
+                        self.units[j].ai_vars[..11].copy_from_slice(&from[..11]);
+                    }
+                }
+            }
+            "オルトロス移動アクションOut" => {
+                self.story.goes_on = true;
+                let seen = self.foes().find(|&k| !self.units[k].has(67));
+                if let Some(k) = seen {
+                    self.units[k].ai_vars[14] = 1;
+                    self.dive(k, 67, true);
+                }
+            }
+            "オルトロス移動アクションIn" => {
+                if let Some(k) = self.named(g, 2, self.side_vars[2]) {
+                    self.dive(k, 67, false);
+                }
+                (self.side_vars[1], self.side_vars[2]) = (0, 0);
+            }
+            "オルトロス移動後処理" => {
+                self.story.goes_on = false;
+                let seen = self.foes().find(|&k| !self.units[k].has(67));
+                if let Some(k) = seen {
+                    let say: &[i32] = match self.side_vars[3] {
+                        1 | 6 => &[1118],
+                        2 | 7 => &[1116, 1117],
+                        3 => &[1122],
+                        4 => &[1121],
+                        5 => &[1119, 1120],
+                        8 => &[1115],
+                        _ => &[],
+                    };
+                    for &ab in say {
+                        self.cast(g, k, ab, k, None);
+                    }
+                    self.units[k].ai_vars[8] = 0;
+                }
+            }
+            "オルトロスバトル終了時処理" => {
+                let seen = self.foes().find(|&k| !self.units[k].has(67) && self.units[k].hp <= 0);
+                if let Some(k) = seen {
+                    if self.units[k].ai_vars[11] == 0 {
+                        for j in self.foes().collect::<Vec<_>>() {
+                            self.units[j].ai_vars[11] = 1;
+                        }
+                        self.cast(g, k, 1123, k, None);
+                        self.cast(g, k, 1124, k, None);
+                        self.erase_foes();
+                    }
+                }
+            }
+            // Ifrit and Shiva take turns.
+            "イフリート・シヴァ移動チェック" => {
+                let all: Vec<usize> = self.foes().collect();
+                let next = all.iter().copied().find(|&k| self.units[k].has(67));
+                let now = all.iter().copied().find(|&k| self.units[k].ai_vars[9] == 1 && self.units[k].up());
+                if let (Some(n), Some(k)) = (next, now) {
+                    self.side_vars[2] = self.units[n].place + 1;
+                    for &j in &all {
+                        self.units[j].ai_vars[9] = 0;
+                    }
+                    self.dive(k, 67, true);
+                    self.story.goes_on = true;
+                    self.side_vars[1] = 1;
+                }
+            }
+            "イフリート・シヴァ出現アクション" => {
+                if let Some(k) = self.named(g, 2, self.side_vars[2]) {
+                    self.dive(k, 67, false);
+                }
+                self.story.goes_on = false;
+                (self.side_vars[1], self.side_vars[2]) = (0, 0);
+            }
+            // Number 128's blades and Inferno's arms.
+            "No128戦復活可能チェック" => {
+                self.reborn(268, 320, 20.0);
+                self.reborn(268, 321, 40.0);
+            }
+            "インフェルノ敵チェック" => {
+                self.reborn(269, 322, 40.0);
+                self.reborn(269, 323, 60.0);
+            }
+            // The Air Force calls its bit once the laser is gone; the wave
+            // cannon tells the bit to go.
+            "エアフォース生存チェック" => {
+                let laser = self.kind(326).iter().any(|&k| !self.units[k].up());
+                if let Some(&k) = self.kind(276).first() {
+                    if self.units[k].ai_vars[8] == 1 {
+                        for b in self.kind(327) {
+                            self.units[b].ai_vars[9] = 1;
+                        }
+                    }
+                    if laser && self.units[k].ai_vars[9] != 1 {
+                        self.units[k].ai_vars[9] = 1;
+                    }
+                }
+            }
+            // Eighty seconds after the last Erebus Hidon may call them again.
+            "ヒドゥン敵チェック" => {
+                let some = [295, 353, 354, 355].iter().any(|&m| self.kind(m).iter().any(|&k| self.units[k].up()));
+                if let Some(&k) = self.kind(292).first() {
+                    if self.held_for(292, !some && self.units[k].ai_vars[9] != 1) > 80.0 {
+                        self.units[k].ai_vars[9] = 1;
+                    }
+                }
+            }
+            // The Presenter draws its head in after two blows, for 20 s.
+            "プレゼンター頭非表示チェック" => {
+                let head = self.kind(310).first().copied();
+                if self.kind(258).iter().any(|&k| !self.units[k].up()) {
+                    self.side_vars[2] = 2;
+                } else if head.is_some_and(|k| self.units[k].up() && self.units[k].ai_vars[1] >= 2) {
+                    self.side_vars[2] = 1;
+                }
+            }
+            "プレゼンター頭表示チェック" => {
+                if self.held_for(310, true) >= 20.0 {
+                    self.held_for(310, false);
+                    if let Some(k) = self.kind(310).first().copied().filter(|&k| self.units[k].hp > 0) {
+                        self.units[k].ai_vars[1] = 0;
+                        self.side_vars[2] = 3;
+                    }
+                }
+            }
+            "プレゼンター死亡チェック" => {
+                let all: Vec<usize> = self.kind(310).into_iter().chain(self.kind(258)).collect();
+                if all.iter().any(|&k| self.units[k].hp <= 0) {
+                    for k in all {
+                        if self.units[k].hidden {
+                            self.dive(k, 67, false);
+                        }
+                    }
+                }
+            }
+            "ResetATBGaugeAllEnemy" => {
+                for k in self.foes().collect::<Vec<_>>() {
+                    if let Some(a) = self.atb.get_mut(k) {
+                        *a = 0.0;
+                    }
+                }
+            }
+            // The painting's two faces; one falls, both fall.
+            "チャダルヌーク切り替え処理" => {
+                let all: Vec<usize> = self.foes().collect();
+                if let Some(k) = all.iter().copied().find(|&k| !self.units[k].hidden && self.units[k].hp <= 0) {
+                    if self.units[k].ai_vars[5] == 0 {
+                        self.units[k].ai_vars[5] = 1;
+                        self.cast(g, k, 1164, k, None);
+                        self.cast(g, k, 1165, k, None);
+                        self.erase_foes();
+                    }
+                } else if let (Some(k), Some(n)) = (all.iter().copied().find(|&k| self.units[k].ai_vars[9] == 1), all.iter().copied().find(|&k| self.units[k].hidden)) {
+                    self.units[k].ai_vars[9] = 0;
+                    self.units[n].ai_vars[3] = self.units[k].ai_vars[3];
+                    let ((x, y), (nx, ny)) = ((self.units[k].x, self.units[k].y), (self.units[n].x, self.units[n].y));
+                    self.cast(g, k, if self.units[k].monster == 329 { 1108 } else { 1107 }, k, None);
+                    self.dive(k, 84, true);
+                    self.dive(n, 84, false);
+                    (self.units[k].x, self.units[k].y, self.units[n].x, self.units[n].y) = (nx, ny, x, y);
+                }
+            }
+            "魔神のカウンター処理" => {
+                for k in self.kind(296) {
+                    if self.units[k].ai_vars[9] == 1 && self.units[k].up() {
+                        self.units[k].ai_vars[9] = 0;
+                        for ab in [1056, 733, 1155] {
+                            self.cast(g, k, ab, k, None);
+                        }
+                    }
+                }
+            }
+            // Neraffa: Doom for everyone at the start.
+            "ネラパ死の宣告" => {
+                if let Some(k) = self.kind(281).into_iter().find(|&k| self.units[k].up() && self.units[k].ai_vars[7] == 0) {
+                    self.cast(g, k, 1163, k, None);
+                    self.units[k].ai_vars[7] = 1;
+                    for h in self.heroes_up() {
+                        self.cast(g, k, 140, h, None);
+                    }
+                }
+            }
+            // Deathgaze keeps its wounds from one meeting to the next.
+            "デスゲイズHP設定" => {
+                let hp = g.s.svars.get(3).copied().unwrap_or(0);
+                if hp > 0 {
+                    for k in self.kind(286) {
+                        self.units[k].hp = hp.min(self.units[k].mhp);
+                    }
+                }
+            }
+            "デスゲイズHP保存" => {
+                if let Some(&k) = self.kind(286).first() {
+                    if g.s.svars.len() < 4 {
+                        g.s.svars.resize(4, 0);
+                    }
+                    g.s.svars[3] = self.units[k].hp;
+                }
+            }
+            // Nothing but magic and items in the Fanatics' Tower.
+            "狂信者の塔状態異常付与" => {
+                for k in self.heroes().collect::<Vec<_>>() {
+                    if !self.units[k].has(56) {
+                        self.units[k].cond.push((56, 0));
+                    }
+                }
+            }
+            "魔列車逃走アニメーション開始" => self.story.runs = true,
+            // A ghost that possessed someone, or fell, is gone for good.
+            "とりつくで離脱" => {
+                for k in self.heroes().collect::<Vec<_>>() {
+                    let cid = g.s.party[self.units[k].hero.unwrap()].cid;
+                    if matches!(cid, 17 | 18) && !self.units[k].up() {
+                        self.story.leaves.push(cid);
+                    }
+                }
+            }
+            "フンババブレスで離脱" => {
+                for cid in std::mem::take(&mut self.story.blown) {
+                    self.story.leaves.push(cid);
+                    self.side_vars[1] += 1;
+                }
+            }
+            // The Soul Savers are up again a while after both have fallen.
+            "ソウルセイバーチェック" => {
+                let two = self.kind(360);
+                let down = two.iter().all(|&k| !self.units[k].up()) && self.kind(291).iter().any(|&k| self.units[k].up());
+                if self.held_for(360, down) >= SOULS_SECS {
+                    for k in two {
+                        self.rise_again(k);
+                    }
+                    self.held_for(360, false);
+                }
+            }
+            "敵バトル行動：ヒューリー" => {
+                if let Some(k) = self.named(g, 2, 8) {
+                    self.cast(g, k, 355, k, None);
+                }
+            }
+            // The second Behemoth King falls on them from behind.
+            "キングベヒーモス乱入" => {
+                let Some(k) = self.kind(282).first().copied() else { return true };
+                if self.units[k].up() {
+                    self.story.goes_on = true;
+                } else if self.kind(128).is_empty() && !self.heroes_up().is_empty() {
+                    self.rest(g, 1.0);
+                    self.cast(g, k, 1188, k, None);
+                    self.story.turned = true;
+                    self.cast(g, k, 1189, k, None);
+                    self.story.turned = false;
+                    self.units[k].gone = true;
+                    self.add_foe(g, 128, 1);
+                    // A back attack: the rows are turned about.
+                    self.opening = 2;
+                    for u in self.units.iter_mut().filter(|u| u.hero.is_some()) {
+                        u.six.back = !u.six.back;
+                    }
+                    self.story.goes_on = false;
+                }
+            }
+            // A free tentacle takes someone who is slowed; it lets go after
+            // half a minute or when it falls.
+            "しょくしゅバトル" => {
+                let arms = [284, 317, 318, 319];
+                for (a, h, since) in std::mem::take(&mut self.story.held_by) {
+                    if self.units[a].up() && self.units[h].up() && self.clock - since < 30.0 {
+                        self.story.held_by.push((a, h, since));
+                        continue;
+                    }
+                    if self.units[a].up() {
+                        self.cast(g, a, 356, h, None);
+                    }
+                    self.units[a].ai_vars[7] = 0;
+                    self.units[h].cond.retain(|c| c.0 != 63);
+                }
+                let free: Vec<usize> = self.foes_up().into_iter().filter(|&a| arms.contains(&self.units[a].monster) && !self.story.held_by.iter().any(|b| b.0 == a)).collect();
+                let slow: Vec<usize> = self.heroes_up().into_iter().filter(|&h| self.units[h].has(25) && !self.units[h].has(63)).collect();
+                if let (false, Some(&h)) = (free.is_empty(), slow.first()) {
+                    let a = free[g.rng.range(0, free.len() as i32 - 1) as usize];
+                    self.cast(g, a, 337, h, None);
+                    if self.units[h].has(63) {
+                        self.units[a].ai_vars[7] = 1;
+                        self.units[a].ai_vars[3] = self.units[h].hero.map_or(0, |p| g.s.party[p].cid);
+                        self.story.held_by.push((a, h, self.clock));
+                    }
+                }
+            }
+            _ => return false,
+        }
+        true
+    }
     fn side_call(&mut self, g: &mut Game, l: &Line) {
         let name = l.s[0].as_str();
+        if self.boss_call(g, name) {
+            return;
+        }
         if let Some(who) = name.strip_prefix("バトル参戦：") {
             if let Some(q) = GUESTS.iter().find(|q| q.0 == who) {
                 self.add_guest(g, q.1, true);

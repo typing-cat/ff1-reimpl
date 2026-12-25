@@ -391,6 +391,14 @@ impl Driver for Tour {
             "frail" => {
                 g.probe.insert("frail", 1);
             }
+            // The party can't be worn down; the fight goes by itself.
+            "undying" => {
+                g.probe.insert("undying", n(1).max(1));
+            }
+            "fell" => {
+                g.probe.insert("fell", n(1));
+            }
+            "auto" => g.auto_battle = n(1) != 0,
             // FFVI: owns magicite N and gives it to the leader.
             "esper" => {
                 g.s.espers.insert(n(1));

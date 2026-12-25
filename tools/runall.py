@@ -5,6 +5,7 @@ what goes wrong (steps 1 and 2 of docs/GUIDE.md).
   python3 -I tools/runall.py GAME scripts [NAME ...]   every scene script to its end
   python3 -I tools/runall.py GAME maps [ID ...]        every map: loads, shows something, hero not in a wall of black
   python3 -I tools/runall.py GAME battles [ID ...]     every formation: opens, nobody off the screen or on top of another
+  python3 -I tools/runall.py GAME fights [ID ...]      every formation fought by itself to its end (the party can't fall)
 
 Options: --part K/N does one part of N (run parts side by side), --secs S stops
 after S seconds and says how far it got (default 55). Without a story behind
@@ -119,7 +120,7 @@ def main():
             i = args.index(k)
             opt[k] = args[i + 1]
             del args[i:i + 2]
-    if len(args) < 2 or args[1] not in ("scripts", "maps", "battles"):
+    if len(args) < 2 or args[1] not in ("scripts", "maps", "battles", "fights"):
         sys.exit(__doc__)
     n, kind, only = int(args[0]), args[1], args[2:]
     secs = float(opt.get("--secs", 55))
@@ -136,6 +137,14 @@ def main():
         def orders(i):
             return [f"goto {i} 1", "wait 2", "until walk 3600", "wait 40", f"shot {tmp.name}/{i}.png", "where"]
         each = 5
+    elif kind == "fights":
+        items = [r["id"] for r in table(n, "monster_party")]
+        four = ["party 1:40 5:40 6:40 3:40"] if n == 6 else []
+        def orders(i):
+            # twenty seconds as it comes, then the foes are nearly done for,
+            # and the ones no blow finds fall by themselves
+            return ["strong", "until walk 1200", *four, "strong", "undying", "auto 1", f"battle {i}", "await battle 600", "wait 1200", "foehp 1", "wait 2400", "fell 0", "wait 1500", "fell 0", "until walk 9000", "where"]
+        each = 12
     else:
         items = [r["id"] for r in table(n, "monster_party")]
         def orders(i):
@@ -149,7 +158,7 @@ def main():
         items, tag = items[k - 1::m], f"-{k}"
     end = time.time() + secs
     # a formation is one short run of its own: a fight has no way out but its end
-    size = 1 if kind == "battles" else 6
+    size = 1 if kind in ("battles", "fights") else 6
     chunks = [items[i:i + size] for i in range(0, len(items), size)]
     done, found, count = set(), defaultdict(list), Counter()
 

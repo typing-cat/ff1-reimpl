@@ -7,7 +7,7 @@ ImageMagick (`magick`) and `ilspycmd` for reading the original's class names.
 | Tool | What it does |
 |---|---|
 | `sweep.py [GAME …]` | Lists the commands, SysCalls, monster-script lines and ability functions the data uses and our code doesn't name. Writes `docs/SWEEP.md` |
-| `runall.py GAME scripts\|maps\|battles` | Plays every one of them in ours, without a window, and lists what goes wrong. `--part K/N`, `--secs S` |
+| `runall.py GAME scripts\|maps\|battles\|fights` | Plays every one of them in ours, without a window, and lists what goes wrong. `--part K/N`, `--secs S` |
 | `scene.py GAME NAME` | What a scene reads, sets, fights and leads to: what a test before it needs |
 | `sidebyside.py run\|ours\|record\|list` | Plays a case in the original and in ours and compares them |
 | `compare.py ORIGINAL OURS` | The checks themselves, on two frame logs |
@@ -32,6 +32,8 @@ words of a case mean the same in both games:
 | `party 2:7 1:5` · `item CONTENT N` · `gil N` · `strong` | who, at which level; the bag; 9999 HP |
 | `foehp N` | in a fight: the foes at N HP at most, for a boss's next stage |
 | `frail` | ours only: one blow kills a foe |
+| `undying [2]` · `auto 0\|1` · `fell PLACE` | ours only: the party's HP come back at once (2: the foes' too); fights by itself; that foe falls |
+| `join CID` · `leave CID` | ours only: someone joins or leaves the party |
 | `flag S1:41 1` | a story flag (S1–S4) or treasure (T1) |
 | `goto MAP POINT` · `gotocell MAP X Y [DIR]` | the game's own map change |
 | `script NAME` · `battle PARTY [BG]` | plays a scene; starts a fight |

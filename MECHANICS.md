@@ -981,3 +981,56 @@ where the pointer starts: 1, 2 and 4 on our side, the rest on the foes'.
 - Kefka's end (1041): sky × (0.37, 0.32, 0.29) from 0.8 s over 2 s, he sinks 90 dots in 25 s from
   3 s on and crumbles over 23 s; then black, with no cheering.
 
+## FFVI's moves (`six_moves.rs`), read from the original (2026-12-25)
+
+An ability's function group is a list of numbers, each a class of the original:
+1 heals, 2 plain blow, 3 magic, 9/10 gives a condition or a group of them, 11/12 takes them away,
+13 absorbs, 15 one of several, 16 leaves the fight, 17 changes row, 19 does nothing, 20 calls a foe,
+29 dispels, 32/33/34 HP by a fixed amount or share, 38/43 a condition for the user, 46 says
+something or plays its own routine (`process_prog`), 50 scans, 52 steals, 54 and 71 bring another
+move after it, 56 leaves 1 HP, 63 condition only for those who have another, 64 trades equipment,
+66 one condition of several, 69/77 drain by magic or by blow, 70 calls four foes.
+
+- **Hitting with a condition.** `accuracy_rate` 255, or a target asleep or paralysed: always.
+  Else open = 256 − 2 × magic evasion (1 to 255), and it hits when
+  rand(0..255) × 100 / 256 < open × rate / 256.
+- **The undead** are harmed by healing, drain the drainer, are healed by Death and fall when raised.
+- **Level spells** ask for the target's level: divisible by 3, 4, 5, or by the last figure of the
+  party's gil (0 misses). Traveler steps ÷ 32. Flare Star level × 80, shared. Chakra the user's own HP
+  shared among the others.
+- **Golem** takes the foes' plain blows. **Force Field** closes one element more each time.
+
+## The bosses' own scripts (FFVI), read from the original (2026-12-25)
+
+`sc_b_2000` to `2029` call functions made for one fight. A monster's script talks to them by
+its variables 8 and 9. In ours `boss_call` in `story_fight.rs`.
+
+| Formation | Rule |
+|---|---|
+| 475 Ultros | variable 9 is the place he comes up next, 8 the line he says there; each place has HP of its own |
+| 440 Ifrit, Shiva | the one whose variable 9 is 1 leaves, the other comes |
+| 443 Number 128 | blades come back after 20 s (place 3) and 40 s (place 2) while the body stands |
+| 485 Inferno | arms come back after 40 s and 60 s |
+| 460 Air Force | without the Laser Gun it calls the Bit and counts down to the Wave Cannon |
+| 465 Hidon | calls the Erebuses again 80 s after the last fell |
+| 434 Presenter | after two blows the head is gone for 20 s, all gauges to 0 at each change |
+| 457 Chadarnook | the faces trade places; when either falls the fight is over |
+| 452 Nelapa | Doom on everyone at the start |
+| 464 Deathgaze | keeps its HP between meetings (ScenarioVariable 3) |
+| 455 Tentacles | a free one takes a slowed hero out of the fight; lets go after 30 s or when it falls |
+| 453 Behemoth King | when the first falls the undead one comes from behind |
+| 463 Wrexsoul | both Soul Savers fallen: they come back after 1 s |
+| 423 Humbaba | who is blown away leaves the party; the second one ends the fight |
+| Fanatics' Tower | only magic and items |
+| Phantom Train's ghosts | one that possessed a foe, or fell, leaves the party for good |
+
+- Out of sight is condition 67 (84 for Chadarnook): such a one can't be aimed at and doesn't act.
+- `IsEnemyAttackJump` in a monster's script means "has just acted itself", not "was attacked":
+  Ultros, the Guardian and Chadarnook count their turns by it.
+- Not done: the Dream Stooges' rare 30 s stop when everyone wears Reflect.
+- Conditions in monster scripts: `IsMyCondition`, `IsCondition`, `IsCheckPlayerConditionAll` name the
+  row of `condition.csv`; `IsNotCondition`, `IsCheckUnitStatus`, `IsConditionAct`,
+  `IsUsedConditionTargetAct`, `IsUnitAddCondition` the `condition_type` (413 Reflect, 5 KO).
+- `IsReverseUnit` [side, place, line]: the ally in that place was struck, and this one answers for it.
+  `MonsterActRemove`: what it was about to do is dropped after a counter, its gauge starts over.
+- A party that is blown away (Snort) hasn't lost: the fight ends as if it had run.

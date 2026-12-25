@@ -75,7 +75,9 @@ By system. A finding goes here, not into the fix of something else.
   their end in ours: 0036, 0055 (Vargas), 0065, 0067 and 0071 (Locke's clothes), 0017,
   0086, 0115, 0460_1, 0547 (Relm and Ultros), 0555_1, 0555_2. Compared with the original:
   0555_2, 0067, 0071. A script with an order we don't know is left alone as a whole.
-  Still so: 0709_1, 0738 (no formation uses it), 0939, 2000 and most of 2004 to 2029.
+  The bosses' own (2000 to 2029, 0709_1, 0939) run since 2026-12-25 and every one was fought
+  to its end (`tools/runall.py 6 fights`); not compared with the original on screen yet.
+  Left alone: 0738 (no formation uses it).
   0239 (Gau on the Veldt) plays: meeting, both ways of joining, being chased off, Leap.
 - VI: the last fight (2022) plays through its four rounds as in the original. Open: the
   screen that puts all fighters in order (ours takes the four chosen, then the reserve).
@@ -119,10 +121,9 @@ By system. A finding goes here, not into the fix of something else.
   may overlap on purpose.
 
 **6 Monster scripts**
-- VI, V, IV, III: moves that turn a monster into another or call one (function 20)
-  do nothing.
-- VI: `MonsterActRemove`, `IsUnitAddCondition` (but for Locke's thefts), `IsReverseUnit` and
-  `IsUsedConditionTargetAct` never hold. All games: `SWEEP.md`.
+- V, IV, III: moves that turn a monster into another or call one (function 20)
+  do nothing. VI's work since 2026-12-25.
+- VI: every line the monsters' scripts use is read (2026-12-25); FFV's list: `SWEEP.md`.
 
 **7 Battle effects**
 - VI: the magicite's black vortex lies behind the esper in the original, over it in ours.
@@ -130,8 +131,8 @@ By system. A finding goes here, not into the fix of something else.
 **8 Battle rules**
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
   whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,
-  and in II to V range 6 spells (Cure among them) only offered foes. Open: healing the
-  undead should harm; how II to V share a spread spell's damage.
+  and in II to V range 6 spells (Cure among them) only offered foes. Healing harms the
+  undead in VI since 2026-12-25; open for the others, and how II to V share a spread spell's damage.
 - `misc.json` (the original's `serial_misc_assets.json`) holds rules we don't use yet:
   `ignore_magic_avoidance_ability`, `not_counter_ability_id`, `equipment_recovery_conditions`,
   `special_physics_ability_list`, `condition_release_excepition_act`, `monster_party_max_exp`.
