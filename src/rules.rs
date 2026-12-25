@@ -106,6 +106,12 @@ pub struct Char {
     pub esper: i32,
     /// FFVI: how far each spell is learnt from magicite, out of 100.
     pub learning: std::collections::BTreeMap<i32, i32>,
+    /// FFV: ABP in each job, the abilities learnt (content ids: commands
+    /// and support abilities), and those set in the job's free places
+    /// (0 an empty place).
+    pub abp: std::collections::BTreeMap<i32, i32>,
+    pub learned: Vec<i32>,
+    pub set: Vec<i32>,
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -222,7 +228,9 @@ impl Char {
             ch.agi += j.i(ch.job, "agility");
             ch.magic += j.i(ch.job, "magic");
             let t = d.t("growth_curve");
-            let group = ch.growth.max(1);
+            // Everyone shares the one base table (group 1); the others'
+            // groups (23, 45 …) have no rows.
+            let group = ch.table_group(d, "growth_curve");
             if let Some(row) = t.ids.iter().copied().find(|&i| t.i(i, "group_id") == group && t.i(i, "lv") == ch.lv) {
                 ch.mhp = t.i(row, "hp_value1") * (ch.vit + 32) / 32;
                 ch.mmp = t.i(row, "mp_value1") * (ch.magic + 32) / 32;
@@ -405,14 +413,26 @@ impl Char {
             .flatten()
             .collect()
     }
+    /// The member's rows in a growth or experience table; FFV's members
+    /// all share group 1 (the others' groups, 23, 45 …, have no rows).
+    fn table_group(&self, d: &Data, table: &str) -> i32 {
+        let t = d.t(table);
+        let g = self.growth.max(1);
+        if t.ids.iter().any(|&i| t.i(i, "group_id") == g) {
+            g
+        } else {
+            1
+        }
+    }
     /// Experience needed in total for a level (0 when the table has no such level).
     fn exp_at(&self, d: &Data, lv: i32) -> i32 {
         if d.game == 1 {
             return d.i("exp_table", lv, "total_exp");
         }
         let t = d.t("exp_table");
-        let group = self.growth.max(1);
-        t.ids.iter().find(|&&i| t.i(i, "group_id") == group && t.i(i, "lv") == lv).map_or(0, |&i| t.i(i, "total_exp"))
+        let group = self.table_group(d, "exp_table");
+        // FFV's job levels are type 101 rows in the same table.
+        t.ids.iter().find(|&&i| t.i(i, "group_id") == group && t.i(i, "lv") == lv && t.i(i, "type_id") != 101).map_or(0, |&i| t.i(i, "total_exp"))
     }
     pub fn next_exp(&self, d: &Data) -> i32 {
         let need = self.exp_at(d, self.lv + 1);
@@ -450,7 +470,7 @@ impl Char {
     fn level_up_table(&mut self, d: &Data, rng: &mut Rng) {
         self.lv += 1;
         let t = d.t("growth_curve");
-        let group = self.growth.max(1);
+        let group = self.table_group(d, "growth_curve");
         let Some(row) = t.ids.iter().copied().find(|&i| t.i(i, "group_id") == group && t.i(i, "lv") == self.lv) else { return };
         let grow = |kind: i32, a: i32, b: i32, now: i32, base: i32, rng: &mut Rng| match kind {
             2 => now + rng.range(a.min(b), a.max(b)),
@@ -551,8 +571,8 @@ impl Char {
     }
     pub fn can_equip(&self, d: &Data, content: i32) -> bool {
         match d.kind(content) {
-            Kind::Weapon(w) => d.job_allowed(d.i("weapon", w, "equip_job_group_id"), self.job),
-            Kind::Armor(a) => d.job_allowed(d.i("armor", a, "equip_job_group_id"), self.job),
+            Kind::Weapon(w) => d.job_allowed(d.i("weapon", w, "equip_job_group_id"), self.job) || self.may_wear(d, content),
+            Kind::Armor(a) => d.job_allowed(d.i("armor", a, "equip_job_group_id"), self.job) || self.may_wear(d, content),
             _ => false,
         }
     }
@@ -730,6 +750,15 @@ pub struct State {
     /// counted down, and whether that clock runs (シドタイマー).
     pub cid_secs: f32,
     pub cid_on: bool,
+    /// FFV: the jobs the crystals have given (the Freelancer is always
+    /// there), and the spells the party knows.
+    pub jobs: BTreeSet<i32>,
+    pub magic: BTreeSet<i32>,
+    /// FFV: the monster the Beastmaster caught (0 none).
+    #[serde(default)]
+    pub caught: i32,
+    /// FFV: the party kept over the ending's credits.
+    pub kept_party: Vec<i32>,
     pub gil: i32,
     pub items: Vec<(i32, i32)>,
     pub flags: BTreeSet<(u8, i32)>,
@@ -794,6 +823,10 @@ impl State {
             gps: 0,
             cid_secs: 0.0,
             cid_on: false,
+            jobs: BTreeSet::new(),
+            magic: BTreeSet::new(),
+            caught: 0,
+            kept_party: vec![],
             canoe: false,
             events: Vec::new(),
             telepo: Vec::new(),
@@ -810,10 +843,28 @@ impl State {
         if self.party.iter().any(|c| c.cid == cid) {
             return;
         }
-        let c = match self.reserve.iter().position(|c| c.cid == cid) {
+        let mut c = match self.reserve.iter().position(|c| c.cid == cid) {
             Some(k) => self.reserve.remove(k),
-            None => Char::from_status(d, cid, &Char::default_name(d, cid)),
+            None => {
+                let mut c = Char::from_status(d, cid, &Char::default_name(d, cid));
+                // FFV: Krile takes up Galuf's jobs, ABP and abilities.
+                if d.game == 5 && cid == 5 {
+                    if let Some(g) = self.party.iter().chain(&self.reserve).find(|c| c.cid == 3) {
+                        (c.abp, c.learned, c.set) = (g.abp.clone(), g.learned.clone(), g.set.clone());
+                        let job = g.job;
+                        c.set_job(d, job);
+                    }
+                }
+                c
+            }
         };
+        if d.game == 5 {
+            for &a in &self.magic {
+                if !c.known.contains(&a) {
+                    c.known.push(a);
+                }
+            }
+        }
         // FFVI's party is four at most; whoever else joins waits to be
         // chosen when a party is formed.
         if d.game == 6 && self.party.len() >= 4 {

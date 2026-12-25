@@ -1,0 +1,172 @@
+# FF5 script catalogue
+
+Made by `tools/ff6-survey.py` from the copied game data; do not edit by hand.
+
+2614 scripts, 207067 commands of 102 kinds, 53 SysCall names.
+Commands whose name our source knows: 207067 of 207067 (100.0%).
+SysCalls our source knows: 642 of 642.
+
+## Commands
+
+| Command | Uses | In our source |
+|---|---:|---|
+| Nop | 42833 | yes |
+| Exit | 30705 | yes |
+| SetPuppet | 27019 | yes |
+| Wait | 12033 | yes |
+| Call | 11264 | yes |
+| Return | 11262 | yes |
+| ExecPuppet | 11260 | yes |
+| Move | 8637 | yes |
+| SetPos | 6500 | yes |
+| LookAt | 5957 | yes |
+| Hide | 5261 | yes |
+| PlayAnim | 4303 | yes |
+| CueAnim | 4236 | yes |
+| Msg | 3693 | yes |
+| MoveTo | 3461 | yes |
+| Branch | 1836 | yes |
+| Show | 1813 | yes |
+| Lerp | 1550 | yes |
+| PlaySE | 1337 | yes |
+| SetEntities | 1174 | yes |
+| FadeIn | 1116 | yes |
+| ChangeMap | 1108 | yes |
+| FadeOut | 876 | yes |
+| Shake | 802 | yes |
+| SetFlag | 750 | yes |
+| ColorFade | 732 | yes |
+| SysCall | 642 | yes |
+| PlayBGM | 568 | yes |
+| FinishPuppet | 425 | yes |
+| StopBGM | 381 | yes |
+| Flash | 333 | yes |
+| ResetFlag | 299 | yes |
+| PauseBGM | 291 | yes |
+| Jump | 239 | yes |
+| ChangeScript | 194 | yes |
+| AutoSave | 160 | yes |
+| Encount | 142 | yes |
+| SyncBGM | 133 | yes |
+| PlayEnvSe | 120 | yes |
+| Select | 112 | yes |
+| Calc | 107 | yes |
+| Route | 94 | yes |
+| RemoveCondition | 91 | yes |
+| HidePlayer | 90 | yes |
+| StopEnvSe | 87 | yes |
+| GetItem | 80 | yes |
+| ShowMapTitle | 79 | yes |
+| ScreenEffect | 67 | yes |
+| Blank | 63 | yes |
+| RecoveryHP | 52 | yes |
+| StopSE | 52 | yes |
+| EncountBoss | 51 | yes |
+| RecoveryMP | 48 | yes |
+| BranchByPlayerDirection | 46 | yes |
+| MsgFunfare | 46 | yes |
+| Orient | 39 | yes |
+| TreasureBox | 39 | yes |
+| FinishTimer | 36 | yes |
+| SetTimer | 34 | yes |
+| RemoveTelepoCache | 25 | yes |
+| SyncSE | 24 | yes |
+| Tag | 19 | yes |
+| FreeRes | 18 | yes |
+| RemoveGil | 14 | yes |
+| SetGilTag | 13 | yes |
+| PitchBGM | 13 | yes |
+| LoseVehicle | 12 | yes |
+| SetVehicle | 12 | yes |
+| ChangeGpsData | 11 | yes |
+| ChangeMapRenderArea | 11 | yes |
+| BranchByEntityActive | 9 | yes |
+| BranchByLeader | 8 | yes |
+| SetVolume | 8 | yes |
+| Border | 8 | yes |
+| AddAirShipRotateChangeTask | 8 | yes |
+| StartAirShipAutoManipulate | 8 | yes |
+| AddCondition | 7 | yes |
+| AssignMoveRoute | 6 | yes |
+| UseItem | 6 | yes |
+| WaitBgmTiming | 6 | yes |
+| MsgClose | 5 | yes |
+| ChangeView | 5 | yes |
+| PauseEnvSe | 5 | yes |
+| RemoveItem | 4 | yes |
+| SwitchVehicleActive | 4 | yes |
+| PitchEnvSe | 4 | yes |
+| BranchByOriginalAudioType | 4 | yes |
+| OrganizePartySlot | 4 | yes |
+| ChangePartySlot | 4 | yes |
+| ChangeScriptAtOnTrigger | 3 | yes |
+| ExecDamageFloor | 3 | yes |
+| SubtractionHP | 3 | yes |
+| HideMob | 2 | yes |
+| RestoreMob | 2 | yes |
+| SetRandomValue | 2 | yes |
+| AddTelepoCache | 2 | yes |
+| SetEventSkipMode | 2 | yes |
+| MoveBirdView | 1 | yes |
+| ResetTimer | 1 | yes |
+| ShowPlayer | 1 | yes |
+| OpenSaveWindow | 1 | yes |
+| GoToTitle | 1 | yes |
+
+## SysCall names
+
+| SysCall | Uses | In our source |
+|---|---:|---|
+| 特殊セピア設定 | 100 | yes |
+| 特殊セピア解除 | 98 | yes |
+| パーティ加入 | 74 | yes |
+| パーティ離脱 | 54 | yes |
+| 戦闘結果取得 | 37 | yes |
+| 特殊セピア(黒カラーフェードにかけない) | 32 | yes |
+| BGMテンポアップ設定 | 31 | yes |
+| ジョブ開放 | 21 | yes |
+| 長老の木影非表示 | 16 | yes |
+| エンディングオフセット変更１ | 15 | yes |
+| エンディングオフセット戻す１ | 15 | yes |
+| エンディングオフセット変更２ | 15 | yes |
+| エンディングオフセット戻す２ | 15 | yes |
+| ギルガメ抽選 | 13 | yes |
+| BGMテンポアップ解除 | 12 | yes |
+| チュートリアル | 11 | yes |
+| 乗り物から降りる | 9 | yes |
+| 乗り物に乗る | 7 | yes |
+| ジャコールのギミック解除 | 4 | yes |
+| 空中要塞爆発 | 4 | yes |
+| ピラミッド8階のギミック解除 | 4 | yes |
+| 大海溝 | 4 | yes |
+| キー入力待ち | 4 | yes |
+| 長老の木近景 | 3 | yes |
+| ジャコールのギミック設定 | 3 | yes |
+| 操作キャラ変更 | 3 | yes |
+| スタッフロール読み込み | 3 | yes |
+| スタッフロール読み込み待ち | 3 | yes |
+| スタッフロール終了待ち | 3 | yes |
+| トゥールの村 | 2 | yes |
+| カルナック | 2 | yes |
+| 乗り物から降りる【アニメ・BGMなし】 | 2 | yes |
+| 図鑑登録 | 2 | yes |
+| ピラミッド3階のギミック解除 | 2 | yes |
+| コルナゴを捕まえてるか | 1 | yes |
+| コルナゴ消費 | 1 | yes |
+| 物知り爺さん表示 | 1 | yes |
+| UIを非表示にする | 1 | yes |
+| 名前入力 | 1 | yes |
+| エクスデス城ルーレット | 1 | yes |
+| ピラミッド8階のギミック設定 | 1 | yes |
+| ピラミッド3階のギミック設定 | 1 | yes |
+| エンディングスクリプト分岐 | 1 | yes |
+| エピローグメッセージ | 1 | yes |
+| パーティ保存 | 1 | yes |
+| スタッフロールテキスト生成（１） | 1 | yes |
+| スタッフロール（１） | 1 | yes |
+| スタッフロールテキスト生成（３） | 1 | yes |
+| スタッフロール（３） | 1 | yes |
+| スタッフロールテキスト生成（２） | 1 | yes |
+| スタッフロール（２） | 1 | yes |
+| エンディング | 1 | yes |
+| パーティ復元 | 1 | yes |

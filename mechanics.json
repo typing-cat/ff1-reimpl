@@ -1832,6 +1832,110 @@
    "unit": "",
    "source": "seven pieces from the end_roll pages",
    "estimated": true
+  },
+  {
+   "name": "FFV job HP/MP scaling",
+   "group": "stats (FFV)",
+   "value": "base × (stat + 32) / 32",
+   "unit": "formula",
+   "source": "growth_curve group 1 base, job.csv stats; matches Bartz's Lv. 1 menu (36 HP, 5 MP)",
+   "estimated": false
+  },
+  {
+   "name": "FFV ABP per battle",
+   "group": "battle (FFV)",
+   "value": "monster_party.get_ap",
+   "unit": "ABP",
+   "source": "master table",
+   "estimated": false
+  },
+  {
+   "name": "FFV job levels",
+   "group": "jobs (FFV)",
+   "value": "exp_table type 101 (Thief 10,30,60,110,185,335,635)",
+   "unit": "ABP totals",
+   "source": "master table",
+   "estimated": false
+  },
+  {
+   "name": "FFV free ability places",
+   "group": "jobs (FFV)",
+   "value": "Freelancer 2, Mime 3, Berserker 1, others 1",
+   "unit": "places",
+   "source": "job.change_command_1-4; the Berserker's empty second place is code in the original",
+   "estimated": true
+  },
+  {
+   "name": "FFV innate abilities",
+   "group": "jobs (FFV)",
+   "value": "Thief Find Passages/Sprint/Vigilance; Monk Barehanded/Counter; Knight Equip Shields/Armor/Swords …",
+   "unit": "abilities",
+   "source": "the job descriptions (MSG_JOB_INF_n)",
+   "estimated": true
+  },
+  {
+   "name": "FFV physical multiplier (heroes)",
+   "group": "battle (FFV)",
+   "value": "2 + level × Strength / 128",
+   "unit": "×",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFV physical multiplier (monsters)",
+   "group": "battle (FFV)",
+   "value": "attack_count",
+   "unit": "×",
+   "source": "monster table (Killer Bee 2)",
+   "estimated": false
+  },
+  {
+   "name": "FFV critical rate",
+   "group": "battle (FFV)",
+   "value": "1/32, ×2, defence ignored",
+   "unit": "chance",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFV magic multiplier",
+   "group": "battle (FFV)",
+   "value": "4 + level × Magic / 256",
+   "unit": "×",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFV Barehanded attack",
+   "group": "battle (FFV)",
+   "value": "level × 2 + 3",
+   "unit": "attack",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFV Catch threshold",
+   "group": "battle (FFV)",
+   "value": "HP below 1/8, not a boss",
+   "unit": "rule",
+   "source": "SNES rule",
+   "estimated": true
+  },
+  {
+   "name": "FFV escape countdown tune speed",
+   "group": "field (FFV)",
+   "value": "1.4",
+   "unit": "×",
+   "source": "PitchBGM 1.4 in the Ronka ruins' script",
+   "estimated": true
+  },
+  {
+   "name": "FFV Exdeath's castle roulette",
+   "group": "field (FFV)",
+   "value": "0-15 uniform",
+   "unit": "value",
+   "source": "the script's 16 branches",
+   "estimated": true
   }
  ]
 }

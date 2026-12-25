@@ -71,6 +71,17 @@ Third pass (2026-12-24): "Resolve all open tickets, then commit, push, merge, an
 - [x] #31, #33, #35, #36, #37, #41, #42 resolved and closed (what each leaves out is in `docs/ff6/AUDIT.md`, "Fixed in the third pass").
 - [x] Staff roll texts copied from end_roll; CREDITS.md lists them.
 - [x] Published as v0.4.0.
-- [ ] FFV deep dive (`docs/ff5/`).
+- [x] FFV deep dive (`docs/ff5/`): a full picture of the original FFV (engine, data tables, jobs, battle, monsters and AI, scripts, maps, graphics, scenes, and every weapon, armour, accessory, summon and item), ours audited against it. The issues, all fixed and closed:
+  - [x] #44 Battles were round-based: active time, openings, the countdown in fights.
+  - [x] #45 No job system: jobs, ABP, job levels, abilities, Jobs and Abilities menus.
+  - [x] #46 Generic commands: the job's commands and set abilities, with their orders.
+  - [x] #47 FFI formulas: FFV's physical and magic damage (estimated).
+  - [x] #48 Spells per member: known party-wide, cast by the job's magic commands.
+  - [x] #49 No Blue Magic learning.
+  - [x] #50 Monster scripts unused; FFV's own AI lines.
+  - [x] #51 Late joiners at 0 HP; EXP read job levels.
+  - [x] #52 30 SysCalls and 3 commands unknown: now 642 of 642 and all commands.
+  - [x] #53 Accessories' lasting statuses, support abilities, purchase limits, the Berserker's places.
+- [x] Published as v0.5.0.
 
 ## Notes

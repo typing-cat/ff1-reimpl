@@ -16,6 +16,7 @@ mod game;
 mod games;
 mod gfx;
 mod hca;
+mod jobs;
 mod map;
 mod menu;
 mod minimap;

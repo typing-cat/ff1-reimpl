@@ -1637,7 +1637,9 @@ impl Game {
             _ => {
                 let usual = if self.settings.fast { FAST } else { WALK };
                 // FFVI's Sprint Shoes: twice the walking speed.
-                let sprint = self.s.party.iter().any(|c| c.wears(&self.d, crate::rules::relic::SPRINT_SHOES) > 0);
+                // FFV's Sprint (the Thief's own, or set): the same.
+                let sprint = self.s.party.iter().any(|c| c.wears(&self.d, crate::rules::relic::SPRINT_SHOES) > 0)
+                    || self.s.party.first().is_some_and(|c| c.has_support(&self.d, crate::jobs::sup::SPRINT));
                 let hurry = self.s.at.map != 1 && self.held(pad::BACK) != self.settings.run || sprint;
                 if hurry { usual / 2.0 } else { usual }
             }

@@ -60,6 +60,8 @@ pub struct Data {
     words: HashMap<i32, String>,
     /// Each character's name in Japanese, as the scripts' requests name them.
     pub ja_names: Vec<(i32, String)>,
+    /// FFV: each job's Japanese name, for the scripts' ジョブ開放：<job>.
+    pub ja_jobs: Vec<(i32, String)>,
     /// Name tags in the texts, such as (CECIL) -> the character it stands for.
     pub name_tags: HashMap<String, i32>,
     empty: Table,
@@ -138,7 +140,7 @@ impl Data {
                 };
             }
         }
-        let mut d = Data { root: root.to_path_buf(), game, tables, msg, words, ja_names: vec![], name_tags: HashMap::new(), empty: Table::default() };
+        let mut d = Data { root: root.to_path_buf(), game, tables, msg, words, ja_names: vec![], ja_jobs: vec![], name_tags: HashMap::new(), empty: Table::default() };
         let mut ja = HashMap::new();
         for f in ["system", "story_cha"] {
             for l in std::fs::read_to_string(root.join("message").join(format!("{f}_ja.txt"))).unwrap_or_default().lines() {
@@ -164,6 +166,8 @@ impl Data {
             }
         }
         d.ja_names = names;
+        let j = d.t("job");
+        d.ja_jobs = j.ids.iter().filter_map(|&id| ja.get(j.s(id, "mes_id_name")).filter(|n| !n.is_empty()).map(|n| (id, n.clone()))).collect();
         d.name_tags = tags;
         Ok(d)
     }

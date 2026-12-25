@@ -358,7 +358,8 @@ impl Game {
         if self.d.game == 5 {
             // FFV's: Jobs and Abilities after Equip, greyed until the first
             // crystal (original, on the world map at the start).
-            return [131, 132, 133, 129, 130, 134, 135, 136, 137, 138, 434].iter().map(|&n| (w(n), n != 129 && n != 130 && (n != 138 || can_save))).collect();
+            let jobs = !self.s.jobs.is_empty();
+            return [131, 132, 133, 129, 130, 134, 135, 136, 137, 138, 434].iter().map(|&n| (w(n), (jobs || (n != 129 && n != 130)) && (n != 138 || can_save))).collect();
         }
         if self.d.game == 6 {
             // FFVI's: Abilities for Magic, Formation for Order (original,

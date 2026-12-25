@@ -201,6 +201,9 @@ pub fn physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
     if d.game == 6 {
         return six_physical(d, rng, a, t);
     }
+    if d.game == 5 {
+        return five_physical(d, rng, a, t);
+    }
     let mut hit = 205;
     let mut eva = t.evasion(d);
     let mut atk = a.attack(d);
@@ -256,6 +259,70 @@ pub fn physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
     }
     out.dmg = out.dmg.min(9999);
     out
+}
+/// FFV's blow (the SNES formulas, docs/ff5/BATTLE.md): attack is the
+/// weapon's plus up to an eighth more; heroes multiply (attack - defence)
+/// by 2 + level × strength / 128 (knives add level × agility / 128),
+/// monsters by their own multiplier (`monster.attack_count`).  A hit
+/// lands when 0-99 falls under the weapon's hit rate less the target's
+/// evasion; one blow in 32 is critical (double, defence ignored).
+fn five_physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit {
+    let mut out = Hit { dmg: 0, hits: 0, crit: false, added: false };
+    let hero = a.hero.is_some();
+    let (bp, rate) = if hero { (a.six.bp, a.six.hit) } else { (a.st.atk, a.st.acc.max(1)) };
+    let eva = if t.hero.is_some() { t.six.eva } else { t.st.eva };
+    let sure = t.has(SLEEP()) || t.has(PARALYSIS());
+    let rate = if a.has(DARK()) { rate / 2 } else { rate };
+    if !sure && rng.range(0, 99) >= (rate - eva).clamp(1, 100) {
+        return out;
+    }
+    let lv = a.lv.max(1);
+    let mut atk = bp + rng.range(0, (bp / 8).max(0));
+    if a.six.bp2 > 0 {
+        atk += a.six.bp2;
+    }
+    let crit = rng.range(0, 31) == 0;
+    let def = if crit { 0 } else { t.defence(d) };
+    let m = if hero { 2 + lv * a.six.vig / 128 + if a.six.reach { 0 } else { 0 } } else { a.st.hits.max(1) };
+    let mut dmg = (atk - def).max(0) * m;
+    if a.six.grip {
+        dmg *= 2;
+    }
+    if crit {
+        dmg *= 2;
+        out.crit = true;
+    }
+    if t.defending {
+        dmg /= 2;
+    }
+    // Rows: a blow from the back row, or at someone in it, does half,
+    // unless the weapon reaches (bows, spears' back_flag).
+    if (a.six.back && !a.six.reach) || t.six.back {
+        dmg /= 2;
+    }
+    out.dmg = dmg.clamp(1, 9999);
+    out.hits = 1;
+    if a.adds > 0 && !t.safe.contains(&a.adds) && !t.has(a.adds) {
+        out.added = rng.range(0, 200) <= (100 - t.st.meva).max(1);
+    }
+    out
+}
+/// FFV's spell: (power + up to an eighth - magic defence) × (4 + level ×
+/// magic / 256); double on a weakness, half when warded.
+fn five_magic(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit, ab: i32, power: i32, harm: bool) -> i32 {
+    let m = 4 + a.lv.max(1) * a.six.mag.max(a.int) / 256;
+    let p = power + rng.range(0, (power / 8).max(0));
+    let mdef = if harm { t.six.mdef.max(0) } else { 0 };
+    let mut dmg = (p - mdef).max(0) * m;
+    if harm {
+        let el = d.i("ability", ab, "attribute_id");
+        if el > 0 && t.weak.contains(&el) {
+            dmg *= 2;
+        } else if el > 0 && t.wards(d).contains(&el) {
+            dmg /= 2;
+        }
+    }
+    dmg.clamp(1, 9999)
 }
 /// FFVI's blow (the SNES formulas the remaster keeps): heroes by level,
 /// vigor and battle power, foes by level and battle power with a vigor of
@@ -345,6 +412,9 @@ pub fn magic(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit, ab: i32, p
     if d.game == 6 {
         return six_magic(d, rng, a, t, ab, power, true);
     }
+    if d.game == 5 {
+        return five_magic(d, rng, a, t, ab, power, true);
+    }
     let mult = (if a.int < 50 { a.int / 10 } else { (a.int - 50) / 16 + 5 }).max(1);
     let el = d.i("ability", ab, "attribute_id");
     let warded = el > 0 && t.wards(d).contains(&el);
@@ -416,6 +486,10 @@ pub enum Act {
     Jump(usize),
     /// FFVI's Sketch (Relm): one of the drawn monster's own moves.
     Sketch(usize),
+    /// FFV's Catch (Beastmaster): a weakened monster is taken along.
+    Catch(usize),
+    /// FFV's Release: the caught monster lets loose one of its moves.
+    Release(usize),
 }
 
 struct Pop {
@@ -685,6 +759,52 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
         u.hit_species = d.species(d.i("weapon", w, "effective_species"));
         u.armed = true;
     }
+    if d.game == 5 {
+        // FFV: the weapon's attack and hit rate, strength, magic, and the
+        // armour's defences (docs/ff5/BATTLE.md, formulas).
+        use crate::jobs::sup;
+        let mut six = Six { vig: c.str_, mag: c.magic, eva: c.eva, bp: 0, hit: 100, mdef: 0, back: c.back, ..Six::default() };
+        let (mut def, mut weapons, mut shield) = (0, 0, false);
+        for g in c.gear {
+            match d.kind(g) {
+                Kind::Weapon(w) => {
+                    weapons += 1;
+                    if weapons == 2 {
+                        six.bp2 = d.i("weapon", w, "attack");
+                        continue;
+                    }
+                    six.bp = d.i("weapon", w, "attack");
+                    six.hit = d.i("weapon", w, "accuracy_rate").max(1);
+                    six.reach = d.i("weapon", w, "back_flag") == 1;
+                }
+                Kind::Armor(a) => {
+                    shield |= d.i("armor", a, "parts_group_id") == 2;
+                    def += d.i("armor", a, "defense");
+                    six.mdef += d.i("armor", a, "ability_defense");
+                    six.eva += d.i("armor", a, "evasion_rate");
+                }
+                _ => {}
+            }
+        }
+        // Bare hands: a monk's fists grow with level (Barehanded), anyone
+        // else's do little (SNES rules, estimated).
+        if weapons == 0 {
+            six.bp = if c.has_support(d, sup::BAREHANDED) { c.lv * 2 + 3 } else { 1 };
+            six.hit = 100;
+        }
+        // Two-Handed: one weapon, no shield, twice the power.
+        six.grip = weapons == 1 && !shield && c.has_support(d, sup::TWO_HANDED);
+        u.st.def = def;
+        let hp_up = [(sup::HP30, 30), (sup::HP20, 20), (sup::HP10, 10)].iter().find(|(a, _)| c.has_support(d, *a)).map_or(0, |x| x.1);
+        if hp_up > 0 {
+            u.mhp = (u.mhp * (100 + hp_up) / 100).min(9999);
+            u.hp = u.hp.min(u.mhp);
+        }
+        if c.has_support(d, sup::BERSERK) && !u.cond.iter().any(|x| x.0 == 18) {
+            u.cond.push((18, 0));
+        }
+        u.six = six;
+    }
     if d.game == 6 {
         // Battle power and hit rate from the weapon (bare hands: the
         // member's own), defences and evasion from the armour.
@@ -728,8 +848,11 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
         if c.relic_fn(d, HP_HALF_MORE) {
             u.mhp = (u.mhp * 3 / 2).min(9999);
         }
-        // Lasting conditions the relics put on (`wear_condition_group_id`:
-        // Protect Ring, Hermes Sandals' Haste, Angel Wings' Float …).
+    }
+    // Lasting conditions worn gear puts on (`wear_condition_group_id`:
+    // FFVI's Protect Ring and Angel Wings' Float, FFV's Hermes' Sandals'
+    // Haste, Reflect Ring, Cursed Ring's Doom …).
+    if matches!(d.game, 5 | 6) {
         for &g in &c.gear {
             if let Kind::Armor(a) = d.kind(g) {
                 for k in d.cond_group(d.i("armor", a, "wear_condition_group_id")) {
@@ -1224,7 +1347,7 @@ impl Battle {
             g.hi.text_c(W / 2, 21, &self.banner, WHITE);
         }
         // The scene's countdown, where the field shows it.
-        if let Some((t, _)) = g.f.timer.as_ref().filter(|_| g.d.game == 6 && !g.f.timer_hidden) {
+        if let Some((t, _)) = g.f.timer.as_ref().filter(|_| matches!(g.d.game, 5 | 6) && !g.f.timer_hidden) {
             let s = t.max(0.0) as i32;
             let txt = format!("{:02}:{:02}", s / 60, s % 60);
             g.hi.window(W - 120, 12, 108, 36);
@@ -1519,7 +1642,14 @@ impl Battle {
             };
             // FFVI's Alarm Earring stops ambushes; the Gale Hairpin doubles
             // first strikes (estimated).
-            let wears = |r: i32| g.s.party.iter().any(|c| c.wears(&g.d, r) > 0);
+            // FFV's Vigilance (Thief) stops back attacks and First Strike
+            // (Ninja) makes first strikes likelier, as FFVI's relics do.
+            let five = |a: i32| g.s.party.iter().any(|c| c.has_support(&g.d, a));
+            let wears = |r: i32| match r {
+                crate::rules::relic::ALARM_EARRING if g.d.game == 5 => five(crate::jobs::sup::VIGILANCE),
+                crate::rules::relic::GALE_HAIRPIN if g.d.game == 5 => five(crate::jobs::sup::FIRST_STRIKE),
+                r => g.s.party.iter().any(|c| c.wears(&g.d, r) > 0),
+            };
             if wears(crate::rules::relic::ALARM_EARRING) {
                 w[2] = 0;
             }
@@ -1536,7 +1666,7 @@ impl Battle {
         // allows (1 normal, 2 back attack, 3 surrounded, 4 side attack, 5 a
         // first strike); a formation that allows only one always opens so.
         let mut said = None;
-        if g.d.game == 6 && !scripted {
+        if matches!(g.d.game, 5 | 6) && !scripted {
             let allowed: Vec<bool> = (1..=6).map(|k| g.d.i("monster_party", self.formation, &format!("battle_pattern{k}")) == 1).collect();
             let wears = |r: i32| g.s.party.iter().any(|c| c.wears(&g.d, r) > 0);
             let only = allowed.iter().filter(|&&a| a).count() == 1;
@@ -1561,6 +1691,9 @@ impl Battle {
             }
             // "Back attack!", "Surrounded!", "Side attack!", "Preemptive strike!".
             said = match pick {
+                // FFV: "Back attack!" 42, "Preemptive strike!" 41.
+                2 if g.d.game == 5 => Some(42),
+                5 if g.d.game == 5 => Some(41),
                 2 => Some(36),
                 3 => Some(38),
                 4 => Some(37),
@@ -1590,7 +1723,7 @@ impl Battle {
             self.pause(g, 1.1);
             self.banner.clear();
         }
-        if g.d.game == 6 {
+        if matches!(g.d.game, 5 | 6) {
             return self.run_atb(g, no_escape, first, ambushed);
         }
         loop {
@@ -1695,14 +1828,14 @@ impl Battle {
                             }
                         }
                     }
-                    if g.d.game == 6 && self.units[i].hero.is_some() {
+                    if matches!(g.d.game, 5 | 6) && self.units[i].hero.is_some() {
                         if let Some(o) = self.six_react(g, i, act, &before, no_escape) {
                             return o;
                         }
                     }
                     // FFVI: what a monster says after its move (AttackAfterMes:
                     // Vargas's taunts), once.
-                    if g.d.game == 6 && self.units[i].hero.is_none() && !self.units[i].ai_after.is_empty() {
+                    if matches!(g.d.game, 5 | 6) && self.units[i].hero.is_none() && !self.units[i].ai_after.is_empty() {
                         let secs = if self.units[i].ai_msg_secs > 0.0 { self.units[i].ai_msg_secs } else { 1.5 };
                         self.units[i].ai_after_said = true;
                         for w in std::mem::take(&mut self.units[i].ai_after) {
@@ -1801,7 +1934,7 @@ impl Battle {
             self.clock += dt;
             // FFVI: a scene's countdown keeps running through the fight; at
             // zero the fight ends and the field plays the countdown's script.
-            if g.d.game == 6 && !g.f.timer_held {
+            if matches!(g.d.game, 5 | 6) && !g.f.timer_held {
                 if let Some((t, _)) = g.f.timer.as_mut() {
                     *t -= dt;
                     if *t <= 0.0 {
@@ -1863,6 +1996,9 @@ impl Battle {
     /// 5 hides one in the states named; in the armour only Magitek and
     /// Items are offered (the original, Narshe).
     fn six_commands(&self, g: &Game, k: usize) -> Vec<(i32, String, bool)> {
+        if g.d.game == 5 {
+            return self.five_commands(g, k);
+        }
         let c = &g.s.party[k];
         let me = &self.units[self.hero_at(k)];
         let states: Vec<i32> = if self.mech.is_some() { vec![53] } else { vec![] };
@@ -1904,6 +2040,105 @@ impl Battle {
             out.push((id, g.d.msg(g.d.s("command", id, "mes_id_name")).to_string(), usable));
         }
         out
+    }
+    /// FFV: the job's commands and the abilities set in its free places
+    /// (jobs.rs); magic commands are greyed when no spell they cover is
+    /// known, Steal-like ones never.
+    fn five_commands(&self, g: &Game, k: usize) -> Vec<(i32, String, bool)> {
+        let c = &g.s.party[k];
+        let me = &self.units[self.hero_at(k)];
+        let mut out = Vec::new();
+        for id in c.five_commands(&g.d) {
+            let name = crate::data::strip(g.d.msg(g.d.s("command", id, "mes_id_name")));
+            let group = g.d.i("command", id, "ability_group_id");
+            let usable = if group > 0 {
+                !self.five_spells(g, k, id).is_empty() && (group == 6 || !me.has(SILENCE()))
+            } else {
+                match id {
+                    18 => !self.throwables(g).is_empty(),
+                    20 => g.s.gil > 0,
+                    44 => self.last_hero.is_some(),
+                    31 => g.s.caught > 0,
+                    _ => true,
+                }
+            };
+            out.push((id, name, usable));
+        }
+        out
+    }
+    /// FFV: the spells a magic command covers that the party knows: those
+    /// of its groups' types (`ability_group`) up to its level.
+    fn five_spells(&self, g: &Game, k: usize, cmd: i32) -> Vec<i32> {
+        let d = &g.d;
+        let lv = d.i("command", cmd, "command_lv");
+        let groups = crate::jobs::command_groups(d, cmd);
+        let mut v: Vec<i32> = g.s.party[k].known.iter().copied().filter(|&a| groups.contains(&d.i("ability", a, "ability_group_id")) && (lv == 0 || d.i("ability", a, "ability_lv") <= lv)).collect();
+        v.sort_by_key(|&a| (d.i("ability", a, "ability_lv"), d.i("ability", a, "sort_id")));
+        v.dedup();
+        v
+    }
+    /// What a chosen FFV command asks for next.
+    fn five_order(&mut self, g: &mut Game, k: usize, id: i32) -> Option<Act> {
+        let me = self.hero_at(k);
+        let group = g.d.i("command", id, "ability_group_id");
+        match id {
+            1 => self.pick_target(g, 3, None).map(Act::Attack),
+            2 | 7 => Some(Act::Defend),
+            3 => self.pick_item(g, k),
+            // Row: as FFVI's (half harm from the back).
+            5 => {
+                let u = &mut self.units[me];
+                u.six.back = !u.six.back;
+                u.x += if u.six.back { 12 } else { -12 };
+                g.s.party[k].back = u.six.back;
+                Some(Act::Nothing)
+            }
+            12 | 13 => self.pick_target(g, 3, None).map(|t| Act::Steal { target: t, mug: id == 13 }),
+            30 => self.pick_target(g, 3, None).map(Act::Catch),
+            31 if g.s.caught > 0 => self.pick_target(g, 3, None).map(Act::Release),
+            31 => None,
+            14 => self.pick_target(g, 3, None).map(Act::Jump),
+            18 => {
+                let list = self.throwables(g);
+                let c = self.pick_from_bag(g, &list)?;
+                self.pick_target(g, 3, None).map(|t| Act::Throw { content: c, target: t })
+            }
+            // Mimic: the last order any hero gave.
+            44 => self.last_hero,
+            // Dualcast (Red Magic's and the others'): two spells in a turn.
+            77 | 94..=99 => {
+                let list = self.five_spells(g, k, id);
+                let first = self.pick_list(g, k, Some((list.clone(), true)))?;
+                let second = self.pick_list(g, k, Some((list, true)))?;
+                self.twin.retain(|t| t.0 != me);
+                self.twin.push((me, me, second));
+                Some(first)
+            }
+            // White, Black, Time, Summon, Red and Blue Magic, Spellblade
+            // (MP); Sing (free).
+            _ if group > 0 => {
+                let list = self.five_spells(g, k, id);
+                let costs = g.d.i("command", id, "consume_type") == 1;
+                self.pick_list(g, k, Some((list, costs)))
+            }
+            // The rest use the command's own ability (Kick, Focus, Chakra,
+            // Scram, Smoke, Image, Gil Toss, Animals, Aim, Rapid Fire,
+            // Check, Scan, Calm, Gaia, Flirt, Dance, Mix's simple form …).
+            _ => {
+                let ab = g.d.i("command", id, "ability_id");
+                if ab <= 0 {
+                    return None;
+                }
+                let r = wide(&g.d, g.d.i("ability", ab, "battle_renge_id"));
+                let t = match r {
+                    3 | 7 => self.pick_target(g, 3, None)?,
+                    1 => self.pick_target(g, 1, Some(me))?,
+                    5 | 2 => me,
+                    _ => self.foes_up().first().copied().unwrap_or(me),
+                };
+                Some(Act::Cast { ab, target: t, level: CMD_CAST })
+            }
+        }
     }
     /// FFVI: what Shadow can throw (weapons and scrolls marked throwable).
     fn throwables(&self, g: &Game) -> Vec<(i32, i32)> {
@@ -2099,6 +2334,9 @@ impl Battle {
     }
     /// What a chosen FFVI command asks for next.
     fn six_order(&mut self, g: &mut Game, k: usize, id: i32) -> Option<Act> {
+        if g.d.game == 5 {
+            return self.five_order(g, k, id);
+        }
         let me = self.hero_at(k);
         match id {
             // Row: the hero steps to the other row at once; Defend guards.
@@ -2471,7 +2709,7 @@ impl Battle {
         let ai = g.d.i("monster", self.units[i].monster, "script_id");
         let name = g.d.s("monster_ai_script", ai, "script_name").to_lowercase();
         let script = std::fs::read(g.d.root.join("ai").join(format!("{name}.json"))).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok());
-        if g.d.game == 6 {
+        if matches!(g.d.game, 5 | 6) {
             if let Some(v) = &script {
                 if let Some(mut acts) = self.six_script(g, i, v, Ev::Turn, target) {
                     self.units[i].ai_acted = true;
@@ -2566,6 +2804,16 @@ impl Battle {
                 "IsRecevieItem" => Some((hit.item != 0 && hit.item == a(0), a(1))),
                 "IsCheckReceiveCommand" | "IsReceiveCommand" => Some((hit.kind != 0 && hit.kind == a(0), a(1))),
                 "IsCounterTypeId" => Some((hit.kind != 0 && (a(0) == 1 && hit.physical || a(0) == 2 && !hit.physical), a(1))),
+                // FFV: [mode, line] when the script's mode is n (Metamorph's
+                // shapes).
+                "IsModeSelecting" => Some((self.units[i].ai_mode == a(0), a(1))),
+                // FFV: [1 fight / 2 magic / 3 item, line] (estimated).
+                "IsCounterTypeIdAllSystemType" => Some((hit.kind != 0 && match a(0) { 1 => hit.physical, 3 => hit.item != 0, _ => !hit.physical && hit.item == 0 }, a(1))),
+                // FFV: [side, parameter, 0 = / 1 > / 2 <, value, line]; read
+                // as the monster's own HP (estimated: Byblos's 800).
+                "IsParameterValue" => Some((match a(2) { 0 => self.units[i].hp == a(3), 1 => self.units[i].hp > a(3), _ => self.units[i].hp < a(3) }, a(4))),
+                // FFV: [element, line] when struck by that element.
+                "IsRecevieAttribute" => Some((hit.el != 0 && hit.el == a(0), a(1))),
                 _ => None,
             };
             if let Some((yes, to)) = holds {
@@ -2625,7 +2873,7 @@ impl Battle {
                 // A timed move comes first once its seconds have gone by since
                 // the last one: [seconds, moves...] [0, rates...].
                 let timed = lines.iter().find(|l| l.0 == "TimerAttackAct" && self.clock - self.units[i].ai_timer >= l.1.first().copied().unwrap_or(0) as f32);
-                let turns: Vec<&(String, Vec<i32>, Vec<i32>)> = lines.iter().filter(|l| matches!(l.0.as_str(), "Act" | "LoopAct" | "ActForTarget" | "IsConditionAct") || first && matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
+                let turns: Vec<&(String, Vec<i32>, Vec<i32>)> = lines.iter().filter(|l| matches!(l.0.as_str(), "Act" | "LoopAct" | "ActForTarget" | "IsConditionAct" | "ActForConditionTarget") || first && matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
                 let opening: Vec<&&(String, Vec<i32>, Vec<i32>)> = turns.iter().filter(|l| matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
                 let line = if let Some(l) = timed {
                     self.units[i].ai_timer = self.clock;
@@ -2660,6 +2908,12 @@ impl Battle {
                         "LoopAct" | "FirstLoopAttackAct" => chosen.extend(iv.iter().map(|&ab| (ab, target))),
                         "TimerAttackAct" => chosen.extend(pick(g, &iv[1.min(iv.len())..], &rv[1.min(rv.len())..]).map(|ab| (ab, target))),
                         "ActForTarget" => chosen.push((iv.get(2).copied().unwrap_or(1), target)),
+                        // FFV: [condition, move] at a hero who has it.
+                        "ActForConditionTarget" => {
+                            if let Some(k) = self.heroes_up().into_iter().find(|&k| self.units[k].has(iv[0])) {
+                                chosen.push((iv.get(1).copied().unwrap_or(1), k));
+                            }
+                        }
                         "IsConditionAct" => {
                             let who: Vec<usize> = if iv[0] == 1 { self.heroes().collect() } else { self.foes().collect() };
                             if let Some(&k) = who.iter().find(|&&k| self.units[k].has(iv[1])) {
@@ -2683,6 +2937,10 @@ impl Battle {
                         "CounterActAttribute" | "CounterActAttributeMultiAbility" => h.el != 0 && h.el == iv[0],
                         "CounterActByForAiTypeId" => h.kind == iv[0],
                         "CounterActAnyConditionTarget" => true,
+                        // FFV's own counters.
+                        "TargetedHitAllCounterAct" | "TargetedHitAllCounterActOne" | "AllActForCounterOne" => true,
+                        "DamagedCounterActOne" => h.damaged,
+                        "CounterActRecevieAbility" | "CounterActByAbilityOne" => h.ab == iv[0],
                         _ => false,
                     })
                     .collect();
@@ -2697,7 +2955,7 @@ impl Battle {
                     // Those naming a command or an ability put it first, with
                     // a rate of 0.
                     let skip = match n.as_str() {
-                        "CounterActReceiveCommand" | "CounterActByAbility" | "CounterActAttribute" | "CounterActAttributeMultiAbility" | "CounterActByForAiTypeId" => 1,
+                        "CounterActReceiveCommand" | "CounterActByAbility" | "CounterActRecevieAbility" | "CounterActByAbilityOne" | "CounterActAttribute" | "CounterActAttributeMultiAbility" | "CounterActByForAiTypeId" => 1,
                         "CounterActAnyConditionTarget" => 2,
                         _ => 0,
                     };
@@ -2781,6 +3039,8 @@ impl Battle {
     fn ai_ability(&mut self, g: &mut Game, i: usize, target: usize, ab: i32) -> Option<Act> {
         Some(match ab {
             696 if g.d.game == 6 => return None,
+            // FFV's "do nothing" is 673 (the Skip command's ability).
+            673 if g.d.game == 5 => return None,
             0 | 1 => Act::Attack(target),
             95 | 3 => {
                 // Only the weak think of running from stronger people.
@@ -2812,7 +3072,7 @@ impl Battle {
         } else {
             act
         };
-        if hero.is_some() && g.d.game == 6 && !matches!(act, Act::Nothing | Act::Flee) {
+        if hero.is_some() && matches!(g.d.game, 5 | 6) && !matches!(act, Act::Nothing | Act::Flee) {
             self.last_hero = Some(act);
         }
         // FFVI's desperation attacks: a hero below 1/8 of their HP who
@@ -2850,7 +3110,7 @@ impl Battle {
                     self.pause(g, 0.3);
                     self.banner.clear();
                     let t = if self.units[target].up() { target } else { self.foes_up().first().copied()? };
-                    let h = six_physical(&g.d, &mut g.rng, &a, &self.units[t]);
+                    let h = physical(&g.d, &mut g.rng, &a, &self.units[t]);
                     self.land(g, t, h.hits, h.dmg);
                     self.step_out(g, i, false);
                 } else {
@@ -2876,11 +3136,46 @@ impl Battle {
                         t = k;
                         self.pause(g, 0.3);
                     }
-                    let h = six_physical(&g.d, &mut g.rng, &a, &self.units[t]);
+                    let h = physical(&g.d, &mut g.rng, &a, &self.units[t]);
                     self.land(g, t, h.hits.max(1), h.dmg);
                 }
                 self.units[i].fade = 1.0;
                 self.step_out(g, i, false);
+            }
+            // FFV's Catch: a monster below 1/8 of its HP (not a boss) is
+            // taken along, one at a time (SNES rule, estimated); Release
+            // lets it use one of its `release_ability_random_group_id`
+            // moves on the foes and lets it go.
+            Act::Catch(target) => {
+                let u = &self.units[target];
+                if u.up() && !u.boss && u.hp * 8 < u.mhp.max(1) {
+                    g.s.caught = u.monster;
+                    self.units[target].gone = true;
+                    self.units[target].hp = 0;
+                    self.banner = g.d.msg("MSG_SYSTEM_050").to_string();
+                } else {
+                    let k = if u.boss { "MSG_SYSTEM_079" } else { "MSG_SYSTEM_051" };
+                    self.banner = g.d.msg(k).to_string();
+                }
+                self.pause(g, 0.9);
+                self.banner.clear();
+            }
+            Act::Release(target) => {
+                let m = std::mem::take(&mut g.s.caught);
+                let grp = g.d.i("monster", m, "release_ability_random_group_id");
+                let t = g.d.t("ability_random_group");
+                let rows: Vec<(i32, i32)> = t.ids.iter().copied().filter(|&r| t.i(r, "group_id") == grp).map(|r| (t.i(r, "ability_id"), t.i(r, "invocation_rate").max(1))).collect();
+                self.banner = crate::data::strip(g.d.msg(g.d.s("monster", m, "mes_id_name")));
+                self.pause(g, 0.6);
+                self.banner.clear();
+                if rows.is_empty() {
+                    let h = physical(&g.d, &mut g.rng, &self.units[i], &self.units[target]);
+                    self.land(g, target, h.hits, h.dmg);
+                } else {
+                    let w: Vec<i32> = rows.iter().map(|r| r.1).collect();
+                    let ab = rows[g.rng.weighted(&w)].0;
+                    self.cast(g, i, ab, target, None);
+                }
             }
             Act::Sketch(target) => {
                 // One of the two moves the monster's group gives (its
@@ -2899,7 +3194,7 @@ impl Battle {
                 let foe = self.foes_up().first().copied().unwrap_or(target);
                 let to = if ab == 1 { foe } else { target };
                 if ab == 1 {
-                    let h = six_physical(&g.d, &mut g.rng, &self.units[i], &self.units[to]);
+                    let h = physical(&g.d, &mut g.rng, &self.units[i], &self.units[to]);
                     self.land(g, to, h.hits, h.dmg);
                 } else {
                     self.cast(g, i, ab, to, None);
@@ -2967,6 +3262,9 @@ impl Battle {
                     *c -= 1;
                 }
                 self.cast(g, i, ab, target, None);
+                if hero.is_none() && g.d.game == 5 {
+                    self.blue_learn(g, ab, target);
+                }
             }
             Act::Item { content, target } => {
                 let Kind::Item(it) = g.d.kind(content) else {
@@ -2997,6 +3295,25 @@ impl Battle {
             }
         }
         None
+    }
+    /// FFV's Learn: a monster's Blue Magic (spell group 9) that reaches
+    /// a hero with Learn (the Blue Mage's own, or set) and who can still
+    /// act is learnt by the whole party, "Learned (MAGC_N)!"
+    /// (MSG_SYSTEM_057).
+    fn blue_learn(&mut self, g: &mut Game, ab: i32, target: usize) {
+        if g.d.i("ability", ab, "ability_group_id") != 9 || g.s.magic.contains(&ab) {
+            return;
+        }
+        let wide_hit = wide(&g.d, g.d.i("ability", ab, "battle_renge_id"));
+        let reached: Vec<usize> = if matches!(wide_hit, 4 | 6 | 8) { self.heroes().collect() } else { vec![target] };
+        let learner = reached.into_iter().find(|&k| self.units[k].up() && self.units[k].hero.is_some_and(|h| g.s.party[h].has_support(&g.d, crate::jobs::sup::LEARN)));
+        if learner.is_some() {
+            g.s.learn_magic(ab);
+            let name = g.d.plain_name(g.d.content_of_ability(ab));
+            self.banner = g.d.msg("MSG_SYSTEM_057").replace("(MAGC_N)", &name);
+            self.wait(g, 1.2);
+            self.banner.clear();
+        }
     }
     /// A blow's outcome on `t`: a miss, or the damage shown.
     fn land(&mut self, g: &mut Game, t: usize, hits: i32, dmg: i32) {
@@ -3325,6 +3642,8 @@ impl Battle {
                         power
                     } else if g.d.game == 6 {
                         six_magic(&g.d, &mut g.rng, &self.units[i], &self.units[t], ab, power, false)
+                    } else if g.d.game == 5 {
+                        five_magic(&g.d, &mut g.rng, &self.units[i], &self.units[t], ab, power, false)
                     } else {
                         heal_amount(&mut g.rng, self.units[i].int, power, f[3], self.units[t].luck)
                     };
@@ -3588,6 +3907,8 @@ impl Battle {
             Act::Tool { content, .. } | Act::Throw { content, .. } => g.d.plain_name(content),
             Act::Jump(_) => g.d.msg("MSG_CMD_NAME_23").to_string(),
             Act::Sketch(_) => g.d.msg("MSG_CMD_NAME_14").to_string(),
+            Act::Catch(_) => crate::data::strip(g.d.msg(g.d.s("command", 30, "mes_id_name"))),
+            Act::Release(_) => crate::data::strip(g.d.msg(g.d.s("command", 31, "mes_id_name"))),
             Act::Nothing => String::new(),
         }
     }
@@ -3639,7 +3960,8 @@ impl Battle {
         // (owner, 2026-12-23), at the pace of the step before a swing.
         self.slide_to(g, i, -10.0);
         // The first page holds the usual orders, the second defending and flight.
-        let mut sel = if g.d.game == 6 { self.mem[k].min(self.six_commands(g, k).len().saturating_sub(1)) } else { self.mem[k].min(2) };
+        let atb = matches!(g.d.game, 5 | 6);
+        let mut sel = if atb { self.mem[k].min(self.six_commands(g, k).len().saturating_sub(1)) } else { self.mem[k].min(2) };
         let mut page = 0usize;
         let can_cast = g.s.party[k].spells.iter().flatten().any(|&s| s != 0);
         // The window slides in from the left, easing in and out (anim logs:
@@ -3651,14 +3973,14 @@ impl Battle {
             let u = (slid / SLIDE_SECS).min(1.0);
             let dx = -(SLIDE_DOTS * (1.0 - u * u * (3.0 - 2.0 * u))).round() as i32;
             slid += g.dt * self.speed / 1.5;
-            let six = if g.d.game == 6 && page == 0 { self.six_commands(g, k) } else { Vec::new() };
-            let names: Vec<(String, bool)> = if page == 1 && g.d.game == 6 {
+            let six = if atb && page == 0 { self.six_commands(g, k) } else { Vec::new() };
+            let names: Vec<(String, bool)> = if page == 1 && atb {
                 // The original's second page holds Defend alone; running
                 // away is holding both shoulder buttons.
                 vec![(g.t(30), true)]
             } else if page == 1 {
                 vec![(g.t(30), true), (g.t(32), true)]
-            } else if g.d.game == 6 {
+            } else if atb {
                 six.iter().map(|c| (c.1.clone(), c.2)).collect()
             } else if self.mech.is_some() {
                 // In the armour: Magitek and items only (the original's
@@ -3701,7 +4023,7 @@ impl Battle {
                 g.auto_battle = true;
                 break None;
             }
-            if g.d.game == 6 && g.held(pad::PGUP) && g.held(pad::PGDN) {
+            if atb && g.held(pad::PGUP) && g.held(pad::PGDN) {
                 run_held += g.dt;
                 if run_held > 1.0 {
                     break Some(Act::Flee);
@@ -3723,7 +4045,7 @@ impl Battle {
                     break Some(if sel == 0 { Act::Defend } else { Act::Flee });
                 }
                 self.mem[k] = sel;
-                if g.d.game == 6 {
+                if atb {
                     if let Some(a) = self.six_order(g, k, six[sel].0) {
                         break Some(a);
                     }
@@ -4103,6 +4425,8 @@ impl Battle {
         // magicite they hold ("(CHA_N) learned (MAGC_N)!").
         let mut learnt = Vec::new();
         let ap = if g.d.game == 6 && !self.flags.contains(&11) { g.d.i("monster_party", self.formation, "get_value") } else { 0 };
+        // FFV: ABP for the job each standing member holds.
+        let abp = if g.d.game == 5 && !self.flags.contains(&11) { g.d.i("monster_party", self.formation, "get_ap") } else { 0 };
         if ap > 0 {
             for &h in &up {
                 let got = {
@@ -4115,8 +4439,41 @@ impl Battle {
                 }
             }
         }
+        let mut abp_lines: Vec<String> = Vec::new();
+        // "(CHA_N)'s job leveled up!", "Learned (MAGC_N)!", "(CHA_N)
+        // mastered (MAGC_N)!" (MSG_SYSTEM_091-093).
+        if abp > 0 {
+            for &h in &up {
+                let job = g.s.party[h].job;
+                let was = g.s.party[h].job_master(&g.d, job);
+                let got = {
+                    let (s, d) = (&mut g.s, &g.d);
+                    s.party[h].gain_abp(d, abp)
+                };
+                let name = g.s.party[h].name.clone();
+                if !got.is_empty() {
+                    abp_lines.push(crate::data::strip(&g.d.msg("MSG_SYSTEM_091").replace("(CHA_N)", &name)));
+                }
+                for c in got {
+                    abp_lines.push(crate::data::strip(&g.d.msg("MSG_SYSTEM_092").replace("(MAGC_N)", &g.d.plain_name(c))));
+                }
+                if !was && g.s.party[h].job_master(&g.d, job) {
+                    abp_lines.push(crate::data::strip(&g.d.msg("MSG_SYSTEM_093").replace("(CHA_N)", &name).replace("(MAGC_N)", &g.job_name(job))));
+                }
+            }
+        }
         self.pause(g, 0.9);
         self.share_out(g, gil, boost(exp, g.settings.exp), each, &grown);
+        if abp > 0 {
+            let head = format!("{}  {abp}", crate::data::strip(g.d.msg("MSG_SYSTEM_144")));
+            let mut lines = vec![];
+            if !abp_lines.is_empty() {
+                lines.extend(abp_lines);
+            } else {
+                lines.push(String::new());
+            }
+            self.results(g, &head, &lines);
+        }
         if ap > 0 {
             let head = format!("{}  {ap}", crate::data::strip(g.d.msg("MSG_SYSTEM_103")));
             let lines = if learnt.is_empty() { vec![String::new()] } else { learnt };

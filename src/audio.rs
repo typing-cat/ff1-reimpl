@@ -112,11 +112,17 @@ pub struct Mixer {
     pub played: u64,
     /// Sounds with this tag hold still (PauseEnvSe).
     pub hold: Option<i32>,
+    /// The tune's speed (FFV's PitchBGM and BGMテンポアップ): samples are
+    /// skipped or repeated, so it goes higher as it goes faster.
+    pub music_pitch: f32,
+    music_acc: f32,
+    old_pitch: f32,
+    music_last: (f32, f32),
 }
 
 impl Mixer {
     pub fn new(rate: u32) -> Mixer {
-        Mixer { rate, voices: vec![], music: None, music_id: 0, old: None, gain: 1.0, target: 1.0, rate_g: 0.0, stop_at_zero: false, paused: false, vol_bgm: 0.5 * crate::game::BGM_FULL, vol_se: 0.5 * crate::game::SE_FULL, played: 0, hold: None }
+        Mixer { rate, voices: vec![], music: None, music_id: 0, old: None, gain: 1.0, target: 1.0, rate_g: 0.0, stop_at_zero: false, paused: false, vol_bgm: 0.5 * crate::game::BGM_FULL, vol_se: 0.5 * crate::game::SE_FULL, played: 0, hold: None, music_pitch: 1.0, music_acc: 0.0, old_pitch: 1.0, music_last: (0.0, 0.0) }
     }
     pub fn play(&mut self, clip: Arc<Clip>, id: i32, tag: i32, looped: bool) {
         let step = ((clip.rate as u64) << 16) / self.rate as u64;
@@ -133,6 +139,14 @@ impl Mixer {
         let f = 1.0 / (secs.max(0.02) * self.rate as f32);
         self.voices.iter_mut().filter(|v| v.tag == tag).for_each(|v| v.fade = f);
     }
+    /// Plays the sounds with this tag at a pitch (FFV's PitchEnvSe 0.5:
+    /// the place's sound an octave lower).
+    pub fn pitch_se(&mut self, tag: i32, pitch: f32) {
+        let rate = self.rate as u64;
+        for v in self.voices.iter_mut().filter(|v| v.tag == tag) {
+            v.step = ((((v.clip.rate as u64) << 16) / rate) as f32 * pitch.max(0.05)) as u64;
+        }
+    }
     pub fn se_busy(&self, id: i32) -> bool {
         self.voices.iter().any(|v| !v.looped && (id == 0 || v.id == id))
     }
@@ -141,6 +155,7 @@ impl Mixer {
         self.music_id = id;
         self.played = 0;
         self.paused = false;
+        self.music_pitch = 1.0;
         self.stop_at_zero = false;
         self.gain = if fade > 0.0 { 0.0 } else { 1.0 };
         self.fade_to(1.0, fade);
@@ -149,12 +164,14 @@ impl Mixer {
     pub fn push(&mut self) {
         if let Some(m) = self.music.take() {
             self.old = Some((m, self.music_id));
+            self.old_pitch = self.music_pitch;
         }
         self.music_id = 0;
     }
     pub fn pop(&mut self) -> bool {
         let Some((m, id)) = self.old.take() else { return false };
         self.start_music(Some(m), id, 0.6);
+        self.music_pitch = self.old_pitch;
         true
     }
     pub fn fade_to(&mut self, v: f32, secs: f32) {
@@ -184,13 +201,26 @@ impl Mixer {
                     self.played += 1;
                 }
                 if let Some(m) = &mut self.music {
-                    match m.next() {
-                        Some((a, b)) => {
-                            let g = self.gain * self.vol_bgm;
-                            l = a * g;
-                            r = b * g;
+                    // At a speed other than 1, as many of the tune's samples
+                    // go by as the speed says, the last one heard.
+                    self.music_acc += self.music_pitch.clamp(0.1, 4.0);
+                    let mut end = false;
+                    while self.music_acc >= 1.0 {
+                        self.music_acc -= 1.0;
+                        match m.next() {
+                            Some(x) => self.music_last = x,
+                            None => {
+                                end = true;
+                                break;
+                            }
                         }
-                        None => self.music = None,
+                    }
+                    if end {
+                        self.music = None;
+                    } else {
+                        let g = self.gain * self.vol_bgm;
+                        l = self.music_last.0 * g;
+                        r = self.music_last.1 * g;
                     }
                 }
             }
