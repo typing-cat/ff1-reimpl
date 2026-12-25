@@ -384,6 +384,8 @@ pub struct Solid {
     v: Vec<V3>,
     n: Vec<V3>,
     uv: Vec<[f32; 2]>,
+    /// How solid each point is.
+    a: Vec<f32>,
     i: Vec<[u32; 3]>,
 }
 struct Ribbon {
@@ -539,7 +541,18 @@ fn solid(v: &Value) -> Solid {
     uv.resize(p.len(), [0.0; 2]);
     let mut nn = three("n");
     nn.resize(p.len(), [0.0, 0.0, 1.0]);
-    Solid { v: p, n: nn, uv, i }
+    Solid { a: vec![1.0; p.len()], v: p, n: nn, uv, i }
+}
+/// The mist's shape (EF_Plane_07_NY), four by four points: in the original's
+/// pictures it thins out to nothing over its outer ring, though its file no
+/// longer says so.
+fn misty(id: &str, mut s: Solid) -> Solid {
+    if id == "3323dc4657be6426" {
+        for (a, uv) in s.a.iter_mut().zip(&s.uv) {
+            *a = f32::from(uv.iter().all(|k| (0.2..0.8).contains(k)));
+        }
+    }
+    s
 }
 /// The plain shapes every copy of the original's engine carries.
 fn standard(name: &str) -> Solid {
@@ -563,12 +576,13 @@ fn standard(name: &str) -> Solid {
             }
         }
         let n = v.iter().map(|p| unit(*p)).collect();
-        return Solid { v, n, uv, i };
+        return Solid { a: vec![1.0; v.len()], v, n, uv, i };
     }
     Solid {
         v: vec![[-0.5, -0.5, 0.0], [0.5, -0.5, 0.0], [-0.5, 0.5, 0.0], [0.5, 0.5, 0.0]],
         n: vec![[0.0, 0.0, -1.0]; 4],
         uv: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]],
+        a: vec![1.0; 4],
         i: vec![[0, 3, 1], [3, 0, 2]],
     }
 }
@@ -719,7 +733,7 @@ impl Store {
         let mut shape_of = |k: &str| {
             solids
                 .entry(k.to_string())
-                .or_insert_with(|| Arc::new(if k.starts_with("std") { standard(k) } else if own[k].is_object() { solid(&own[k]) } else { solid(&shapes[k]) }))
+                .or_insert_with(|| Arc::new(if k.starts_with("std") { standard(k) } else if own[k].is_object() { solid(&own[k]) } else { misty(k, solid(&shapes[k])) }))
                 .clone()
         };
         let mats = |v: &Value| list(v).iter().map(|m| m.as_u64().map(|m| m as usize)).collect::<Vec<_>>();
@@ -1832,6 +1846,8 @@ pub struct Batch {
 /// Everything of one layer, back to front.
 #[derive(Default)]
 pub struct Scene {
+    /// It is filmed on a sheet of its own, 512 dots each way, not the screen.
+    pub sheet: bool,
     pub v: Vec<V>,
     pub tris: Vec<[u32; 3]>,
     pub batches: Vec<Batch>,
@@ -1848,7 +1864,7 @@ impl Show {
         out.v.clear();
         out.tris.clear();
         out.batches.clear();
-        let tall = if layer == 0 { 216.0 } else { 256.0 };
+        let tall = if out.sheet { 512.0 } else if layer == 0 { 216.0 } else { 256.0 };
         for c in self.casts.iter().filter(|c| c.on_layer(layer) && c.started) {
             let (first_v, first_b) = (out.v.len(), out.batches.len());
             for (i, s) in c.nodes.iter().enumerate() {
@@ -2005,7 +2021,12 @@ fn quad(out: &mut Scene, p: [[f32; 2]; 4], uv: [f32; 4], c: [f32; 4]) {
     let (x0, x1) = p.iter().fold((f32::MAX, f32::MIN), |a, q| (a.0.min(q[0]), a.1.max(q[0])));
     let (y0, y1) = p.iter().fold((f32::MAX, f32::MIN), |a, q| (a.0.min(q[1]), a.1.max(q[1])));
     let at = |x: f32, y: f32| (MIDDLE.0 + x, MIDDLE.1 - y);
-    if !(x1 - x0).is_finite() || MIDDLE.0 + x1 < -SIDE || MIDDLE.0 + x0 > 320.0 + SIDE || MIDDLE.1 - y1 > 240.0 || MIDDLE.1 - y0 < 0.0 {
+    let gone = if out.sheet {
+        x1 < -256.0 || x0 > 256.0 || y1 < -256.0 || y0 > 256.0
+    } else {
+        MIDDLE.0 + x1 < -SIDE || MIDDLE.0 + x0 > 320.0 + SIDE || MIDDLE.1 - y1 > 240.0 || MIDDLE.1 - y0 < 0.0
+    };
+    if !(x1 - x0).is_finite() || gone {
         return;
     }
     let b = out.v.len() as u32;
@@ -2068,10 +2089,10 @@ fn draw_dot(out: &mut Scene, s: &State, d: &Draw, p: &System, sheet: Option<&Til
             };
             let b = out.v.len() as u32;
             let mirror = if flip != d.flip[0] { -1.0 } else { 1.0 };
-            for (v, w) in m.v.iter().zip(&m.uv) {
+            for ((v, w), &a) in m.v.iter().zip(&m.uv).zip(&m.a) {
                 let v = [v[0] * mirror + d.pivot[0], v[1] + d.pivot[1], v[2] + d.pivot[2]];
                 let r = add(at, turn(q, each(v, z)));
-                out.v.push(V { x: MIDDLE.0 + r[0], y: MIDDLE.1 - r[1], u: uv[0] + w[0] * (uv[2] - uv[0]), v: uv[1] + w[1] * (uv[3] - uv[1]), c: col });
+                out.v.push(V { x: MIDDLE.0 + r[0], y: MIDDLE.1 - r[1], u: uv[0] + w[0] * (uv[2] - uv[0]), v: uv[1] + w[1] * (uv[3] - uv[1]), c: [col[0], col[1], col[2], col[3] * a] });
             }
             // a mirrored shape still shows the same side
             out.tris.extend(m.i.iter().map(|t| if mirror < 0.0 { [t[0] + b, t[2] + b, t[1] + b] } else { t.map(|k| k + b) }));

@@ -63,6 +63,13 @@ What the numbers do and don't say:
 By system. A finding goes here, not into the fix of something else.
 
 **1 Scene scripts**
+
+Layers over and under the map are drawn since 2026-12-25. Still open there:
+- ours shows a vertical seam where a filmed sheet repeats (FFIII map 20, column 44 of our view); the original shows none there.
+- a prewarmed effect starts thin in ours and fills over about 5 s.
+- the cost of filmed layers on the H700 isn't measured.
+- the table missing in sc_e_1030_0; the place-name box (system 10).
+
 - VI, fixed 2026-12-25: the Serpent Trench and the mine cart started their stretch
   over for ever, because area variables were lost on a map change inside the area.
 - VI: scenes aboard the airship turn, climb and bank as the original's; world, sky and

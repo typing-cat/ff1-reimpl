@@ -26,7 +26,7 @@ pub struct Opt {
 pub const O: Opt = Opt { flip: false, alpha: 256, add: false, tint: (0, 0) };
 
 #[inline]
-fn mix(d: u32, s: u32, a: u32) -> u32 {
+pub fn mix(d: u32, s: u32, a: u32) -> u32 {
     let ia = 256 - a;
     let rb = ((d & 0xff00ff) * ia + (s & 0xff00ff) * a) >> 8 & 0xff00ff;
     let g = ((d & 0xff00) * ia + (s & 0xff00) * a) >> 8 & 0xff00;

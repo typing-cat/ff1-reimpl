@@ -1053,3 +1053,12 @@ its variables 8 and 9. In ours `boss_call` in `story_fight.rs`.
   the bottom edge (54). FO: it fades, 0.3 a second. "And You" just stands there.
   Read from `EndingScrollMessageController` and its layout file. Not compared on
   screen: started out of order, the original stops at the first name.
+
+## Layers over and under the map (all games)
+Measured against the originals on FFVI maps 22-609, FFV 129-629, FFIII 15-60; code in `map.rs` (`Pane`) and `field.rs`.
+- FFVI maps have a part of their own (object kind 27, MapRange): nothing outside it shows and the camera stops at it.
+- FFVI's camera looks 16 dots above whom it follows. People stand 3, 4, 4, 2, 2, 8 dots above their tile's lower edge (FFI to FFVI).
+- Far and near layers are one kind: measured from the corner of the map's part on the 320x180 view, times the layer's follow speed; positive speeds move right and up. A repeating picture hangs from its sheet's lower edge.
+- `blend_type` 2 multiplies by the picture's colour. A mask is solid outside and open round the party: 18 dots above the tile's middle in FFVI, at the feet in FFV. The Imperial Camp's roofs open and close in 0.35 s.
+- `screen_effect` layers are effects filmed on 512x512 dots and tiled (mist, sparks). FFIII map 20, 14 samples each: mean brightness 11.3 in the original, 11.6 in ours.
+- The mist's shape fades over its outer ring: seen in the pictures, not in its file (estimated).

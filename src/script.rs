@@ -405,7 +405,7 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
                 g.f.cam_mv = None;
             } else {
                 if let Some(e) = g.f.ent(who) {
-                    (e.x, e.y, e.mv) = (x, y, None);
+                    (e.x, e.y, e.mv, e.nudge) = (x, y, None, (0.0, 0.0));
                     if (1..=3).contains(&i[2]) {
                         e.layer = i[2] as u8 - 1;
                     }
@@ -1985,7 +1985,10 @@ impl Game {
             // The cliff flashes with the ground, which the tile colour does.
             n if n.starts_with("ラストバトルの崖カラー変更") => {}
             "タイマー表示" => self.f.timer_hidden = false,
-            "魔大陸遠景１のみ表示" | "魔大陸遠景２のみ表示" => self.f.far_hidden = false,
+            n if n.contains("遠景") && (n.ends_with("のみ表示") || n.ends_with("遠景４スクロール")) => {
+                self.f.far_hidden = false;
+                self.f.far_only = "１２３４".chars().position(|c| n.contains(c)).map(|i| i as u8 + 1);
+            }
             "魔大陸遠景１フェードアウト" => self.f.far_hidden = true,
             // "Wait for a key or the tune's end": OK goes on at once.
             // The last save is offered; the scene then goes to it or to the title.
@@ -2097,7 +2100,20 @@ impl Game {
             // housekeeping of the original's engine.
             n if ["図鑑登録：", "ゲームオーバー設定：", "Entity更新状態：", "宝箱リセット：", "甲板で常時爆発：", "バトルデータ復元："].iter().any(|p| n.starts_with(p)) => {}
             "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "GPSの対象をブラックジャック号に" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
-            n if n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
+            n if n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") => {}
+            // FFV's Guardian Tree: its crown with a hole round the party takes
+            // the place of the whole one; its shadow goes.
+            "長老の木近景：マスクあり" => {
+                self.show_near(2, true);
+                self.show_near(3, false);
+            }
+            "長老の木影非表示" => self.show_near(1, false),
+            // The tents' roofs open round the party in 0.35 s, and close.
+            n if n.starts_with("帝国軍陣地マスク") => {
+                let to = if n.ends_with("なし") || n.ends_with("縮小") { 0.0 } else { 1.0 };
+                let slow = n.ends_with("拡大") || n.ends_with("縮小");
+                self.f.hole = (if slow { self.f.hole.0 } else { to }, to, 1.0 / 0.35);
+            }
             // FFV: a crystal hands out a job.
             n if n.starts_with("ジョブ開放：") => self.open_job(&n["ジョブ開放：".len()..]),
             // FFV's memories in sepia (100 uses); the "not under the black
@@ -2107,7 +2123,10 @@ impl Game {
             // Known and left out: the near layer (we draw no near
             // pictures), the path of light in the dream, Owzer's painting
             // puzzle and the like, and status effect sparkles on the map.
-            n if n.starts_with("近景１") || n.starts_with("瓦礫の塔頂上近景変更") || n == "瓦礫の塔近景１スクロール" => {}
+            "近景１：表示" | "霧を表示" => self.show_near(1, true),
+            "霧を非表示に" | "フェードアウト：霧" => self.show_near(1, false),
+            n if n.starts_with("瓦礫の塔頂上近景変更") => self.show_near(1, !n.contains("消去")),
+            n if n.starts_with("近景１") || n == "瓦礫の塔近景１スクロール" => {}
             n if n.starts_with("光の道") || n.starts_with("ギミック") || n == "状態異常エフェクト" => {}
             "屋根(開く)" => {
                 self.f.show_roof = Some(false);
@@ -2389,7 +2408,7 @@ impl Game {
             // epilogue page, the flying fortress's explosions, the Jachol
             // cave and pyramid floor gimmicks' own layers, the old man's
             // picture in Lix.
-            n if n.starts_with("チュートリアル") || n.starts_with("長老の木") || n.starts_with("エンディングオフセット") || n.starts_with("空中要塞爆発") || n.starts_with("ジャコールのギミック") || n.starts_with("ピラミッド") => {}
+            n if n.starts_with("チュートリアル") || n.starts_with("エンディングオフセット") || n.starts_with("空中要塞爆発") || n.starts_with("ジャコールのギミック") || n.starts_with("ピラミッド") => {}
             "物知り爺さん表示" | "エピローグメッセージ" | "ギルガメ抽選" => {}
             _ => return None,
         }

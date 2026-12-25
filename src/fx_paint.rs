@@ -574,7 +574,7 @@ pub fn paint(scene: &Scene, dst: &mut Img, apart: Option<&mut Vec<u32>>) {
     });
 }
 #[inline(always)]
-fn put_sheet(d: &mut u32, s: u32) {
+pub fn put_sheet(d: &mut u32, s: u32) {
     let i = 256 - ((s >> 24) + (s >> 31));
     let o = *d;
     let rb = ((o & 0xff00ff) * i >> 8) & 0xff00ff;

@@ -82,6 +82,9 @@ pub struct Ent {
     pub alpha_to: f32,
     pub alpha_step: f32,
     pub obj: Obj,
+    /// Dots right and down of its tile: some are put between two tiles, and
+    /// stay so until a scene places them anew.
+    pub nudge: (f32, f32),
     pub solid: bool,
     pub idle: f32,
     pub push: f32,
@@ -127,6 +130,7 @@ impl Ent {
             alpha: 1.0,
             alpha_to: 1.0,
             alpha_step: 1000.0,
+            nudge: (0.0, 0.0),
             obj: Obj::default(),
             solid: false,
             idle: 0.0,
@@ -353,6 +357,15 @@ pub struct Field {
     pub far_shift: (f32, f32),
     /// The far picture taken away (背景変更：黒 and the like).
     pub far_hidden: bool,
+    /// The effects that fill near pictures, and the sheets they are filmed on.
+    pub films: Vec<Option<(Show, gfx::Img)>>,
+    /// The one far picture a scene has chosen (遠景２のみ表示).
+    pub far_only: Option<u8>,
+    /// How wide the mask round the party is opened, where it heads, and how
+    /// fast (帝国軍陣地マスク).
+    pub hole: (f32, f32, f32),
+    /// Near pictures a scene has shown or taken away, in the map's order.
+    pub near: [Option<bool>; 3],
     /// Battle windows over the scene (FFVI's frozen esper).
     pub fight_windows: bool,
     /// The corner map and hint hidden during a scene (UI非表示).
@@ -417,6 +430,10 @@ fn rest_frame<'a>(s: &'a Sheet, key: &str) -> Option<&'a crate::map::Frame> {
     s.anims.get(key).or_else(|| s.anims.get("Default"))?.frames.last()
 }
 
+/// How far above their tile's lower edge people stand, by game (read off the
+/// originals' `SerialOffset`: feet 5, 4, 4, 6, 6 and 0 dots below its middle).
+/// Things stand on the edge itself.
+const FEET: [f32; 7] = [0.0, 3.0, 4.0, 4.0, 2.0, 2.0, 8.0];
 /// Scenes park people and craft just off the edge of a map until they are
 /// needed (the soldiers beside the Red Wings' deck, the airships of the world
 /// map); standing there they are not to be seen, even where the map wraps.
@@ -539,7 +556,7 @@ impl Game {
         if new {
             (0..3).for_each(|n| m.tune_water(n, None, 0));
         }
-        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, area_vars, ..Field::default() };
+        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, area_vars, hole: (1.0, 1.0, 0.0), ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
         // Still aboard the airship: the view from it from the start.
         if self.s.ride == 3 {
@@ -658,6 +675,9 @@ impl Game {
                         // Bartz by the campfire, FFVI's fallen Terra).
                         e.sheet = self.leader_sheet(0);
                     }
+                    if e.sheet.is_some() {
+                        e.nudge = o.off;
+                    }
                     e.solid = o.i("collision") != 0 || matches!(o.kind(), 6 | 17);
                     e.idle = self.rng.range(0, 100) as f32 / 40.0;
                     e.over = o.i("front") != 0;
@@ -763,6 +783,8 @@ impl Game {
         toward(&mut self.f.fade, a);
         toward(&mut self.f.wash, b);
         self.f.storm += (self.f.storm_to - self.f.storm).clamp(-dt * 2.0, dt * 2.0);
+        let h = &mut self.f.hole;
+        h.0 += (h.1 - h.0).clamp(-h.2 * dt, h.2 * dt);
         self.f.far_shift.0 += self.f.far_speed.0 * dt;
         self.f.far_shift.1 += self.f.far_speed.1 * dt;
         for l in &mut self.f.looks {
@@ -1021,10 +1043,16 @@ impl Game {
         let own = self.f.casts.iter().any(|c| c.0 == 0).then(|| self.f.ents.iter().find(|e| e.id == CAST)).flatten();
         let (x, y) = self.f.cam.unwrap_or_else(|| own.or(self.f.men.first()).map_or((0.0, 0.0), |m| (m.x, m.y)));
         let (mut cx, mut cy) = ((x * 16.0).round() as i32 + 8 - self.lo.w / 2, (y * 16.0).round() as i32 + 8 - self.lo.h / 2);
+        // FFVI looks one tile above whoever it follows (read off its camera;
+        // the other five games look straight at them).
+        if self.d.game == 6 {
+            cy -= 16;
+        }
         // The view stops at the edges of a place, and the party walks on alone.
         if let Some(m) = self.f.map.as_ref().filter(|m| !m.wrap) {
-            let stop = |c: i32, spare: i32| if spare <= 0 { spare / 2 } else { c.clamp(0, spare) };
-            (cx, cy) = (stop(cx, m.w * 16 - self.lo.w), stop(cy, m.h * 16 - self.lo.h));
+            let stop = |c: i32, from: i32, spare: i32| from * 16 + if spare <= 0 { spare / 2 } else { (c - from * 16).clamp(0, spare) };
+            let (l, t, w, h) = m.range;
+            (cx, cy) = (stop(cx, l, w * 16 - self.lo.w), stop(cy, t, h * 16 - self.lo.h));
         }
         if self.f.shake.0 > 0.0 {
             let a = self.f.shake.0;
@@ -1062,6 +1090,43 @@ impl Game {
                 e.forced = false;
             }
         }
+        self.film_near();
+    }
+    /// Films the effects that lie over the whole map as near pictures.
+    fn film_near(&mut self) {
+        let Some(m) = self.f.map.clone() else { return };
+        if !m.near.iter().any(|n| n.film > 0) {
+            return;
+        }
+        if self.f.films.is_empty() {
+            let here = fx::Spot::default();
+            let mut store = self.fx.lock().unwrap();
+            self.f.films = m
+                .near
+                .iter()
+                .map(|n| {
+                    let fx = (n.film > 0).then(|| store.get(self.d.s("mapobject", n.film, "asset_name")))??;
+                    Some((Show::new(fx, (0, here), &[(0, here)], false, self.frame as u32), gfx::Img::new(512, 512)))
+                })
+                .collect();
+        }
+        let mut films = std::mem::take(&mut self.f.films);
+        let mut scene = fx::Scene { sheet: true, ..Default::default() };
+        for (i, f) in films.iter_mut().enumerate() {
+            let (Some((show, sheet)), true) = (f, self.near_on(&m, i)) else { continue };
+            show.step(self.dt);
+            show.scene(0, &mut scene);
+            for v in &mut scene.v {
+                (v.x, v.y) = (v.x + 256.0 - fx::MIDDLE.0, v.y + 256.0 - fx::MIDDLE.1);
+            }
+            sheet.px.fill(0);
+            crate::fx_paint::paint(&scene, sheet, None);
+        }
+        self.f.films = films;
+    }
+    /// Whether one of the map's near pictures shows now.
+    fn near_on(&self, m: &crate::map::Map, i: usize) -> bool {
+        self.f.near.get(i).copied().flatten().unwrap_or(m.near[i].on)
     }
     /// The field as it looks right now, `w` by `h` dots around the same middle,
     /// with or without the party.
@@ -1590,8 +1655,8 @@ impl Game {
         let ms = (self.time * 1000.0) as u32;
         let mut lo = std::mem::replace(&mut self.lo, gfx::Img::new(0, 0));
         self.reveal_passage(&m);
-        let far = (!self.f.far_hidden).then_some(self.f.far_shift);
-        m.draw_far(&mut lo, cx, cy, self.time, self.f.rough, far);
+        let (hidden, only) = (self.f.far_hidden, self.f.far_only);
+        m.draw_far(&mut lo, cx, cy, self.time, self.f.rough, self.f.far_shift, &|p| !hidden && only.map_or(p.on, |n| n == p.n));
         let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
         let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
             None => -1,
@@ -1669,6 +1734,16 @@ impl Game {
         for e in self.f.ents.iter().filter(|e| e.on_screen()) {
             self.draw_ent(&mut lo, e, mid.0, mid.1, O);
         }
+        for (i, n) in m.near.iter().enumerate() {
+            if self.near_on(&m, i) {
+                let e = self.f.men.first().map_or((0.0, 0.0), |e| (e.x, e.y));
+                // The middle of the light goes with the feet (FFV), in FFVI 18
+                // dots over the tile's middle (measured, maps 328 and 539).
+                let up = if self.d.game == 6 { 18.0 } else { FEET[usize::from(self.d.game).min(6)] };
+                let at = (e.0 * 16.0 + 8.0 - cx as f32, e.1 * 16.0 + 8.0 - up - cy as f32);
+                m.draw_pane(&mut lo, n, cx, cy, self.time, (0.0, 0.0), Some((at, self.f.hole.0)), self.f.films.get(i).and_then(|f| Some(&f.as_ref()?.1)));
+            }
+        }
         if self.f.mono {
             crate::gfx::grey(&mut lo);
         }
@@ -1682,6 +1757,15 @@ impl Game {
             crate::gfx::stretch(&mut lo, now.0, now.1, self.f.zoom_at);
         }
         self.lo = lo;
+    }
+    /// Shows or takes away one of the map's near pictures.
+    pub fn show_near(&mut self, n: u8, on: bool) {
+        let Some(m) = &self.f.map else { return };
+        for (i, _) in m.near.iter().enumerate().filter(|x| x.1.n == n) {
+            if let Some(k) = self.f.near.get_mut(i) {
+                *k = Some(on);
+            }
+        }
     }
     /// Two sheets of blown sand pass over the picture at different speeds.
     fn draw_storm(&self, lo: &mut gfx::Img) {
@@ -1771,9 +1855,13 @@ impl Game {
                 continue;
             }
             let (mut x, mut y) = (e.x * 16.0 - cx as f32, e.y * 16.0 - cy as f32);
-            if m.world && e.obj.w > 1 {
+            if e.obj.w > 1 && e.sheet.is_some() {
                 // Castles and the like stand in the middle of the ground they cover.
                 x += (e.obj.w - 1) as f32 * 8.0;
+            }
+            (x, y) = (x + e.nudge.0, y + e.nudge.1);
+            if man || e.id < 0 || matches!(e.obj.kind(), 6 | 17) {
+                y -= FEET[usize::from(self.d.game).min(6)];
             }
             if m.wrap {
                 let (w, h) = ((m.w * 16) as f32, (m.h * 16) as f32);
