@@ -24,6 +24,8 @@
 //   head   recording started: screen size, game version info, settings
 //   f      a new frame: frame number, game time, unscaled time, delta, time scale, scene
 //   spr    a SpriteRenderer          ui  a UI Image / RawImage
+//   mesh   a MeshRenderer (battle bodies, effects drawn as meshes; texture, uv, screen box)
+//   fx     a particle system with live particles (screen box of its particles)
 //   anim   an Animator state         cam a camera
 //   gone   an object from earlier frames is no longer drawn
 //   mark   F10 marker                end recording stopped
@@ -304,6 +306,12 @@ namespace AnimLogger
                 if (img != null) Emit(img.GetInstanceID(), ImageLine(img));
             foreach (var raw in UnityEngine.Object.FindObjectsOfType<RawImage>())
                 if (raw != null) Emit(raw.GetInstanceID(), RawLine(raw));
+            // Battle bodies, effects and other pictures drawn as meshes, and
+            // particle systems (where an effect starts and how far it goes).
+            foreach (var mr in UnityEngine.Object.FindObjectsOfType<MeshRenderer>())
+                if (mr != null) Emit(mr.GetInstanceID(), MeshLine(mr));
+            foreach (var ps in UnityEngine.Object.FindObjectsOfType<ParticleSystemRenderer>())
+                if (ps != null) Emit(ps.GetInstanceID(), ParticleLine(ps));
             if (Plugin.LogAnimators.Value)
                 foreach (var a in UnityEngine.Object.FindObjectsOfType<Animator>())
                     if (a != null) Emit(a.GetInstanceID(), AnimLine(a));
@@ -349,6 +357,66 @@ namespace AnimLogger
             _sb.Append(",\"order\":").Append(Q(sr.sortingLayerName + "/" + sr.sortingOrder));
             _sb.Append(",\"layer\":").Append(go.layer);
             AppendMaterial(sr.sharedMaterial);
+            return _sb.ToString();
+        }
+
+        string MeshLine(MeshRenderer mr)
+        {
+            var go = mr.gameObject;
+            bool on = mr.enabled && go.activeInHierarchy;
+            if (!Plugin.IncludeHidden.Value && !on) return null;
+            var m = mr.sharedMaterial;
+            _sb.Clear();
+            _sb.Append("\"k\":\"mesh\",\"path\":").Append(Q(PathOf(mr.transform)));
+            if (!on) _sb.Append(",\"off\":1");
+            try
+            {
+                if (m != null && m.HasProperty("_MainTex"))
+                {
+                    var tex = m.mainTexture;
+                    if (tex != null) _sb.Append(",\"tex\":").Append(Q(tex.name));
+                    var o = m.mainTextureOffset; var sc = m.mainTextureScale;
+                    _sb.Append(",\"uv\":[").Append(F(o.x, 4)).Append(',').Append(F(o.y, 4)).Append(',').Append(F(sc.x, 4)).Append(',').Append(F(sc.y, 4)).Append(']');
+                }
+                var mf = go.GetComponent<MeshFilter>();
+                var mesh = mf != null ? mf.sharedMesh : null;
+                if (mesh != null)
+                {
+                    _sb.Append(",\"mesh\":").Append(Q(mesh.name)).Append(",\"verts\":").Append(mesh.vertexCount);
+                    var uvs = mesh.uv;
+                    if (uvs != null && uvs.Length > 0)
+                    {
+                        float x0 = 9, y0 = 9, x1 = -9, y1 = -9;
+                        foreach (var u in uvs) { x0 = Math.Min(x0, u.x); y0 = Math.Min(y0, u.y); x1 = Math.Max(x1, u.x); y1 = Math.Max(y1, u.y); }
+                        _sb.Append(",\"uvBox\":[").Append(F(x0, 4)).Append(',').Append(F(y0, 4)).Append(',').Append(F(x1, 4)).Append(',').Append(F(y1, 4)).Append(']');
+                    }
+                }
+            }
+            catch { }
+            var b = mr.bounds;
+            AppendScreenRect(b.min, b.max, CamFor(go.layer), false);
+            AppendTransform(mr.transform);
+            _sb.Append(",\"order\":").Append(Q(mr.sortingLayerName + "/" + mr.sortingOrder));
+            _sb.Append(",\"layer\":").Append(go.layer);
+            AppendMaterial(m);
+            return _sb.ToString();
+        }
+
+        string ParticleLine(ParticleSystemRenderer pr)
+        {
+            var go = pr.gameObject;
+            if (!pr.enabled || !go.activeInHierarchy) return null;
+            var ps = go.GetComponent<ParticleSystem>();
+            int n = ps != null ? ps.particleCount : 0;
+            if (n == 0) return null;
+            _sb.Clear();
+            _sb.Append("\"k\":\"fx\",\"path\":").Append(Q(PathOf(pr.transform))).Append(",\"n\":").Append(n);
+            var b = pr.bounds;
+            AppendScreenRect(b.min, b.max, CamFor(go.layer), false);
+            AppendTransform(pr.transform);
+            _sb.Append(",\"order\":").Append(Q(pr.sortingLayerName + "/" + pr.sortingOrder));
+            _sb.Append(",\"layer\":").Append(go.layer);
+            AppendMaterial(pr.sharedMaterial);
             return _sb.ToString();
         }
 

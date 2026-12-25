@@ -64,8 +64,8 @@ send() {
   i=0
   until grep -q "$tag" "$drv/out.txt" 2>/dev/null; do
     running || { echo "The game closed." >&2; tail -n +$((lines + 1)) "$drv/out.txt"; return 1; }
-    i=$((i + 1)); [ $i -gt "${LIMIT:-1800}" ] && { echo "Not done after ${LIMIT:-1800} s: $(cat "$drv/state.txt")" >&2; return 1; }
-    sleep 1
+    i=$((i + 1)); [ $i -gt $((${LIMIT:-600} * 4)) ] && { echo "Not done after ${LIMIT:-600} s: $(cat "$drv/state.txt")" >&2; return 1; }
+    sleep 0.25
   done
   tail -n +$((lines + 1)) "$drv/out.txt" | grep -v "$tag"
 }

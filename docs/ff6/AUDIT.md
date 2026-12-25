@@ -1,40 +1,8 @@
-# Audit: ours against the original FFVI (2026-12-24)
+# What ours leaves out of FFVI
 
-Each problem has a GitHub issue in typing-cat/ff1-reimpl.
+As of 2026-12-24. What is open now is in `../STATUS.md`; the fixed problems are closed issues on GitHub.
 
-## Fixed in this pass
-
-| Issue | Problem | Now |
-|---|---|---|
-| #18 | Battles took turns instead of active time | Active time with the original's gauges, fill rate and Wait mode |
-| #19 | Every hero had the same commands | Each hero's own commands and the release rules (Magitek only in the armor) |
-| #20 | No Steal or Mug | Both, with the original's messages; rare and common items |
-| #21 | No naming when heroes join | The naming screen, with defaults and the game's name ideas |
-| #22 | A lost story battle ended the game | The battle result goes to the script; revive SysCalls |
-| #23 | Sepia never switched off; no grey filter | Both work |
-| #24 | Townsfolk stood still | Walking routes |
-| #25 | Music-timed scenes didn't wait | WaitBgmTiming waits on the tune |
-| #26 | Small scene commands ignored | PauseEnvSe, BackdropColor, airship height tasks, ReadyBGM, LoadSE |
-| #27 | Shops opened by name didn't open; no Edgar discount | 26 such shops tied; price coefficients applied |
-| #28 | Countdowns stopped at the next map | They carry on; unseen ones; pause and resume |
-| #29 | No party forming; the party grew past four | Four at most; the "Please form one party." screen |
-| #30 | Monsters always used their first AI table | Turn tables in order |
-
-## Fixed in the second pass
-
-| Issue | Problem | Now |
-|---|---|---|
-| #38 | FFII–FFVI used FFI's condition numbers: Death only silenced, Break confused, Confuse did nothing | The numbers follow the loaded game (KO 5 … Confuse 12 in FFII–FFVI) |
-| #39 | Items in battle showed no effect in any game (a misspelt column) | Fixed |
-| #40 | 9999/9999 overlapped in the FFVI battle window | Room made |
-| #34 | Monster script conditions, counters, last attacks | The scripts run as the original's jump program; counters and last attacks; what is left is #41 |
-| #32 | Throw, Tools, Jump, Sketch, Slot, Mimic, Gil Toss and others greyed | Made; what is left is #42 |
-| #33 (part) | No espers | Magicite, Magic AP, learning, summons, bonuses (estimated); relics that change commands |
-| #37 (part) | Countdowns stopped in battle | They run and show there; at zero the fight ends and the field's timeout script plays |
-
-## Fixed in the third pass
-
-Every issue from the first two passes is now closed. What each one does now, and what it leaves out on purpose:
+## By system
 
 | Issue | Now | Left out, and why |
 |---|---|---|
@@ -64,22 +32,3 @@ The tables are listed in [EQUIPMENT.md](EQUIPMENT.md). Ours against them:
 - **Several Act lines in one AI table** take turns in ours (estimated; the original's code is native).
 - **Throw and Jump** hit at 1.5 × (estimated). **Magicite bonuses** follow the SNES list (estimated).
 - **The field view is 240 rows** against the original's 180. People the original keeps out of sight stay out of sight.
-
-## Checked with the self-tester
-
-`ff1 --play N --self-test out.json` (move, act, hud) after these changes:
-
-| Game | move | act | hud |
-|---|---|---|---|
-| FFVI | pass (38,49 → 38,48 in Narshe) | pass (the guards' HP 80 → 40) | pass (3 members, 3096 gil) |
-| FFI | pass | pass | pass |
-| FFII | pass | pass | pass |
-| FFIII | pass | pass | pass |
-| FFIV | pass | pass | pass |
-| FFV | pass, after a fix: the new WaitBgmTiming had waited the whole tune when no sound card plays, so the self-test ran out of time in the opening. It now uses the time since the tune began. | pass | pass |
-
-After the second pass (condition numbers, monster scripts, espers, commands) all six games pass move, act and hud again.
-
-After the third pass: see the table below the tours.
-
-Tours: two parties (forming, switching with X, places kept), openings (formation 26 with the Gale Hairpin: normal, surrounded), counters (a lone Imperial Soldier), Ramuh's summon, Magic AP and the magicite list, prologue to Narshe, naming, routes, party forming, the ATB battle (see [SCENES.md](SCENES.md)).

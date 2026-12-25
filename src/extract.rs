@@ -317,6 +317,25 @@ pub fn run_faces(game: &Path, gamedata: &Path) -> Result<(), String> {
     keep_credits(&mut x)
 }
 /// Whether the ending's staff roll texts have been copied.
+/// Battle extras: where each of the nine monster places stands, and more
+/// (battle_extra_data.json, read by FFVI's placement of monsters).
+pub fn extras_ready(out: &Path) -> bool {
+    out.join("battle/done.txt").exists()
+}
+pub fn run_extras(game: &Path, gamedata: &Path) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let mut x = begin(n, &dir, gamedata, &out)?;
+    extras(&mut x)?;
+    keep_credits(&mut x)
+}
+fn extras(x: &mut Ex) -> Result<(), String> {
+    if x.names.contains_key("battleextradata") {
+        x.texts("battleextradata", &|p| p.ends_with(".json").then(|| format!("battle/{}", p.rsplit('/').next().unwrap_or(p).to_lowercase())))?;
+    }
+    x.save("battle/done.txt", b"1")
+}
 pub fn roll_ready(out: &Path) -> bool {
     out.join("message/roll/done.txt").exists()
 }

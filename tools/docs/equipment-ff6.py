@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Writes docs/ff6/EQUIPMENT.md: FFVI's weapons, armour, relics, espers and
 items, straight from the extracted master tables (gamedata/ff6/master) and
-the English texts.  Run from app/:  python3 -I tools/ff6-equipment.py"""
+the English texts.  Run from app/:  python3 -I tools/docs/equipment-ff6.py"""
 import csv
 import glob
 import os
 import re
 import sys
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 M = os.path.join(ROOT, "gamedata", "ff6", "master")
 
 
@@ -104,7 +104,7 @@ CATEGORY = {"1": "sword", "3": "great sword", "4": "katana", "5": "knife", "6": 
 out = []
 w = out.append
 w("# FFVI: weapons, armour, relics, espers and items\n")
-w("Made by `tools/ff6-equipment.py` from the extracted master tables and the English texts; "
+w("Made by `tools/docs/equipment-ff6.py` from the extracted master tables and the English texts; "
   "run it again after a new extraction.  Numbers are the tables' own.  Columns not shown are "
   "listed in DATA-TABLES.md.\n")
 w("## How the tables fit together\n")

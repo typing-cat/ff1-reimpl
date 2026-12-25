@@ -573,7 +573,7 @@ Compared with the reference screenshots of the original (`reference/`).
 
 ## Openings, narration and new-game naming (FFII, FFIII, FFVI)
 
-Checked against the originals with the self-tester (`tools/anim-logger/drive.sh`).
+Checked against the originals with the self-tester (`tools/original/drive.sh`).
 It plays the real game and takes screenshots, every 2 s through each
 opening. Captures are kept outside the build.
 
@@ -763,6 +763,26 @@ See `docs/ff6/BATTLE.md`.
 - **Scenes.** Layer scroll speeds, the dizzy sway, Cid's health (a point every 2 s), the ride times and the staff roll's pace are estimated (see mechanics.json).
 
 
+
+## FFVI: Narshe and the Whelk, measured against the original (2026-12-24, frame logs)
+
+Both games now write the same frame log: the original's logger (tools/original) and ours (the tour command `log FILE` / `log off`). `tools/compare.py ORIGINAL OURS` rebuilds both frame by frame and prints PASS/FAIL checks in numbers. It passes 5/5 on the opening march and the Narshe exit, and 4/4 on the guards' battle and the Silver Lobo battle.
+
+- **Field walk.** The walking picture changes every 0.15 s of walking at any pace. The cycle is step-S, rest, step, rest, and the first step uses the `-S` picture. Armor sheet mo_ff6_v006_c00: WalkB [02,00], WalkB-S [01,00]. The rider stands 14 dots above the armor's foot (6 above its top), is drawn in front and is cut by 8 rows. Back view WalkB_00; sideways RideL_00/01. Armors show at full alpha on their first frame.
+- **Battle in armor.** The armors' feet are at (82,16), (92,−3), (102,−22) in the original's battle units, which is (242,100), (252,119), (262,138) on ours. The rider is 24 above the armor (uv offset 0.25: its top 24 rows), drawn in front. It stands on Idle_00 and walks on WalkL_xx; the armor stands on WalkL_01. An acting armor walks to (target.x + w + 48, target.y) in about 0.37 s, then back. The beam (EF_FF6_FireBeam_A00) starts at the armor's foot + (−11, 14 up).
+- **Monster places.** Place s gives col = (s−1)/3 and row = (s−1)%3. The base is (−40 − 35·col − 8·(row−1), 35·(1−row)). Add `monsterN_x/y_position` to get the foot (bottom-centre, y up). This fits all four measured monsters exactly, and it puts Ymir's head (place 2, offset 0,−6) at its shell's mouth (place 5, offset 0,−10).
+- **Spoils.** Window 1 holds Gil and EXP. Window 2 has the headers "EXP" and "Next Level in" with a row per member. The items page has a centred heading and lines "name : count". The original's layout is mapped to ours as x·0.6−24, y·0.6+16.
+- **One-time tiles.** An event object hidden by its script (Hide) stays spent for that map. It is not fired again until the map lays its layer out afresh. This applies to every game.
+- **Riders.** RideVehicleNPC on a scene's actors puts them in armor too, including Biggs and Wedge and the soldiers before the Whelk.
+- **Ymir.** Condition 67 is "hidden": the head is out of reach and takes no turns. The shell's script asks whether the head (place 2) is hidden (IsCondition [2, 2, 67, …]). Every ten seconds it hides the head (776: function 9, condition 67) or brings it out (738: function 11). The shell counters with Mega Volt only once its HP is below 50000. Either part's last move, 735 (SM_ERASER), takes the other with it. IsTimerJump counts again from each jump.
+- **Effect layers (FFVI).** Layer-4 parts laid on each target are drawn in front of the fighters. Slime's mud figure covers the one it hits: its centre is 30 dots above the machine's foot (measured in the original's Whelk fight, 2026-12-24).
+- **Where a machine is hit.** Effects meet a hero in armor at the rider, 24 above the armor's foot; effects the hero starts still leave from the gun port, foot + 14.
+- **Ymir's places** in the original: shell (−75,−10), head (−40,−6), exactly what the place grid gives. The head is gone from the screen while hidden.
+- **Battle scripts.** A party's `script_name` (sc_b_0011 for the Whelk) runs beside the fight, up to each SyncBattleAI: Branch and Calc on its own variables, Wait, PlaySE, Msg (a window at the bottom, with the speaker) and Hide/ShowBattleUI. A script with any other command is left alone for now (`docs/SWEEP.md` lists them).
+- **<PRESS> in messages** (all games): the text stops there until a key, then goes on in the same window.
+
+The whelk log passes 6/6 in `compare.py` (homes, rider-front, foes, beam, walk-up, on-target). `tools/sweep.py` lists, for every game, the script commands, SysCalls, AI commands and battle functions the game's data uses but the rebuild does not handle yet; it writes `docs/SWEEP.md`.
+
 ## FFV: jobs, ABP, active time and formulas (2026-12-24, FFV deep dive)
 
 - **Jobs.** Stats are the member's own plus the job's (`job.csv`). Max HP/MP = the level's base (`growth_curve` group 1, shared by everyone) × (Vitality or Magic + 32) / 32. Changing jobs swaps the stats and scales HP and MP.
@@ -775,3 +795,19 @@ See `docs/ff6/BATTLE.md`.
 - **Tune speed-up:** 1.4 (PitchBGM's own value, used for BGMテンポアップ too).
 
 See `docs/ff5/`.
+
+## Battle places, measured (2026-12-25, `tests/cases/*/first-battle`)
+
+Feet, in our dots (320 wide, 240 high), as `compare.py` prints them. The battle
+camera's height in the log differs by game; `FxQuad2` stands 2 rows above its top.
+
+| Game | Party in front, from a new game | Example formation |
+|---|---|---|
+| VI | (242,100) (252,119) (262,138): 10 right and 19 down each | party 26: (138,106) (72,124) (120,156) |
+| V | (228,73) (238,98): 10 right and 25 down each | party 5, three Nutkins: (85,106) (130,126) (47,141) |
+| IV | (252,81) (268,97), two heroes | party 5: (118,81) (60,116) (145,116) (112,151) |
+| III | (228,73) (238,98) (248,123) (258,148): 10 right and 25 down each | party 5: (88,96) (128,96) (80,136) (120,136) |
+| II | front (220,73), then (256,123) and (262,98); rows and a hero stepping up not told apart yet | party 5: (58,101) (98,101) (50,146) |
+| I | (252,80) (260,104) (268,128) (276,152): 8 right and 24 down each | party 5: (83,71) (75,106) (67,141) |
+
+VI is in the code. The others still use the old rows.

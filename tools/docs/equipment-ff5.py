@@ -3,14 +3,14 @@
 docs/ff5/DATA-TABLES.md: FFV's weapons, armour, accessories, summons
 ("espers"), items, magic, jobs and their abilities, and every master table,
 straight from the extracted master tables (gamedata/ff5/master) and the
-English texts.  Run from app/:  python3 -I tools/ff5-equipment.py"""
+English texts.  Run from app/:  python3 -I tools/docs/equipment-ff5.py"""
 import csv
 import glob
 import os
 import re
 import sys
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 M = os.path.join(ROOT, "gamedata", "ff5", "master")
 DOCS = os.path.join(ROOT, "docs", "ff5")
 
@@ -107,7 +107,7 @@ GROUP = {"1": "White", "2": "Black", "3": "Time", "4": "Spellblade", "5": "Summo
 out = []
 w = out.append
 w("# FFV equipment, magic, summons and items\n")
-w("Made by `tools/ff5-equipment.py` from the copied game data; do not edit by hand.\n")
+w("Made by `tools/docs/equipment-ff5.py` from the copied game data; do not edit by hand.\n")
 w("## How the tables fit together\n")
 w("- `content` names everything a party can own or learn: type 1 item, 2 weapon, 3 armour (shields, helmets, body armour and accessories), 4 ability (spells, songs, summons, support abilities), 7 command.")
 w("- `weapon.category_type` is the kind (the Equip Swords … supports go by it); `two_handed_flag` lets Two-Handed grip it; `back_flag` hits as hard from the back row; `throw_flag` can be thrown (Ninja).")
@@ -169,7 +169,7 @@ with open(os.path.join(DOCS, "EQUIPMENT.md"), "w", encoding="utf-8") as f:
 out = []
 w = out.append
 w("# FFV jobs and their abilities\n")
-w("Made by `tools/ff5-equipment.py`; do not edit by hand.  Stats are added to the member's own (`job.csv`); commands are `change_command_1-4` (0 a free place for a learnt ability; the Berserker's second place is empty, not free); ABP totals per level are `exp_table` type 101; each level teaches `learning` type 5's content.\n")
+w("Made by `tools/docs/equipment-ff5.py`; do not edit by hand.  Stats are added to the member's own (`job.csv`); commands are `change_command_1-4` (0 a free place for a learnt ability; the Berserker's second place is empty, not free); ABP totals per level are `exp_table` type 101; each level teaches `learning` type 5's content.\n")
 for jid in sorted(job, key=int):
     j = job[jid]
     cmds = []
@@ -190,7 +190,7 @@ with open(os.path.join(DOCS, "JOB-TABLE.md"), "w", encoding="utf-8") as f:
     f.write("\n".join(out) + "\n")
 
 # Every master table.
-out = ["# FFV data tables (master/*.csv)\n", "Made by `tools/ff5-equipment.py` from the copied game data (`gamedata/ff5/master`). Rows, and the first columns after `id`.\n", "| Table | Rows | Columns |", "|---|---:|---|"]
+out = ["# FFV data tables (master/*.csv)\n", "Made by `tools/docs/equipment-ff5.py` from the copied game data (`gamedata/ff5/master`). Rows, and the first columns after `id`.\n", "| Table | Rows | Columns |", "|---|---:|---|"]
 for p in sorted(glob.glob(os.path.join(M, "*.csv"))):
     with open(p, encoding="utf-8") as f:
         rd = csv.reader(f)

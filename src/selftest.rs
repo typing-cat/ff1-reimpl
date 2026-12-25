@@ -295,6 +295,10 @@ impl Driver for Tour {
     }
     fn frame(&mut self, g: &mut Game) -> bool {
         (g.p.hit, g.p.held) = (0, 0);
+        if crate::trace::on() {
+            let map = g.f.map.as_ref().map_or(0, |m| m.id);
+            crate::trace::frame(g.frame, g.time, g.screen, map, &g.trace_script, &g.trace_msg, g.f.fade, g.f.wash);
+        }
         self.left -= 1;
         if self.left == 0 {
             eprintln!("tour: out of time on screen {} at {:?}", g.screen, self.orders.front());
@@ -318,8 +322,13 @@ impl Driver for Tour {
         let n = |k: usize| a(k).parse::<i32>().unwrap_or(0);
         match a(0) {
             "wait" => self.wait = n(1) as u64,
+            // A frame-by-frame record of what is drawn, laid out like the
+            // original's anim logs (tools/compare.py reads both): `log FILE`
+            // starts it, `log off` ends it.
+            "log" if a(1) == "off" => crate::trace::stop(),
+            "log" => crate::trace::start(&o[1..].join(" ")),
             "shot" => {
-                let _ = save_png(Path::new(a(1)), &g.hi.px, g.hi.w as u32, g.hi.h as u32);
+                let _ = save_png(Path::new(&o[1..].join(" ")), &g.hi.px, g.hi.w as u32, g.hi.h as u32);
             }
             // Two directions can be held at once: `hold up+right 60`.
             "trace" => (self.trace, self.hold) = (true, (a(1).split('+').map(Self::button).sum(), n(2) as u64)),
@@ -348,11 +357,15 @@ impl Driver for Tour {
                 g.probe.insert("go_parties", n(1));
             }
             "slots" => println!("slot {} of {:?}", g.s.slot, g.s.slots.iter().map(|s| (s.0.clone(), s.1.map(|p| (p.map, p.x, p.y)))).collect::<Vec<_>>()),
-            // The leader made hard to fell, to watch a fight's scripts play out.
+            // The party made hard to fell, to watch a fight's scripts play out.
             "strong" => {
-                if let Some(c) = g.s.party.first_mut() {
+                for c in &mut g.s.party {
                     (c.mhp, c.hp, c.vit) = (9999, 9999, 200);
                 }
+            }
+            // Every blow fells a monster from now on, to get on with a scene.
+            "frail" => {
+                g.probe.insert("frail", 1);
             }
             // FFVI: owns magicite N and gives it to the leader.
             "esper" => {
@@ -417,9 +430,22 @@ impl Driver for Tour {
                 if g.screen != a(1) {
                     // Naming goes the self-test's way: suggested names, Done.
                     if a(2) != "quiet" && !Test::naming(g, g.frame as u64) && self.left % 15 == 0 {
-                        Test::press(g, pad::OK);
+                        // Out of a shop, and with the first hero as the party.
+                        let k = match g.screen {
+                            "shop" => pad::BACK,
+                            "formation" if g.frame % 2 == 0 => pad::MENU,
+                            _ => pad::OK,
+                        };
+                        Test::press(g, k);
                     }
-                    self.orders.push_front(o);
+                    // `until walk 3600`: gives up after so many frames.
+                    if n(2) == 1 {
+                        println!("tour: TIMED OUT waiting for {} on screen {}", a(1), g.screen);
+                    } else if n(2) > 1 {
+                        self.orders.push_front(vec!["until".into(), a(1).into(), (n(2) - 1).to_string()]);
+                    } else {
+                        self.orders.push_front(o);
+                    }
                 }
             }
             "pad" => g.p.pad_used = true,
@@ -430,7 +456,7 @@ impl Driver for Tour {
                 println!("{}: {:.2} ms on average, {top:.2} at most", a(1), l.iter().sum::<f32>() / l.len().max(1) as f32);
             }
             "gil" => g.s.gil = n(1),
-            "give" => {
+            "give" | "item" => {
                 g.s.give(n(1), n(2));
             }
             "flag" => {
@@ -438,6 +464,54 @@ impl Driver for Tour {
             }
             // Plays a scene: `scene MAP ENTRANCE AIR SCRIPT` (AIR 1: seen from the air).
             "scene" => g.jump = Some((n(1), n(2), n(3) == 1, a(4).to_string())),
+            // The same on the map the party stands on: `script NAME`.
+            "script" => g.jump = Some((0, 0, false, a(1).to_string())),
+            // Who is in the party, and at which level: `party 2:7 1:5`
+            // (character_status ids), as the original's driver does it.
+            "party" => {
+                let want: Vec<(i32, i32)> = o[1..].iter().map(|w| w.split_once(':').map_or((w.parse().unwrap_or(0), 0), |(c, l)| (c.parse().unwrap_or(0), l.parse().unwrap_or(0)))).collect();
+                let cids: Vec<i32> = want.iter().map(|w| w.0).collect();
+                g.s.take_party(&g.d, &cids);
+                for (c, w) in g.s.party.iter_mut().zip(&want) {
+                    c.raise_to(&g.d, w.1, &mut g.rng);
+                    println!("party {} {} lv{} hp{} mp{}", c.cid, c.name, c.lv, c.mhp, c.mmp);
+                }
+            }
+            "goto" => {
+                g.probe.insert("go_map", n(1) * 1000 + n(2));
+            }
+            "battle" => {
+                g.probe.insert("go_fight", n(1) * 1000 + n(2));
+            }
+            // Stands on a cell of a map: `gotocell MAP X Y [DIR]`.
+            "gotocell" => {
+                let mut s = g.s.clone();
+                (s.at.map, s.at.x, s.at.y, s.at.dir) = (n(1), n(2), n(3), if a(4).is_empty() { s.at.dir } else { crate::field::dir_of_bits(n(4)) });
+                s.events.clear();
+                g.loading = Some(Box::new(s));
+            }
+            // Sets a story flag: `setflag CAT N V` (CAT 1-4 ScenarioFlag, 5 treasure).
+            "setflag" => {
+                if n(3) != 0 {
+                    g.s.flags.insert((n(1) as u8, n(2)));
+                } else {
+                    g.s.flags.remove(&(n(1) as u8, n(2)));
+                }
+            }
+            // Waits for a screen without pressing anything, at most N frames:
+            // `await walk 600`. "battle" is any screen of a fight.
+            "await" => {
+                let there = g.screen == a(1) || a(1) == "battle" && matches!(g.screen, "command" | "target" | "result");
+                let left = if a(2).is_empty() { 1800 } else { n(2) };
+                if there {
+                    println!("tour: {} after waiting", a(1));
+                } else if left <= 0 {
+                    println!("tour: TIMED OUT waiting for {} on screen {}", a(1), g.screen);
+                } else {
+                    self.orders.push_front(vec!["await".into(), a(1).into(), (left - 1).to_string()]);
+                }
+            }
+            "say" => println!("{}", o[1..].join(" ")),
             // Plays a battle effect: number, and who does it to whom (0-4).
             "effect" => {
                 g.probe.insert("show_fx", n(1) * 10 + n(2));

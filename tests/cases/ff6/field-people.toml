@@ -1,0 +1,14 @@
+system = "field sprites"
+about = "A town street on foot: who stands where, and a hero's walking pictures"
+at = [21, 1]
+party = "2:7 1:5"
+checks = ["people", "first-alpha", "picture"]
+steps = """
+log on
+wait 0.5
+shot street
+walk right 3
+walk left 1
+shot after
+log off
+"""

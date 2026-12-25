@@ -4,7 +4,7 @@
 // deleted as soon as it is seen; write a new one for more) and answers in
 // BepInEx/driver/out.txt (one line per command done, and what it found).
 // BepInEx/driver/state.txt always says whether it is busy, the scene, the map
-// and the frame. app/tools/anim-logger/drive.sh does all this from the shell.
+// and the frame. app/tools/original/drive.sh does all this from the shell.
 //
 // Nothing happens until the first command arrives. From then on, until the
 // game closes, the game never saves (its own Save calls are turned away), so
@@ -34,6 +34,21 @@
 //   speed X             game speed (Time.timeScale), 1 = normal
 //   echo WORDS          write WORDS to out.txt (to see where a script has got to)
 //   hooks               how often the game asked each input hook so far (which way a screen reads keys)
+//   newgame [MAP POINT]  a new game from the title, no save touched, starting there
+//                        without the opening scenes
+//   party, strong, gil, item, goto, gotocell, battle, get, flags, guards: see State.cs
+//                       (put the game at any point of the story)
+//   cell X Y [Z]        put the party on a cell of the map (FieldEntity.Init, as a landing does);
+//                       Z the level (349 bottom, 249 ground, 149 upper; default: where it is)
+//   doors               write the map's doors (GotoMap): cell, where each leads
+//   flag CAT N V        set a story flag: CAT ScenarioFlag1..4, TreasureFlag1..3 or another
+//                       DataStorage category name without its k
+//   script NAME         run one of the current map's scripts by name (EventProcedure.EventRunScript)
+//   state               write the main game's state (Player, Event, Battle, Message, ChangeMap ...)
+//   until menu [S]      get past the title's first screen to its menu
+//   until battle [S]    wait until a battle runs
+//   until state NAME [S]  wait until `state` says NAME
+//   until free [S]      wait until the party can walk (state Player) for half a second
 //   quit                close the game
 using System;
 using System.Collections.Generic;
@@ -87,6 +102,7 @@ namespace AnimLogger
             Patch(h, typeof(InputSystemManager), "GetAnyKey", nameof(SysAnyPost));
             Patch(h, typeof(Last.Management.SaveSlotManager), "Save", null, nameof(NoSave));
             Patch(h, typeof(Last.Management.SaveSlotManager), "SaveSlot", null, nameof(NoSave));
+            AnimLogger.State.Init(h);
         }
 
         static void Patch(Harmony h, Type t, string name, string post, string pre = null)
@@ -271,6 +287,16 @@ namespace AnimLogger
             Begin(_todo.Dequeue());
         }
 
+        // Puts commands before the ones still waiting.
+        static void Front(params string[] lines)
+        {
+            var rest = _todo.ToArray();
+            _todo.Clear();
+            foreach (var l in lines) _todo.Enqueue(l);
+            foreach (var l in rest) _todo.Enqueue(l);
+        }
+
+
         static void Done(string how)
         {
             Out("done " + _now + (how != null ? " -> " + how : ""));
@@ -280,6 +306,11 @@ namespace AnimLogger
 
         static void Begin(string line)
         {
+            if (line == "newgame" || line.StartsWith("newgame "))
+            {
+                Front("until scene Title 60", "until menu 30", "startat " + line.Substring(7), "until started 30", "until free 30", "wait 0.5");
+                return;
+            }
             _now = line;
             _until = 0; _untilFrame = 0; _cond = null;
             var w = line.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
@@ -324,6 +355,32 @@ namespace AnimLogger
                 case "layers": _layers = a(1) == "listener" ? 1 : a(1) == "system" ? 2 : 3; Out("layers " + _layers); break;
                 case "echo": Out(rest(1)); break;
                 case "quit": Out("quitting"); Application.Quit(); break;
+                case "startat": case "party": case "strong": case "gil": case "item": case "goto": case "gotocell":
+                case "battle": case "get": case "flags": case "guards":
+                    Out(AnimLogger.State.Run(w[0].ToLowerInvariant(), w, rest));
+                    _until = Time.unscaledTime + 0.3f;
+                    break;
+                case "cell": Out(PlaceAt((int)num(1, 0), (int)num(2, 0), w.Length > 3 ? num(3, 0) : (float?)null)); break;
+                case "flag":
+                {
+                    var ds = Last.Interpreter.DataStorage.instance;
+                    if (ds == null) { Out("flag: no data storage"); break; }
+                    if (!Enum.TryParse<Last.Interpreter.DataStorage.Category>("k" + a(1), out var cat)) { Out("flag: no category " + a(1)); break; }
+                    ds.Set(cat, (int)num(2, 0), (int)num(3, 1));
+                    Out("flag " + a(1) + " " + a(2) + " = " + ds.Get(cat, (int)num(2, 0)));
+                    break;
+                }
+                case "script":
+                {
+                    var fm = UnityEngine.Object.FindObjectOfType<FieldMap>();
+                    var proc = fm != null && fm.fieldController != null ? fm.fieldController.eventHandle?.TryCast<Last.Map.EventProcedure>() : null;
+                    if (proc == null) { Out("script: no event procedure"); break; }
+                    proc.EventRunScript(a(1), null);
+                    Out("script " + a(1) + " started");
+                    break;
+                }
+                case "state": Out("state " + State()); break;
+                case "doors": Out(Doors()); break;
                 case "until":
                 {
                     var what = a(1).ToLowerInvariant();
@@ -336,6 +393,65 @@ namespace AnimLogger
                     if (what == "text") _cond = () => Texts(word).Length > 0;
                     else if (what == "scene") _cond = () => UnityEngine.SceneManagement.SceneManager.GetActiveScene().name.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
                     else if (what == "map") _cond = () => MapId() > 0 && PlayerAt() != null;
+                    else if (what == "state") _cond = () => State().IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
+                    else if (what == "started")
+                    {
+                        // New Game, and through whatever it asks first (names, a choice of heroes).
+                        if (w.Length > 2 && float.TryParse(a(2), NumberStyles.Float, Inv, out var lim6)) _deadline = Time.unscaledTime + lim6;
+                        float next = Time.unscaledTime + 1.5f;   // the menu takes no button while it fades in
+                        int named = 0;
+                        _cond = () =>
+                        {
+                            if (State() != "none") return true;
+                            if (Time.unscaledTime < next) return false;
+                            next = Time.unscaledTime + 1f;
+                            // A name box takes a real keyboard only: it is told its text is done.
+                            var box = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.InputPopup>();
+                            if (box != null && box.inputField != null && box.OnEndEdit != null)
+                            {
+                                var t = box.inputField.text;
+                                if (string.IsNullOrEmpty(t)) t = "Hero" + ++named;
+                                box.inputField.text = t;
+                                box.OnEndEdit.Invoke(t);
+                                return false;
+                            }
+                            // FFI to FFIII ask for everyone at once: names filled in, then Done.
+                            if (NameEveryone()) { Hold("menu", 0); return false; }
+                            if (Lit("No")) { Hold("left", 0); next = Time.unscaledTime + 0.4f; return false; }
+                            if (Texts("Options").Length > 0 && !Lit("New Game")) { Hold("down", 0); next = Time.unscaledTime + 0.4f; }
+                            else Hold("action", 0);
+                            return false;
+                        };
+                    }
+                    else if (what == "menu")
+                    {
+                        // The title's menu: past "PRESS ANY BUTTON", with the pointing hand up.
+                        if (w.Length > 2 && float.TryParse(a(2), NumberStyles.Float, Inv, out var lim5)) _deadline = Time.unscaledTime + lim5;
+                        float again = 0, up = -1;
+                        _cond = () =>
+                        {
+                            if (Texts("PRESS ANY").Length > 0 && Time.unscaledTime >= again) { again = Time.unscaledTime + 1.5f; Hold("left", 0); }
+                            if (Texts("New Game").Length == 0) { up = -1; return false; }
+                            if (up < 0) up = Time.unscaledTime;
+                            return Time.unscaledTime - up >= 1f;
+                        };
+                    }
+                    else if (what == "battle")
+                    {
+                        if (w.Length > 2 && float.TryParse(a(2), NumberStyles.Float, Inv, out var lim4)) _deadline = Time.unscaledTime + lim4;
+                        _cond = AnimLogger.State.InBattle;
+                    }
+                    else if (what == "free")
+                    {
+                        if (w.Length > 2 && float.TryParse(a(2), NumberStyles.Float, Inv, out var lim3)) _deadline = Time.unscaledTime + lim3;
+                        float since = -1;
+                        _cond = () =>
+                        {
+                            if (State() != "Player") { since = -1; return false; }
+                            if (since < 0) since = Time.unscaledTime;
+                            return Time.unscaledTime - since >= 0.5f;
+                        };
+                    }
                     else { Out("until what? " + line); _now = null; }
                     break;
                 }
@@ -344,6 +460,34 @@ namespace AnimLogger
         }
 
         // ---- what is on screen --------------------------------------------------
+        // Fills the empty names of the new-game window (each game has its own
+        // class for it, so it is reached by name). True when Done is to be pressed next.
+        static bool NameEveryone()
+        {
+            try
+            {
+                var title = UnityEngine.Object.FindObjectOfType<Last.UI.KeyInput.TitleWindowController>();
+                var win = title != null ? title.newGameController : null;
+                if (win == null || !win.gameObject.activeInHierarchy) return false;
+                var type = typeof(Last.UI.KeyInput.TitleWindowController).Assembly.GetType(win.GetIl2CppType().FullName);
+                var own = type != null ? Activator.CreateInstance(type, win.Pointer) : null;
+                var list = type?.GetProperty("SelectedDataList")?.GetValue(own) as Il2CppSystem.Collections.Generic.List<Last.Data.NewGameSelectData>;
+                if (list == null) return false;
+                for (int i = 0; i < list.Count; i++)
+                    if (string.IsNullOrEmpty(list[i].CharacterName)) list[i].CharacterName = "Hero" + (i + 1);
+                return Texts("Done").Length > 0 && Texts("Yes").Length == 0;
+            }
+            catch (Exception e) { Out("names: " + e.Message); return false; }
+        }
+
+        // Whether a menu's entry is the one pointed at: it is written in yellow.
+        static bool Lit(string word)
+        {
+            foreach (var t in UnityEngine.Object.FindObjectsOfType<UnityEngine.UI.Text>())
+                if (t != null && t.text == word && t.color.r - t.color.b > 0.3f) return true;
+            return false;
+        }
+
         static string Texts(string word)
         {
             var sb = new StringBuilder();
@@ -376,7 +520,57 @@ namespace AnimLogger
             string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
             var p = PlayerAt();
             string pos = p == null ? "no party on a map" : "party at " + p.position.x.ToString("0.##", Inv) + "," + p.position.y.ToString("0.##", Inv);
-            return "scene " + scene + " map " + MapId() + " " + pos;
+            string cell = "";
+            try
+            {
+                var fm = UnityEngine.Object.FindObjectOfType<FieldMap>();
+                if (p != null && fm != null && fm.fieldController != null) cell = " cell " + V(fm.fieldController.ConvertWorldPositionToCellPosition(p.position));
+            }
+            catch { }
+            return "scene " + scene + " map " + MapId() + " " + pos + cell + " state " + State();
+        }
+
+        // The main game's state: Player (walking), Event, Battle, Message, ChangeMap ...
+        static string State()
+        {
+            try
+            {
+                var m = Last.Management.SceneManager.Instance?.GetCurrentSubSceneManager()?.TryCast<Last.Management.SubSceneManagerMainGame>();
+                return m == null ? "none" : m.GetCurrentState().ToString();
+            }
+            catch { return "none"; }
+        }
+
+        // The map's doors: where each stands and leads.
+        static string Doors()
+        {
+            var fm = UnityEngine.Object.FindObjectOfType<FieldMap>();
+            var fc = fm != null ? fm.fieldController : null;
+            if (fc == null) return "doors: no field";
+            var sb = new StringBuilder("doors:");
+            foreach (var e in UnityEngine.Object.FindObjectsOfType<Last.Entity.Field.GotoMapEventEntity>())
+            {
+                var pg = e?.Property?.TryCast<Last.Map.PropertyGotoMap>();
+                if (pg == null) continue;
+                sb.Append("\n  cell ").Append(V(fc.ConvertWorldPositionToCellPosition(e.transform.position))).Append(" -> map ").Append(pg.MapId).Append(" point ").Append(pg.PointId).Append(' ').Append(pg.AssetGroupName).Append('/').Append(pg.AssetName);
+            }
+            return sb.ToString();
+        }
+
+        // The party onto a cell, through the entity's own Init (cell, level and
+        // layer together; a bare move leaves its cell behind for the triggers).
+        static string PlaceAt(int x, int y, float? z)
+        {
+            var fm = UnityEngine.Object.FindObjectOfType<FieldMap>();
+            var fc = fm != null ? fm.fieldController : null;
+            var pl = UnityEngine.Object.FindObjectOfType<Last.Entity.Field.FieldPlayer>();
+            if (fc == null || pl == null) return "cell: no field or party";
+            var cell = fc.ConvertWorldPositionToCellPosition(pl.transform.position);
+            var to = fc.ConvertCellPositionToWorldPosition(new Vector3(x, y, cell.z));
+            float zz = z ?? pl.transform.position.z;
+            var layer = zz > 300f ? LayerSetting.Layers.BottomLayer : zz > 200f ? LayerSetting.Layers.GroundLayer : LayerSetting.Layers.UpperLayer;
+            pl.Init(new Vector3(to.x, to.y, zz), layer, 0);
+            return "cell " + x + "," + y + " (was " + V(cell) + ") world " + V(to) + " " + layer;
         }
 
         static string V(Vector3 v) => v.x.ToString("0.###", Inv) + "," + v.y.ToString("0.###", Inv) + "," + v.z.ToString("0.###", Inv);

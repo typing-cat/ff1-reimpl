@@ -1,5 +1,3 @@
-This build contains the original game's own files, for the private use of the person who owns the game, on their own computer. It must not be shared or published.
-
 # Final Fantasy Pixel Remaster I–VI — rebuilt for small Linux handhelds
 
 A rebuild of the six FINAL FANTASY Pixel Remaster games in Rust, on one shared
@@ -8,7 +6,8 @@ devices such as the H700 (4× Cortex-A53, Mali-G31, 1 GB RAM). The program
 itself has no game files in it. On first start its built-in extractor looks
 for every Pixel Remaster game installed through Steam and copies what each one
 needs (pictures, maps, scripts, text, sound, music, water and battle effects)
-from your own copies into the `gamedata/` folder next to it. Only one game is
+from your own copies into the `gamedata/` folder next to it. That folder is for
+your own use: never share or publish it. Only one game is
 loaded at a time, so memory use stays the same however many are installed.
 
 When more than one game has been copied, the first screen shows them as a
@@ -16,34 +15,23 @@ carousel of title logos alone on a plain white page: left and right turn it, OK 
 middle. Only games whose files were fully copied are shown. Back (B) on a game's title
 screen returns to that choice.
 
-What works in each game so far: FINAL FANTASY I is complete. FINAL FANTASY II
-to VI start a new game with their own heroes and play their story scenes,
-maps, events, people, music, sounds and fights on the shared engine:
+## Where it stands
 
-- FFII: the opening battle, Altair and the rebels' hideout, naming.
-- FFIII: the Altar Cave start, naming, battles.
-- FFIV: the Red Wings opening, Castle Baron with Cecil's room (resting there
-  moves the story on), the guards and the jail.
-- FFV: the opening with the meteor, King Tycoon and the wind drake. Bartz rides
-  Boko to the meteor and goes into the crater. The job system is there: the
-  crystals hand out jobs, won fights give ABP, job levels teach abilities, and
-  the Jobs and Abilities menus change jobs and set abilities. Battles run on
-  active time, with each job's own commands (Steal, Jump, White Magic, Catch
-  …). Spells are known by the whole party, and the Blue Mage learns monsters'
-  Blue Magic. `docs/ff5/` describes the original FFV in full.
-- FFVI: the prologue, the march on Narshe and the town. Terra, Biggs and Wedge
-  keep to the street in their Magitek armor and meet each guard ambush, then
-  fight from the armor with its Magitek attacks. FFVI's damage, magic and
-  hit rules are its own. Battles run on active time with the original's
-  gauges. Each hero has their own commands (Locke's Steal, Cyan's Bushido …).
-  Heroes are named as they join, and at most four travel together, picked on
-  the "Please form one party." screen. Townsfolk walk their routes, shops
-  opened by scenes work (Edgar leading halves Figaro's prices), and countdowns
-  carry on from map to map. `docs/ff6/` describes the original FFVI in full and
-  what ours still lacks.
+This is unfinished. FINAL FANTASY I is mostly complete. The other five start,
+play their openings, maps, scenes and fights, and still have many bugs:
 
-Some systems only certain games have are still being built: FFII's growth by
-use and keywords, FFIII's jobs and FFIV's active-time battles. See `MECHANICS.md`. Requests in progress are tracked in `REQUESTS.md`.
+- **FFVI** has active-time battles, each hero's own commands and its own damage
+  rules. Known faults: the world map's sea is black, chocobos aren't drawn
+  under their riders, and some story commands do nothing yet.
+- **FFV** has its jobs, ABP, abilities and active-time battles.
+- **FFIV** lacks its active-time battles, **FFIII** its jobs, and **FFII** its
+  growth by use and its keywords.
+- Outside FFVI, monsters and heroes stand a little off the original's places in
+  battle.
+
+Work goes game by game from VI back to I, one system at a time, each checked
+against the original running beside it. [docs/STATUS.md](docs/STATUS.md) says
+where each game stands, and [docs/GUIDE.md](docs/GUIDE.md) how the rest gets done.
 
 Long story scenes can be skipped where the original allows it (FFV's opening,
 FFVI's prologue and march on Narshe). While a "Skip" sign shows, press the
@@ -82,7 +70,7 @@ On Windows, run `ff1.exe` with `SDL2.dll` beside it (the Windows download
 comes with both). It looks for the games in Steam's own folders, including
 libraries on other drives, and keeps `gamedata/` and `saves/` next to itself.
 
-Downloads: `ff1-aarch64` (ARM64 Linux handhelds), `ff1-x86_64` (Linux PCs),
+[Downloads](https://github.com/typing-cat/ff1-reimpl/releases): `ff1-aarch64` (ARM64 Linux handhelds), `ff1-x86_64` (Linux PCs),
 `ff1-windows-x86_64.zip` (Windows 10 or newer).
 
 ## Controls
@@ -114,36 +102,25 @@ at save points.
 
     cargo build --release
 
-For ARM64 handhelds from a PC (needs `rustup target add
-aarch64-unknown-linux-gnu` and a linker for that system, e.g. Zig):
+The programs of a release, from a Linux PC:
 
-    CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=<aarch64 cc> \
-        cargo build --release --target aarch64-unknown-linux-gnu
+    tools/cross/build.sh linux
+    tools/cross/build.sh arm
+    tools/cross/build.sh windows
 
-Ready-made programs are in `dist/` (`ff1-x86_64`, `ff1-aarch64`). The ARM
-one links against glibc 2.17 or newer.
+The ARM program needs glibc 2.17 or newer. Ready-made programs are on the
+[releases page](https://github.com/typing-cat/ff1-reimpl/releases).
 
 ## Checking it
 
-- `FF1_TOUR=<file> ff1` plays back a list of button presses and saves pictures
-  of the screens on the way (see `Tour` in `src/selftest.rs`). `until walk`
-  presses OK through the story and the naming screens until the party can
-  walk; `where` prints the map, place, vehicle and layer; `flag fight N 0`
-  starts monster party N's battle.
-- `FF1_TRACE=1` prints the story scripts as they run, any script order the
-  rebuild doesn't handle yet, and each fight.
-- `ff1 --screenshot shot.png` starts the game, runs about two seconds and
-  saves a picture.
-- `--play N` with these picks the game (FFI when left out).
-- `ff1 --list <bundle file>` lists what is inside one of the games' bundles.
 - `ff1 --play N --self-test result.json` plays by itself: starts a new game,
   gets through the opening and naming, walks, fights a battle and checks the
-  menu shows the real numbers. It never saves. All six games pass.
-
-- `tools/anim-logger/` is a BepInEx plugin for the *original* game. It logs,
-  frame by frame, where every sprite and menu picture is drawn and how
-  (timing, scale, colour, shader), so animations can be matched exactly. See
-  its README. The rebuild doesn't use it.
+  menu shows the real numbers. It never saves.
+- `ff1 --screenshot shot.png` starts the game, runs about two seconds and
+  saves a picture. `ff1 --list <bundle file>` lists what is inside one of the
+  games' bundles.
+- Everything else (batch checks, side-by-side comparison with the original) is
+  in `tools/README.md`.
 
 How the rules work, with where each one comes from, is in `MECHANICS.md`
 and `mechanics.json`. The original files used are listed in `CREDITS.md`.

@@ -1,0 +1,13 @@
+system = "battle layout"
+about = "Three ordinary heroes against monster_party 26: everyone's feet where the fight begins"
+at = [21, 1]
+party = "5:7 2:7 12:8"
+checks = ["foes", "party"]
+steps = """
+log on
+battle 26
+until battle 20
+wait 5
+shot start
+log off
+"""

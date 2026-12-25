@@ -1936,6 +1936,105 @@
    "unit": "value",
    "source": "the script's 16 branches",
    "estimated": true
+  },
+  {
+   "name": "FFVI field walk picture time",
+   "group": "field (FFVI)",
+   "value": 0.15,
+   "unit": "s per picture",
+   "source": "anim logs of the original, opening march and Narshe exit (compare.py walk-step)"
+  },
+  {
+   "name": "FFVI field rider height",
+   "group": "field (FFVI)",
+   "value": 14,
+   "unit": "dots above the armor's foot, cut by 8 rows",
+   "source": "anim logs of the original"
+  },
+  {
+   "name": "FFVI battle armor feet",
+   "group": "battle (FFVI)",
+   "value": "(242,100) (252,119) (262,138)",
+   "unit": "dots on ours",
+   "source": "anim logs of the original, Narshe guards (original pos (82,16) (92,-3) (102,-22))"
+  },
+  {
+   "name": "FFVI battle rider",
+   "group": "battle (FFVI)",
+   "value": "24 above the armor, top 24 rows, in front",
+   "unit": "rule",
+   "source": "anim logs of the original (mesh uv offset 0.25)"
+  },
+  {
+   "name": "FFVI armor walk to target",
+   "group": "battle (FFVI)",
+   "value": "target.x + w + 48, about 0.37 s",
+   "unit": "rule",
+   "source": "anim logs of the original"
+  },
+  {
+   "name": "FFVI Magitek beam start",
+   "group": "battle (FFVI)",
+   "value": "armor foot + (-11, 14 up)",
+   "unit": "dots",
+   "source": "anim logs of the original (EF_FF6_FireBeam_A00)"
+  },
+  {
+   "name": "FFVI monster place grid",
+   "group": "battle (FFVI)",
+   "value": "base (-40-35*col-8*(row-1), 35*(1-row)) + monsterN_x/y_position",
+   "unit": "battle units, foot, y up",
+   "source": "fitted exactly to four measured monsters (Narshe guards, Silver Lobo)"
+  },
+  {
+   "name": "FFVI hidden condition",
+   "group": "battle (FFVI)",
+   "value": 67,
+   "unit": "condition",
+   "source": "Ymir's scripts and moves 776/738 (functions 9/11 of condition 67)"
+  },
+  {
+   "name": "FFVI Ymir head toggle",
+   "group": "battle (FFVI)",
+   "value": 10,
+   "unit": "s",
+   "source": "sc_ai_100_ymir IsTimerJump 10, counted again from each jump",
+   "estimated": true
+  },
+  {
+   "name": "FFVI layer-4 parts on targets",
+   "group": "battle (FFVI)",
+   "value": "drawn in front of the fighters; Slime's centre 30 dots above its machine's foot",
+   "unit": "rule",
+   "source": "anim log of the original's Whelk fight, 2026-12-24 (compare.py on-target)"
+  },
+  {
+   "name": "FFVI target spot on a machine",
+   "group": "battle (FFVI)",
+   "value": 24,
+   "unit": "dots above the armor's foot (the rider), effects still start at foot + 14",
+   "source": "anim log of the original's Whelk fight (Slime on its target)"
+  },
+  {
+   "name": "FFVI Ymir places",
+   "group": "battle (FFVI)",
+   "value": "shell (-75,-10), head (-40,-6)",
+   "unit": "battle units, foot, y up",
+   "source": "anim log of the original's Whelk fight (MN_FF6_102/103)"
+  },
+  {
+   "name": "FFVI battle scripts",
+   "group": "battle (FFVI)",
+   "value": "monster_party.script_name runs beside the fight up to each SyncBattleAI: Branch/Calc on its own variables, Wait, PlaySE, Msg, Hide/ShowBattleUI",
+   "unit": "rule",
+   "source": "sc_b_0011 and the original's Whelk opening (six lines, panel hidden)"
+  },
+  {
+   "name": "<PRESS> in messages",
+   "group": "text (all)",
+   "value": "the text stops there until a key, then goes on in the same window",
+   "unit": "rule",
+   "source": "the original's Whelk opening (Biggs's 'Hold it!')"
   }
  ]
 }

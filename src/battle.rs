@@ -18,6 +18,27 @@ pub enum Outcome {
     Lost,
 }
 
+/// How far above its machine's foot a rider in Magitek armor sits (the
+/// original's battle meshes: the rider's `pos` is 24 above the armor's).
+const RIDER_UP: f32 = 24.0;
+
+/// One line of a battle script: its order and numbers (i, r) and words (s).
+#[derive(Clone)]
+struct Line {
+    op: String,
+    i: Vec<i32>,
+    r: Vec<f32>,
+    s: Vec<String>,
+}
+
+/// The SysCalls a battle script beside a fight may make for us to run it:
+/// those that only hide or show the windows, stop the escape button or
+/// Auto, or move the party nearer the camera.  A script with any other (the
+/// game's own checks, joining members, scenery changes) is left alone.
+const SIDE_CALLS: &[&str] = &["HideBattleUI", "ShowBattleUI", "PauseEscapeManipulate", "ResumeEscapeManipulate", "プレイヤーサイドZ値変更", "プレイヤーサイドZ値戻す", "StopAutoBattle", "RemoveAllAct"];
+/// The orders such a script may use.
+const SIDE_OPS: &[&str] = &["Nop", "Blank", "WaitToBattleStart", "BattleInteractive", "BattlePause", "ExecBattleAI", "SyncBattleAI", "Exit", "Call", "Return", "Jump", "Branch", "Calc", "Wait", "Msg", "MsgClose", "SysCall", "PlaySE", "BattleAnim"];
+
 /// Anyone in the fight.
 #[derive(Clone, Default)]
 pub struct Unit {
@@ -87,6 +108,11 @@ pub struct Unit {
     pub ai_msg_secs: f32,
     pub ai_after: Vec<String>,
     pub ai_after_said: bool,
+    /// FFVI: drawn in its shell and out of reach (condition 67, which
+    /// Ymir's shell puts on and takes off its head every ten seconds: its
+    /// moves 776 and 738, functions 9 and 11 of condition 67).  It takes no
+    /// turns and nobody can pick it, but it has not fallen.
+    pub hidden: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -121,7 +147,7 @@ impl Unit {
         self.cond.iter().any(|k| k.0 == c)
     }
     pub fn can_act(&self) -> bool {
-        self.up() && !self.has(SLEEP()) && !self.has(PARALYSIS())
+        self.up() && !self.hidden && !self.has(SLEEP()) && !self.has(PARALYSIS())
     }
     /// Sum of a lasting battle bonus.
     pub fn bonus(&self, d: &Data, what: i32) -> i32 {
@@ -609,6 +635,10 @@ pub struct Battle {
     /// `Save::armor`): the machine's own battle picture, the rider over it,
     /// and Magitek for orders.
     mech: Option<Rc<Sheet>>,
+    /// The foe the next step out heads for, and where a figure that walked
+    /// out stood (its row) before it did.
+    aim: Option<usize>,
+    walked: Vec<(usize, i32)>,
     pops: Vec<Pop>,
     digits: Digits,
     show: Option<fx::Show>,
@@ -658,6 +688,15 @@ pub struct Battle {
     cast_at: Vec<f32>,
     /// FFVI: how the fight opened (1 normal … 5 first strike).
     opening: u8,
+    /// FFVI: the battle script running beside an ordinary fight
+    /// (`monster_party.script_name`, e.g. sc_b_0011 at the Whelk): its lines,
+    /// where it stopped (at a SyncBattleAI), its own numbers, and whether it
+    /// has hidden the command windows.
+    side: Vec<Line>,
+    side_pc: usize,
+    side_vars: [i32; 16],
+    side_calls: Vec<usize>,
+    hide_ui: bool,
     /// Further moves a monster makes in the same turn (FFVI's LoopAct).
     extra: std::collections::VecDeque<(usize, Act)>,
     /// FFVI: a move made right after a hero's own (Dualcast's second
@@ -1032,19 +1071,45 @@ impl Battle {
         }
         // Squeeze very wide groups onto the small screen.
         let right = units.iter().map(|u| u.x + u.w / 2).max().unwrap_or(0);
-        if right > 218 {
+        if right > 218 && d.game != 6 {
             let from = units.iter().map(|u| u.x - u.w / 2).min().unwrap_or(0);
             let f = 214.0 / (right - from) as f32;
             for u in &mut units {
                 u.x = 4 + u.w / 2 + ((u.x - u.w / 2 - from) as f32 * f) as i32;
             }
         }
+        if d.game == 6 {
+            // FFVI places each monster from its party's own numbers: one of
+            // nine places, plus that monster's offset (x right, y up). The
+            // places form three columns 35 dots apart going left from 40
+            // dots left of the middle, rows 35 dots apart, each row 8 dots
+            // further left than the one above (fitted exactly to the
+            // original's anim logs of Narshe's guards and Silver Lobos:
+            // places 2, 4, 5 and 9). The spot is the picture's foot, in the
+            // original's battle measure (0,0 the middle, our 160,116).
+            for u in units.iter_mut() {
+                let slot = u.place as i32 + 1;
+                let (col, row) = ((slot - 1) / 3, (slot - 1) % 3);
+                let (bx, by) = (-40 - 35 * col - 8 * (row - 1), 35 * (1 - row));
+                let ox = d.i("monster_party", party, &format!("monster{slot}_x_position"));
+                let oy = d.i("monster_party", party, &format!("monster{slot}_y_position"));
+                u.x = fx::MIDDLE.0 as i32 + bx + ox;
+                u.y = fx::MIDDLE.1 as i32 - (by + oy);
+            }
+        }
         let mut sheets = Vec::new();
         for (i, c) in g.s.party.iter().enumerate() {
             let mut u = hero_unit(d, c, i);
-            // FFVI's back row stands a step further from the foes.
-            u.x = 246 + i as i32 * 8 + if d.game == 6 && c.back { 12 } else { 0 };
-            u.y = 86 + i as i32 * 24;
+            if d.game == 6 {
+                // The original's places (anim logs at Narshe: feet at 82,16,
+                // 92,-3, 102,-22 and on, 10 right and 19 down each); the back
+                // row a step further from the foes.
+                u.x = 242 + i as i32 * 10 + if c.back { 12 } else { 0 };
+                u.y = 100 + i as i32 * 19;
+            } else {
+                u.x = 246 + i as i32 * 8;
+                u.y = 86 + i as i32 * 24;
+            }
             (u.w, u.h) = (24, 30);
             units.push(u);
         }
@@ -1067,6 +1132,8 @@ impl Battle {
             // The machine's battle picture: the original names none in its
             // tables (bc_ff6_p022 is the only armour among the battle sheets).
             mech: if g.d.game == 6 && g.s.armor > 0 { g.sheets.get("bc_ff6_p022") } else { None },
+            aim: None,
+            walked: Vec::new(),
             pops: vec![],
             digits: Digits::load(&g.d.root),
             show: None,
@@ -1090,6 +1157,11 @@ impl Battle {
             desperate: false,
             cast_at: Vec::new(),
             opening: 1,
+            side: Vec::new(),
+            side_pc: 0,
+            side_vars: [0; 16],
+            side_calls: Vec::new(),
+            hide_ui: false,
             extra: Default::default(),
             twin: Vec::new(),
             auto: Vec::new(),
@@ -1112,7 +1184,7 @@ impl Battle {
         (0..self.units.len()).filter(|&i| self.units[i].hero.is_none())
     }
     pub fn foes_up(&self) -> Vec<usize> {
-        self.foes().filter(|&i| self.units[i].up()).collect()
+        self.foes().filter(|&i| self.units[i].up() && !self.units[i].hidden).collect()
     }
     pub fn heroes_up(&self) -> Vec<usize> {
         self.heroes().filter(|&i| self.units[i].up()).collect()
@@ -1174,7 +1246,7 @@ impl Battle {
             }
             let flicker = u.up() && u.blink > 0.0 && (u.blink * 24.0) as i32 % 2 == 0;
             if u.hero.is_none() {
-                let to = if u.up() { 1.0 } else { 0.0 };
+                let to = if u.up() && !u.hidden { 1.0 } else { 0.0 };
                 u.fade += (to - u.fade).clamp(-g.dt * 2.5 * self.speed, g.dt * 2.5);
                 if u.fade <= 0.0 || flicker {
                     continue;
@@ -1208,6 +1280,7 @@ impl Battle {
                     fx_paint::crumble(im, u.fade * 1.15);
                 }
                 lo.blit(dyed.as_ref().unwrap_or(p), x, u.y - p.h);
+                crate::trace::body("foe", i, &u.name, (x, u.y - p.h, p.w, p.h), u.fade, false);
             } else if let Some(s) = self.sheets.get(u.hero.unwrap()).and_then(|s| s.as_ref()) {
                 let pose = if u.has(KO()) || u.hp == 0 {
                     "Down_00"
@@ -1222,32 +1295,46 @@ impl Battle {
                 } else {
                     "Default_00"
                 };
-                // In the armour the rider sits in its seat, seated (RideL),
-                // the machine drawn over the lower part (the original, Narshe
-                // mines: 13 rows of Terra above the machine's top; the rider
-                // 16 dots up, the machine from the side, facing the foes).
+                // In the armour the machine is drawn first and the rider over
+                // it, only its top 24 rows, their foot 24 dots above the
+                // machine's (anim logs of the original at Narshe: the rider's
+                // picture is shifted a quarter down in its frame and cut off;
+                // Idle_00 standing, its walking pictures while the machine
+                // walks; the machine WalkL_01 standing).
+                let walking = pose.starts_with("WalkL_");
                 let pose = match &self.mech {
                     Some(_) if u.has(KO()) || u.hp == 0 => if s.rects.contains_key("RideL_01") { "RideL_01" } else { "Dying_00" },
-                    Some(_) if s.rects.contains_key("RideL_00") && matches!(pose, "Default_00" | "Dying_00" | "Ready_00") => "RideL_00",
+                    Some(_) if walking => pose,
+                    Some(_) if s.rects.contains_key("Idle_00") && matches!(pose, "Default_00" | "Dying_00" | "Ready_00") => "Idle_00",
                     _ => pose,
                 };
-                let lift = if self.mech.is_some() { 16 } else { 0 };
                 if let Some(&(sx, sy, w, h)) = s.rects.get(pose).or_else(|| s.rects.get("Default_00")) {
                     let x = u.x - w / 2 + u.shift as i32;
-                    lo.fill(x + 8, u.y - 3, 16, 3, 0x50000000);
                     let o = O;
-                    match dye {
-                        Some(d) => lo.part(&s.img.dyed(sx, sy, w, h, &d), 0, 0, w, h, x, u.y - h - lift, o),
-                        None => lo.part(&s.img, sx, sy, w, h, x, u.y - h - lift, o),
-                    }
                     if let Some(m) = &self.mech {
-                        if let Some(&(mx, my, mw, mh)) = m.rects.get("WalkL_00") {
+                        let k = if walking && m.rects.contains_key(pose) { pose } else { "WalkL_01" };
+                        if let Some(&(mx, my, mw, mh)) = m.rects.get(k) {
                             let x = u.x - mw / 2 + u.shift as i32;
                             match dye {
                                 Some(d) => lo.part(&m.img.dyed(mx, my, mw, mh, &d), 0, 0, mw, mh, x, u.y - mh, o),
                                 None => lo.part(&m.img, mx, my, mw, mh, x, u.y - mh, o),
                             }
+                            crate::trace::body("armor", i, k, (x, u.y - mh, mw, mh), 1.0, false);
                         }
+                        let rows = (h - 8).max(0);
+                        let top = u.y - 24 - rows;
+                        match dye {
+                            Some(d) => lo.part(&s.img.dyed(sx, sy, w, rows, &d), 0, 0, w, rows, x, top, o),
+                            None => lo.part(&s.img, sx, sy, w, rows, x, top, o),
+                        }
+                        crate::trace::body("rider", i, pose, (x, top, w, rows), 1.0, false);
+                    } else {
+                        lo.fill(x + 8, u.y - 3, 16, 3, 0x50000000);
+                        match dye {
+                            Some(d) => lo.part(&s.img.dyed(sx, sy, w, h, &d), 0, 0, w, h, x, u.y - h, o),
+                            None => lo.part(&s.img, sx, sy, w, h, x, u.y - h, o),
+                        }
+                        crate::trace::body("hero", i, pose, (x, u.y - h, w, h), 1.0, false);
                     }
                     if let Some((who, ws, n)) = &self.weapon {
                         if *who == i {
@@ -1269,7 +1356,8 @@ impl Battle {
         for m in &self.marks {
             Self::paint_layer(Some(&m.2), &mut self.scene, &mut self.sheet, 0, &mut g.lo);
         }
-        for layer in [0, 1, 3] {
+        // Layer 5: those layer-4 parts that cover their targets (fx::Cast::front).
+        for layer in [5, 0, 1, 3] {
             Self::paint_layer(self.show.as_ref(), &mut self.scene, &mut self.sheet, layer, &mut g.lo);
             for e in &self.echoes {
                 Self::paint_layer(Some(e), &mut self.scene, &mut self.sheet, layer, &mut g.lo);
@@ -1365,6 +1453,12 @@ impl Battle {
     fn play_effects(&mut self, g: &mut Game) {
         // At the usual battle speed they run at the original's own pace.
         let dt = g.dt * if g.auto_battle { 2.0 } else { self.speed / 1.5 };
+        // `frail` in a tour: any blow fells a monster, to get on with a scene.
+        if g.probe.contains_key("frail") {
+            for i in self.foes_up() {
+                self.units[i].hp = self.units[i].hp.min(1);
+            }
+        }
         // The tour can ask for any effect, to look at it.
         if let Some(v) = g.probe.remove("show_fx") {
             let (id, how) = (v / 10, v % 10);
@@ -1377,7 +1471,7 @@ impl Battle {
                 _ => (foes[0], heroes),
             };
             let spots: Vec<(usize, fx::Spot)> = at.iter().map(|&i| (i, self.spot(&g.d, i))).collect();
-            self.show = g.effect(id).map(|e| fx::Show::new(e, (by, self.spot(&g.d, by)), &spots, how == 2 || how == 4, 77));
+            self.show = g.effect(id).map(|e| fx::Show::new(e, (by, self.caster_spot(&g.d, by)), &spots, how == 2 || how == 4, 77));
         }
         g.probe.insert("fx_on", self.show.is_some() as i32);
         if self.show.as_mut().is_some_and(|s| !s.step(dt)) {
@@ -1419,11 +1513,28 @@ impl Battle {
             let f = |k: &str| d.i("monster_asset", a, k) as f32;
             (face, mouth) = ([f("face_x_position"), f("face_y_position")], [f("mouth_x_position"), f("mouth_y_position")]);
         }
-        fx::Spot { x: u.x as f32 + u.shift - fx::MIDDLE.0, y: fx::MIDDLE.1 - u.y as f32, w: u.w as f32, h: u.h as f32, face, mouth }
+        // In Magitek armor the figure stands where its rider sits, 24 above
+        // the machine's foot (the original's Slime at Ymir: its root, 6 up
+        // from the spot, is 30 above the target machine's foot).
+        let up = if u.hero.is_some() && self.mech.is_some() { RIDER_UP } else { 0.0 };
+        fx::Spot { x: u.x as f32 + u.shift - fx::MIDDLE.0, y: fx::MIDDLE.1 - u.y as f32 + up, w: u.w as f32, h: u.h as f32, face, mouth }
+    }
+    /// The spot an effect starts from when this one does it.  In Magitek
+    /// armor that is the machine's gun port, 14 dots above its foot: the
+    /// beams start there (anim logs of the original at Narshe:
+    /// EF_FF6_FireBeam_A00 at the machine's foot + (-11, +14)).  As a
+    /// target the machine is met at its foot (Ymir's Slime in the original:
+    /// its quad stands on the target machine's foot).
+    fn caster_spot(&self, d: &Data, i: usize) -> fx::Spot {
+        let mut s = self.spot(d, i);
+        if self.units[i].hero.is_some() && self.mech.is_some() {
+            s.y += 14.0 - RIDER_UP;
+        }
+        s
     }
     /// Names and health along the bottom.
     fn panel(&self, g: &mut Game) {
-        if self.spoils {
+        if self.spoils || self.hide_ui {
             return;
         }
         g.hi.window(FOES_X, WIN_Y, 162, 108);
@@ -1537,7 +1648,7 @@ impl Battle {
         let Some(e) = g.effect(fx_id) else { return };
         let spots: Vec<(usize, fx::Spot)> = at.iter().map(|&i| (i, self.spot(&g.d, i))).collect();
         let reverse = self.units[by].hero.is_none();
-        let show = fx::Show::new(e, (by, self.spot(&g.d, by)), &spots, reverse, g.frame as u32 + 1);
+        let show = fx::Show::new(e, (by, self.caster_spot(&g.d, by)), &spots, reverse, g.frame as u32 + 1);
         // Some go on with a second sound once they arrive.
         let mut second = Some(g.d.i("battle_effect_asset", fx_id, "se_asset_id_2")).filter(|s| *s > 0);
         let arrives = show.arrives();
@@ -1795,6 +1906,10 @@ impl Battle {
             })
             .collect();
         let mut queue: std::collections::VecDeque<(usize, Act)> = std::collections::VecDeque::new();
+        if g.d.game == 6 {
+            self.side = self.side_script(g);
+            self.side_pass(g);
+        }
         // Heroes whose gauge is full, waiting to be given orders.
         let mut ready: Vec<usize> = Vec::new();
         let mut since_tick = 0.0f32;
@@ -1846,6 +1961,7 @@ impl Battle {
                         }
                         self.banner.clear();
                     }
+                    self.side_pass(g);
                     if let Some(o) = self.over(g) {
                         return o;
                     }
@@ -2527,6 +2643,130 @@ impl Battle {
         }
     }
 
+    // ---- FFVI's battle scripts beside an ordinary fight ------------------------
+    /// The fight's own battle script, when every order and SysCall in it is
+    /// one we can run (SIDE_OPS, SIDE_CALLS, Branch and Calc on the script's
+    /// own numbers); otherwise none.
+    fn side_script(&self, g: &Game) -> Vec<Line> {
+        if self.flags.contains(&AUTO) {
+            return Vec::new();
+        }
+        let id = g.d.i("monster_party", self.formation, "script_name");
+        let name = g.d.s("script", id, "script_name").to_lowercase();
+        if id == 0 || name.is_empty() || name == "none" {
+            return Vec::new();
+        }
+        let Some(v) = std::fs::read(crate::games::resolve(&g.d.root.join("ai").join(format!("{name}.json")))).ok().and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok()) else { return Vec::new() };
+        let nums = |o: &serde_json::Value, k: &str| -> Vec<f64> { o[k].as_array().into_iter().flatten().map(|x| x.as_f64().unwrap_or(0.0)).collect() };
+        let mut out = Vec::new();
+        for m in v["Mnemonics"].as_array().into_iter().flatten() {
+            let o = &m["operands"];
+            let mut i: Vec<i32> = nums(o, "iValues").iter().map(|&x| x as i32).collect();
+            let mut r: Vec<f32> = nums(o, "rValues").iter().map(|&x| x as f32).collect();
+            let mut s: Vec<String> = o["sValues"].as_array().into_iter().flatten().map(|x| x.as_str().unwrap_or("").to_string()).collect();
+            i.resize(8, 0);
+            r.resize(8, 0.0);
+            s.resize(8, String::new());
+            let op = m["mnemonic"].as_str().unwrap_or("").to_string();
+            let fits = SIDE_OPS.contains(&op.as_str())
+                && (op != "SysCall" || SIDE_CALLS.contains(&s[0].as_str()))
+                && (!matches!(op.as_str(), "Branch" | "Calc") || (s[0] == "ScriptLocalVariable" && s[2] == "imm"));
+            if !fits {
+                if std::env::var_os("FF1_TOUR").is_some() {
+                    eprintln!("tour: battle script {name} left alone ({op} {})", s[0]);
+                }
+                return Vec::new();
+            }
+            out.push(Line { op, i, r, s });
+        }
+        out
+    }
+    /// Runs the battle script from where it stopped to its next SyncBattleAI
+    /// (its loop waits for the fight there): at the start and after each move.
+    /// Its numbers are 16 local ones; Branch is [number, value, line] and
+    /// Calc [number, value].
+    fn side_pass(&mut self, g: &mut Game) {
+        let mut steps = 0;
+        while self.side_pc < self.side.len() && steps < 2000 {
+            steps += 1;
+            let l = self.side[self.side_pc].clone();
+            self.side_pc += 1;
+            let var = |k: i32| (k.clamp(0, 15)) as usize;
+            match l.op.as_str() {
+                "SyncBattleAI" => return,
+                "Exit" => self.side_pc = self.side.len(),
+                "Call" => {
+                    self.side_calls.push(self.side_pc);
+                    self.side_pc = l.i[0].max(0) as usize;
+                }
+                "Return" => match self.side_calls.pop() {
+                    Some(b) => self.side_pc = b,
+                    None => self.side_pc = self.side.len(),
+                },
+                "Jump" => self.side_pc = l.i[0].max(0) as usize,
+                "Branch" => {
+                    let (a, b) = (self.side_vars[var(l.i[0])], l.i[1]);
+                    let yes = match l.s[1].as_str() {
+                        "≠" => a != b,
+                        "＜" => a < b,
+                        "≦" => a <= b,
+                        "＞" => a > b,
+                        "≧" => a >= b,
+                        _ => a == b,
+                    };
+                    if yes {
+                        self.side_pc = l.i[2].max(0) as usize;
+                    }
+                }
+                "Calc" => {
+                    let k = var(l.i[0]);
+                    self.side_vars[k] = match l.s[1].as_str() {
+                        "＋" => self.side_vars[k] + l.i[1],
+                        "－" => self.side_vars[k] - l.i[1],
+                        _ => l.i[1],
+                    };
+                }
+                "Wait" => self.pause(g, l.r[0]),
+                "PlaySE" => g.se(l.i[0]),
+                "SysCall" if l.s[0] == "HideBattleUI" => self.hide_ui = true,
+                "SysCall" if l.s[0] == "ShowBattleUI" => self.hide_ui = false,
+                "Msg" if g.d.has_msg(&l.s[0]) => self.talk(g, &l.s[0]),
+                _ => {}
+            }
+        }
+    }
+    /// A battle script's words: the field's message window, low on the
+    /// screen with the speaker's name (story_cha), over the fight; each page
+    /// waits for the button (the original at the Whelk: "Hold it!").
+    fn talk(&mut self, g: &mut Game, key: &str) {
+        let who = g.d.speaker(key).map(str::to_string);
+        let text = g.d.msg(key).to_string();
+        crate::trace::event("msg", key);
+        let at = std::mem::replace(&mut g.msg_at, 2);
+        for (p, stops) in g.pages_stops(&text) {
+            let total: usize = p.iter().map(|l| l.chars().count()).sum();
+            let mut shown = 0.0f32;
+            let mut stop = stops.iter().copied();
+            let mut wait_at = stop.next().unwrap_or(total);
+            loop {
+                self.draw(g);
+                g.draw_message_as(who.as_deref(), &p, shown as usize, false);
+                g.end_frame();
+                shown = (shown + 1.5).min(wait_at as f32);
+                if g.hit(pad::OK) {
+                    if (shown as usize) < wait_at {
+                        shown = wait_at as f32;
+                    } else if wait_at < total {
+                        wait_at = stop.next().unwrap_or(total);
+                    } else {
+                        break;
+                    }
+                }
+            }
+        }
+        g.msg_at = at;
+    }
+
     // ---- fights the story plays by itself ------------------------------------
     /// The battle script of a fight marked Auto: `monster_party.script_name`
     /// names a row of `script`, whose file lies in `ai/`.
@@ -2773,10 +3013,23 @@ impl Battle {
                 "IsCheckHp" => Some((compare(self.units[i].hp, &op, a(0)), a(1))),
                 "IsVariableComparison" => Some((compare(self.units[i].ai_vars[a(0).clamp(0, 15) as usize], &op, a(1)), a(2))),
                 "IsOnlyAlive" => Some((self.foes_up() == vec![i], a(0))),
-                "IsTimerJump" => Some((self.clock - self.units[i].ai_timer >= rv.first().copied().unwrap_or(0) as f32, a(0))),
-                // [side, who, condition, line, 1 has it / 0 hasn't]: read as
-                // about the monster itself (estimated).
-                "IsCondition" => Some((self.units[i].has(a(2)) == (a(4) == 1), a(3))),
+                // Its seconds count again from each time it jumps (Ymir's
+                // head goes in and comes out every ten seconds).
+                "IsTimerJump" => {
+                    let due = self.clock - self.units[i].ai_timer >= rv.first().copied().unwrap_or(0) as f32;
+                    if due && matches!(ev, Ev::Turn) {
+                        self.units[i].ai_timer = self.clock;
+                    }
+                    Some((due, a(0)))
+                }
+                // [side, who, condition, line, 1 has it / 0 hasn't]: side 2
+                // with who 1-9 is the monster in that place of the formation
+                // (Ymir's shell asks whether its head, place 2, is hidden);
+                // otherwise read as about the monster itself (estimated).
+                "IsCondition" => {
+                    let k = self.placed(a(0), a(1)).unwrap_or(i);
+                    Some((self.units[k].has(a(2)) == (a(4) == 1), a(3)))
+                }
                 // Weak to element n now, and struck by element n (Number 024
                 // shifts its weakness when hit).
                 "IsWeakCheck" => Some((self.units[i].weak.contains(&a(0)), a(1))),
@@ -2867,6 +3120,7 @@ impl Battle {
             Some(abs[g.rng.weighted(&rates[..n])])
         };
         let mut chosen: Vec<(i32, usize)> = Vec::new();
+        let mut named: Vec<(i32, usize)> = Vec::new();
         match ev {
             Ev::Turn => {
                 let first = !self.units[i].ai_acted;
@@ -2907,7 +3161,13 @@ impl Battle {
                     match name.as_str() {
                         "LoopAct" | "FirstLoopAttackAct" => chosen.extend(iv.iter().map(|&ab| (ab, target))),
                         "TimerAttackAct" => chosen.extend(pick(g, &iv[1.min(iv.len())..], &rv[1.min(rv.len())..]).map(|ab| (ab, target))),
-                        "ActForTarget" => chosen.push((iv.get(2).copied().unwrap_or(1), target)),
+                        // [side, place, move]: at the monster in that place of
+                        // the formation, whatever the move's own reach (Ymir's
+                        // shell at its head); else at the hero.
+                        "ActForTarget" => match self.placed(iv[0], iv[1]) {
+                            Some(k) => named.push((iv.get(2).copied().unwrap_or(1), k)),
+                            None => chosen.push((iv.get(2).copied().unwrap_or(1), target)),
+                        },
                         // FFV: [condition, move] at a hero who has it.
                         "ActForConditionTarget" => {
                             if let Some(k) = self.heroes_up().into_iter().find(|&k| self.units[k].has(iv[0])) {
@@ -2981,7 +3241,17 @@ impl Battle {
                 }
             }
         }
-        Some(chosen.into_iter().filter_map(|(ab, t)| self.ai_ability(g, i, t, ab)).collect())
+        let mut acts: Vec<Act> = chosen.into_iter().filter_map(|(ab, t)| self.ai_ability(g, i, t, ab)).collect();
+        acts.extend(named.into_iter().map(|(ab, target)| Act::Cast { ab, target, level: -1 }));
+        Some(acts)
+    }
+    /// FFVI scripts' [side, place]: the monster in that place (1-9) of the
+    /// formation, when side is 2.
+    fn placed(&self, side: i32, place: i32) -> Option<usize> {
+        if side != 2 || !(1..=9).contains(&place) {
+            return None;
+        }
+        self.foes().find(|&k| self.units[k].place == place - 1 && !self.units[k].gone && self.units[k].hp > 0)
     }
     /// What a monster's script line does after the battle so far: counters
     /// from those a hero struck, last attacks from those who fell.
@@ -3368,6 +3638,36 @@ impl Battle {
         }
     }
     fn step_out(&mut self, g: &mut Game, i: usize, out: bool) {
+        let aim = self.aim.take();
+        // In Magitek armor the machine walks up to the foe it fires at and
+        // back (anim logs of the original at Narshe: it stops where its foot
+        // is the foe's width and 48 dots right of the foe's, on the foe's
+        // row, about 0.37 s each way, stepping WalkL_00, 01, 02, 01).
+        if self.mech.is_some() && self.units[i].hero.is_some() {
+            let dest = if out { aim.map(|t| (self.units[t].x + self.units[t].w + 48, self.units[t].y)) } else { None };
+            let home = self.walked.iter().position(|w| w.0 == i);
+            let walk = match (dest, home) {
+                (Some((x, y)), _) => Some((x as f32 - self.units[i].x as f32, y)),
+                (None, Some(k)) if !out => Some((0.0, self.walked.remove(k).1)),
+                _ => None,
+            };
+            if let Some((to_x, to_y)) = walk {
+                if out {
+                    self.walked.push((i, self.units[i].y));
+                }
+                let (fx, fy) = (self.units[i].shift, self.units[i].y as f32);
+                let n = 22;
+                for k in 1..=n {
+                    let f = k as f32 / n as f32;
+                    self.units[i].shift = fx + (to_x - fx) * f;
+                    self.units[i].y = (fy + (to_y as f32 - fy) * f).round() as i32;
+                    self.units[i].pose = ["WalkL_00", "WalkL_01", "WalkL_02", "WalkL_01"][(k / 5) % 4];
+                    self.pause(g, 0.016);
+                }
+                self.units[i].pose = "Default_00";
+                return;
+            }
+        }
         let to = if !out {
             0.0
         } else if self.units[i].hero.is_some() {
@@ -3385,7 +3685,7 @@ impl Battle {
     fn attack(&mut self, g: &mut Game, i: usize, t: usize) {
         // A fallen target hands over to the next one on its side.
         let side = self.units[t].hero.is_some();
-        let t = if self.units[t].up() {
+        let t = if self.units[t].up() && !self.units[t].hidden {
             t
         } else {
             let alive = if side { self.heroes_up() } else { self.foes_up() };
@@ -3394,6 +3694,7 @@ impl Battle {
                 None => return,
             }
         };
+        self.aim = self.units[t].hero.is_none().then_some(t);
         self.step_out(g, i, true);
         let h = physical(&g.d, &mut g.rng, &self.units[i], &self.units[t]);
         let mut fx_id = g.d.constant("FIGHT_DEFAULT_EFFECT_ASSET", 124);
@@ -3507,7 +3808,7 @@ impl Battle {
     fn spark(&mut self, g: &mut Game, fx_id: i32, by: usize, t: usize) {
         g.se(g.d.i("battle_effect_asset", fx_id, "se_asset_id"));
         let Some(e) = g.effect(fx_id) else { return };
-        let show = fx::Show::new(e, (by, self.spot(&g.d, by)), &[(t, self.spot(&g.d, t))], self.units[by].hero.is_none(), g.frame as u32 + 1);
+        let show = fx::Show::new(e, (by, self.caster_spot(&g.d, by)), &[(t, self.spot(&g.d, t))], self.units[by].hero.is_none(), g.frame as u32 + 1);
         self.echoes.push(show);
     }
     fn name_condition(&mut self, g: &Game, t: usize, c: i32) {
@@ -3565,7 +3866,7 @@ impl Battle {
             4 => others.clone(),
             5 => vec![i],
             3 => {
-                if self.units[target].up() {
+                if self.units[target].up() && !self.units[target].hidden {
                     vec![target]
                 } else {
                     others.first().copied().into_iter().collect()
@@ -3576,6 +3877,7 @@ impl Battle {
         if targets.is_empty() {
             return;
         }
+        self.aim = (targets.len() == 1 && self.units[targets[0]].hero.is_none()).then(|| targets[0]);
         self.step_out(g, i, true);
         self.banner = shown.unwrap_or_else(|| g.d.ability_name(ab));
         if mine {
@@ -3675,6 +3977,20 @@ impl Battle {
                     self.units[t].st.eva = (self.units[t].st.eva - 20).max(0);
                     done = true;
                 }
+                9 if g.d.game == 6 && f[1] == 67 => {
+                    let u = &mut self.units[t];
+                    u.hidden = true;
+                    if !u.has(67) {
+                        u.cond.push((67, 0));
+                    }
+                    done = true;
+                }
+                11 if g.d.game == 6 && f[1] == 67 => {
+                    let u = &mut self.units[t];
+                    u.hidden = false;
+                    u.cond.retain(|c| c.0 != 67);
+                    done = true;
+                }
                 9 => {
                     let c = f[1];
                     let good = helpful(&g.d, ab) || ab == 0;
@@ -3768,6 +4084,19 @@ impl Battle {
                         }
                         done = true;
                     }
+                }
+                // FFVI's SM_ERASER (Ymir's last move, 735, from either part):
+                // the others of its side leave with it.
+                23 if g.d.game == 6 && g.d.s("ability", ab, "process_prog") == "SM_ERASER" => {
+                    if t != i {
+                        let u = &mut self.units[t];
+                        u.hidden = false;
+                        u.hp = 0;
+                        if !u.has(KO()) {
+                            u.cond.push((KO(), 0));
+                        }
+                    }
+                    done = true;
                 }
                 23 => {
                     let el = g.d.i("ability", ab, "attribute_id");
@@ -4403,7 +4732,16 @@ impl Battle {
             if c > 0 && rate > 0 && g.rng.range(1, 100) <= rate {
                 let n = g.d.i("monster", m, "drop_content_id1_value").max(1);
                 if g.s.give(c, n) {
-                    found.push(g.d.name(c).to_string());
+                    // FFVI lists each find with its count, alike ones once.
+                    let name = g.d.name(c).to_string();
+                    if g.d.game == 6 {
+                        match found.iter_mut().find(|f: &&mut (String, i32)| f.0 == name) {
+                            Some(f) => f.1 += n,
+                            None => found.push((name, n)),
+                        }
+                    } else {
+                        found.push((name, 0));
+                    }
                 }
             }
         }
@@ -4481,6 +4819,7 @@ impl Battle {
         }
         if !found.is_empty() {
             let t = g.t(25);
+            let found: Vec<String> = found.into_iter().map(|(n, k)| if k > 0 { format!("{n}\t{k}") } else { n }).collect();
             self.results(g, &t, &found);
         }
         for (h, before, c, n) in grown {
@@ -4507,8 +4846,12 @@ impl Battle {
     }
     /// The button that closes a window of spoils, just below it.
     fn close_hint(&self, g: &mut Game, y: i32) {
-        let t = g.t(1);
-        let x = 380 - gfx::text_w(&t);
+        self.hint(g, y, 1, 380);
+    }
+    /// A button and its word, right-aligned at `right`, `y` its top.
+    fn hint(&self, g: &mut Game, y: i32, word: i32, right: i32) {
+        let t = g.t(word);
+        let x = right - gfx::text_w(&t);
         g.hi.text(x, y + 4, &t, WHITE);
         let w = g.key_cap(Key::Ok, x, -100);
         g.key_cap(Key::Ok, x - w - 6, y);
@@ -4519,8 +4862,49 @@ impl Battle {
             self.units[i].pose = "Default_00";
         }
         let mut t = 0.0f32;
+        let six = g.d.game == 6;
         loop {
             self.draw(g);
+            if six {
+                // FFVI's own: Gil and EXP on two rows; below, each member's
+                // share and what the next level needs; "Next" under it
+                // (measured on the original's screen at Narshe, 1280x720,
+                // brought to our measure: x*0.6-24, y*0.6+16; the EXP column
+                // a little left, as our letters are wider).
+                g.hi.window(16, 62, 358, 53);
+                g.hi.window(16, 118, 358, 106);
+                let (a, b, c) = (g.t(23), g.t(24), g.t(78));
+                g.hi.text(29, 73, &a, CYAN);
+                g.hi.text_r(182, 73, &gil.to_string(), WHITE);
+                g.hi.text(29, 91, &b, CYAN);
+                g.hi.text_r(182, 91, &exp.to_string(), WHITE);
+                g.hi.text_r(196, 130, &b, CYAN);
+                g.hi.text_r(363, 130, &c, CYAN);
+                let f = ((t - 0.7) / 1.0).clamp(0.0, 1.0);
+                let got = (each as f32 * f) as i32;
+                for (k, (_, before, after, _)) in grown.iter().enumerate() {
+                    let y = 147 + k as i32 * 17;
+                    let first = before.next_exp(&g.d);
+                    let next = if got < first { first - got } else { after.next_exp(&g.d) + each - got };
+                    g.hi.text(29, y, &after.name, WHITE);
+                    g.hi.text_r(196, y, &(each - got).to_string(), WHITE);
+                    g.hi.text_r(363, y, &next.to_string(), WHITE);
+                }
+                self.hint(g, 229, 26, 372);
+                g.end_frame();
+                t += g.dt;
+                if t > 0.3 && (g.hit(pad::OK) || g.hit(pad::BACK)) {
+                    g.ok_sound();
+                    if t >= 1.7 {
+                        return;
+                    }
+                    t = 1.7;
+                }
+                if t > 20.0 {
+                    return;
+                }
+                continue;
+            }
             g.hi.window(16, 96, 372, 40);
             g.hi.window(16, 138, 372, 134);
             let (a, b, c) = (g.t(23), g.t(24), g.t(78));
@@ -4558,14 +4942,34 @@ impl Battle {
             let mut t = 0.0;
             loop {
                 self.draw(g);
-                let h = page.len() as i32 * 24 + 28;
-                g.hi.window(16, 96, 372, 40);
-                g.hi.text(30, 109, head, YELLOW);
-                g.hi.window(16, 138, 372, h);
-                for (k, l) in page.iter().enumerate() {
-                    g.label(30, 153 + k as i32 * 24, l, WHITE);
+                if g.d.game == 6 {
+                    // FFVI's: the heading in the middle of its own window,
+                    // the list below with each count after a colon
+                    // ("Potion : 1"), "Close" under it (the original at
+                    // Narshe; measured as in `share_out`).
+                    g.hi.window(16, 62, 358, 36);
+                    g.hi.text_c(195, 73, head, WHITE);
+                    let h = (page.len() as i32 * 17 + 22).max(122);
+                    g.hi.window(16, 102, 358, h);
+                    for (k, l) in page.iter().enumerate() {
+                        let (name, n) = l.split_once('\t').unwrap_or((l.as_str(), ""));
+                        let y = 113 + k as i32 * 17;
+                        g.label(29, y, name, WHITE);
+                        if !n.is_empty() {
+                            g.hi.text(166, y, &format!(": {n}"), WHITE);
+                        }
+                    }
+                    self.hint(g, 106 + h, 1, 372);
+                } else {
+                    let h = page.len() as i32 * 24 + 28;
+                    g.hi.window(16, 96, 372, 40);
+                    g.hi.text(30, 109, head, YELLOW);
+                    g.hi.window(16, 138, 372, h);
+                    for (k, l) in page.iter().enumerate() {
+                        g.label(30, 153 + k as i32 * 24, l, WHITE);
+                    }
+                    self.close_hint(g, 144 + h);
                 }
-                self.close_hint(g, 144 + h);
                 g.end_frame();
                 t += g.dt;
                 if (t > 0.3 && (g.hit(pad::OK) || g.hit(pad::BACK))) || t > 20.0 {

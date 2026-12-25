@@ -1,6 +1,6 @@
 [package]
 name = "ff1-reimpl"
-version = "0.2.0"
+version = "0.6.0"
 edition = "2021"
 description = "An asset-free rebuild of the six Final Fantasy Pixel Remaster games with a built-in extractor, for small Arm handhelds, Linux and Windows"
 publish = false
@@ -24,3 +24,11 @@ lto = "fat"
 codegen-units = 1
 panic = "unwind"
 strip = true
+
+# For test runs (tools/): nearly as fast as release, and built in seconds.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = false

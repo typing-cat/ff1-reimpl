@@ -1,6 +1,6 @@
 # FFVI: weapons, armour, relics, espers and items
 
-Made by `tools/ff6-equipment.py` from the extracted master tables and the English texts; run it again after a new extraction.  Numbers are the tables' own.  Columns not shown are listed in DATA-TABLES.md.
+Made by `tools/docs/equipment-ff6.py` from the extracted master tables and the English texts; run it again after a new extraction.  Numbers are the tables' own.  Columns not shown are listed in DATA-TABLES.md.
 
 ## How the tables fit together
 

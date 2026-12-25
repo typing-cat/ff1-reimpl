@@ -4,8 +4,8 @@
 # and BepInEx, so one build serves them all).  It also points the screenshots
 # (F6, F7) at the rebuild's reference/screenshots/<ff1..ff6>/ folder.
 #
-# Usage: app/tools/anim-logger/install.sh                 every game in Steam's usual folder
-#        app/tools/anim-logger/install.sh "/path/to/FINAL FANTASY IV PR" ...   only these
+# Usage: app/tools/original/install.sh                 every game in Steam's usual folder
+#        app/tools/original/install.sh "/path/to/FINAL FANTASY IV PR" ...   only these
 # Set SHOTS=/some/folder to send screenshots elsewhere.
 set -e
 here="$(cd "$(dirname "$0")" && pwd)"

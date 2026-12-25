@@ -1,6 +1,6 @@
 # FFV equipment, magic, summons and items
 
-Made by `tools/ff5-equipment.py` from the copied game data; do not edit by hand.
+Made by `tools/docs/equipment-ff5.py` from the copied game data; do not edit by hand.
 
 ## How the tables fit together
 
