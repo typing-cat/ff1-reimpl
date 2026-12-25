@@ -9,6 +9,7 @@
 //   gotocell MAP X Y [DIR]  the same, to a cell of the map
 //   battle PARTY [BG]     fight monster_party PARTY here (BG battle_background_asset, 0 the map's)
 //   get CAT N             read a story flag or variable
+//   presets PATH          write the ScreenEffect command's presets as JSON
 //   flags PATH            write every set flag and variable to PATH as JSON
 //
 // While the driver is armed nothing leaves the game: disk writes, cloud writes
@@ -91,9 +92,35 @@ namespace AnimLogger
                 case "battle": return Battle(num(1, 0), num(2, 0));
                 case "get": return "get " + rest(1) + " = " + Get(w);
                 case "flags": return Flags(rest(1));
+                case "presets": return Presets(rest(1));
                 case "guards": return "guards on; " + _refused + " writes refused so far";
             }
             return "unknown";
+        }
+
+        // The ScreenEffect command's presets (its first number picks one), with
+        // every setting and timed change, as the game's code builds them.
+        static string Presets(string path)
+        {
+            var all = Last.Map.ScreenEffectPresetData.Instance.GetScreenEffectPresetData();
+            var b = new StringBuilder("[");
+            for (int i = 0; i < all.Length; i++)
+            {
+                var p = all[i];
+                b.Append(i > 0 ? ",\n{" : "\n{").Append("\"id\":").Append(i);
+                if (p != null)
+                {
+                    foreach (var f in typeof(Last.Map.Filter.ScreenEffectSetting).GetProperties().Where(x => x.Name.Contains('_') && !x.Name.Contains("k__")))
+                        b.Append(",\"").Append(f.Name).Append("\":\"").Append(Convert.ToString(f.GetValue(p.Setting), System.Globalization.CultureInfo.InvariantCulture)).Append('"');
+                    foreach (var f in typeof(Last.Map.ScreenEffectPreset).GetProperties().Where(x => x.Name.IndexOf("task", StringComparison.OrdinalIgnoreCase) >= 0 && !x.Name.Contains("k__")))
+                        if (f.GetValue(p) is Il2CppReferenceArray<Last.Map.ScreenEffectTask> ts)
+                            foreach (var t in ts)
+                                b.Append(",\"task ").Append(t.Name).Append("\":[").Append(t.Min.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(',').Append(t.Max.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append(']');
+                }
+                b.Append('}');
+            }
+            File.WriteAllText(path, b.Append("\n]\n").ToString());
+            return "presets: " + all.Length;
         }
 
         // Where the next new game begins: the game's own table says which map and

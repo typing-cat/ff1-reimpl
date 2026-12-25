@@ -356,7 +356,7 @@ namespace AnimLogger
                 case "echo": Out(rest(1)); break;
                 case "quit": Out("quitting"); Application.Quit(); break;
                 case "startat": case "party": case "strong": case "gil": case "item": case "goto": case "gotocell":
-                case "battle": case "get": case "flags": case "guards":
+                case "battle": case "get": case "flags": case "guards": case "presets":
                     Out(AnimLogger.State.Run(w[0].ToLowerInvariant(), w, rest));
                     _until = Time.unscaledTime + 0.3f;
                     break;

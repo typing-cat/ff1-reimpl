@@ -658,6 +658,14 @@ pub fn grey(img: &mut Img) {
     }
 }
 
+/// Mixes another picture of the same size in, `k` 0 to 1.
+pub fn mix_in(img: &mut Img, with: &[u32], k: f32) {
+    let k = (k.clamp(0.0, 1.0) * 255.0) as u32;
+    for (p, q) in img.px.iter_mut().zip(with) {
+        *p = mix(*p, *q, k);
+    }
+}
+
 /// Sepia as FFIV's memory scenes show it (ScreenEffect 1), read off the
 /// original's screenshots: a colour's brightness L (0-255) becomes
 /// 0.795 L + 45.3, which then takes the tint the original shows at that

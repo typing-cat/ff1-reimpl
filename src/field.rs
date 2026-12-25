@@ -323,6 +323,13 @@ pub struct Field {
     pub no_ui: bool,
     /// The picture sways row by row (セピア中めまい: Terra's dizzy spell).
     pub dizzy: bool,
+    /// The command ScreenEffect's four kinds, each 0 to 1: now, going to, by
+    /// how much a second. 0 a faint ripple of the rows, 1 sepia, 2 a wave from
+    /// one place, 3 a strong ripple with a blur (the game's own presets).
+    pub looks: [(f32, f32, f32); 4],
+    /// Water settings scenes change over time: layer (-1 all), name, from, to,
+    /// seconds, seconds gone.
+    pub waters: Vec<(i32, String, f32, f32, f32, f32)>,
     /// The map picture stretched (ChangeMapRenderArea [w, h, seconds]):
     /// the size now, the size it heads for, and how much it moves a second.
     /// Read as a scale about the point zoom_at (estimated).
@@ -483,6 +490,9 @@ impl Game {
         // A countdown goes on from map to map (FFVI's escapes from the Opera
         // House rafters, the Floating Continent and Kefka's Tower).
         let (timer, timer_hidden, timer_held) = (self.f.timer.take(), self.f.timer_hidden, self.f.timer_held);
+        if new {
+            (0..3).for_each(|n| m.tune_water(n, None, 0));
+        }
         self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, area_vars, ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
         self.roll_steps();
@@ -694,6 +704,11 @@ impl Game {
         self.f.storm += (self.f.storm_to - self.f.storm).clamp(-dt * 2.0, dt * 2.0);
         self.f.far_shift.0 += self.f.far_speed.0 * dt;
         self.f.far_shift.1 += self.f.far_speed.1 * dt;
+        for l in &mut self.f.looks {
+            let step = l.2 * self.dt;
+            l.0 += (l.1 - l.0).clamp(-step, step);
+        }
+        self.tune_water();
         if let Some((now, to, rate)) = &mut self.f.zoom {
             let step = |v: &mut f32, t: f32| *v += (t - *v).clamp(-*rate * dt, *rate * dt);
             step(&mut now.0, to.0);
@@ -1045,12 +1060,19 @@ impl Game {
             Some(r) => began.get(r).map_or(1_000_000, |t| ((now - t) * 1000.0) as i32 + 1),
         };
         let wash = self.f.wash;
-        if self.f.sepia {
+        let toned = if self.f.sepia { 1.0 } else { self.f.looks[1].0 };
+        if toned > 0.0 {
             // The map alone, toned, then everyone on it in colour.
             for n in 0..4 {
                 m.draw_layer(&mut lo, n, cx, cy, ms, &open);
             }
-            crate::gfx::sepia(&mut lo);
+            if toned < 1.0 {
+                let plain = lo.px.clone();
+                crate::gfx::sepia(&mut lo);
+                crate::gfx::mix_in(&mut lo, &plain, 1.0 - toned);
+            } else {
+                crate::gfx::sepia(&mut lo);
+            }
             if wash.1 > 0.0 {
                 lo.fade(wash.0, wash.1);
             }
@@ -1238,10 +1260,18 @@ impl Game {
     /// Reads the pictures of the party's machine and the chocobo, if any.
     pub fn load_vehicles(&mut self) {
         for t in [self.s.armor, self.s.mount, self.s.airship_kind] {
-            if t > 0 {
-                let asset = self.d.i("transportation", t, "asset_id");
-                let name = self.d.s("field_character_asset", asset, "asset_name").to_string();
-                self.sheets.get(&name);
+            self.load_ride(t);
+        }
+    }
+    /// Reads the pictures of a machine or a chocobo someone rides.
+    pub fn load_ride(&mut self, t: i32) {
+        if t > 0 {
+            let asset = self.d.i("transportation", t, "asset_id");
+            let name = self.d.s("field_character_asset", asset, "asset_name").to_string();
+            self.sheets.get(&name);
+            if let Some(n) = name.strip_suffix("_c00") {
+                self.sheets.get(&format!("{n}_c01"));
+                self.sheets.get(&format!("{n}_c02"));
             }
         }
     }
@@ -1254,7 +1284,20 @@ impl Game {
             r => r,
         }
     }
+    /// The two halves of a chocobo with a rider: the bird, and what of it
+    /// lies in front of the rider (FFVI's c01 and c02).
+    fn bird_sheets(&self, ride: i32) -> Option<(&Sheet, &Sheet)> {
+        if self.d.i("transportation", ride, "type_id") != 9 {
+            return None;
+        }
+        let asset = self.d.i("transportation", ride, "asset_id");
+        let n = self.d.s("field_character_asset", asset, "asset_name").strip_suffix("_c00")?;
+        Some((self.sheets.peek(&format!("{n}_c01"))?, self.sheets.peek(&format!("{n}_c02"))?))
+    }
     fn draw_ride(&self, lo: &mut gfx::Img, e: &Ent, x: f32, y: f32) {
+        if self.s.ride == 5 && self.bird_sheets(self.s.mount).is_some() {
+            return self.draw_ent(lo, e, x, y, O);
+        }
         self.draw_vehicle(lo, self.s.ride, e, x, y, self.f.air);
     }
     fn draw_vehicle(&self, lo: &mut gfx::Img, ride: i32, e: &Ent, x: f32, y: f32, air: f32) {
@@ -1357,7 +1400,27 @@ impl Game {
                 e.pick(a, t)
             }
         };
-        let ride = if man { self.s.armor } else { e.ride };
+        let ride = if man && self.s.ride == 5 { self.s.mount } else if man { self.s.armor } else { e.ride };
+        if let Some((bird, front)) = self.bird_sheets(ride) {
+            // On a chocobo: the bird, the rider's upper part 13 dots up, then
+            // the bird's front in the same picture (frame log of the guards in
+            // Figaro Castle: FieldRideOnEntity, RideOnCharacterVisual,
+            // OverlayVisual).  The rider keeps still, whatever the bird does.
+            let k = if bird.anims.contains_key(e.facing()) { e.facing() } else { "Default" };
+            let Some(af) = step_frame(bird, k, e).or_else(|| rest_frame(bird, k)) else { return };
+            draw_frame(lo, bird, af, x, y, o);
+            self.trace_frame(e, "chocobo", af, x, y, o.alpha);
+            let rf = rest_frame(s, e.facing()).unwrap_or(f);
+            let (rx, ry, w, h) = rf.rect;
+            let px = (x + rf.ox).round() as i32 + (16 - w) / 2;
+            let py = (y - rf.oy).round() as i32 + 16 - h - 13;
+            lo.part(&s.img, rx, ry, w, (h - 8).max(0), px, py, Opt { flip: rf.flip != o.flip, alpha: (o.alpha as f32 * rf.alpha) as u32, ..o });
+            self.trace_rect(e, "rider", rf, (px, py, w, h - 8), o.alpha);
+            if let Some(ff) = step_frame(front, k, e).or_else(|| rest_frame(front, k)) {
+                draw_frame(lo, front, ff, x, y, o);
+            }
+            return;
+        }
         let arm = (ride > 0 && self.d.i("transportation", ride, "type_id") == 12).then(|| self.ride_sheet(ride)).flatten();
         if let Some(arm) = arm {
             // In Magitek armor: the machine, then the rider 14 dots up with
@@ -1394,6 +1457,31 @@ impl Game {
         }
         if man && self.s.party.get((LEADER - e.id) as usize).is_some_and(|c| c.cond.contains(&STONE())) {
             draw_frame(lo, s, f, x, y, Opt { tint: (0xff808080, 200), ..o });
+        }
+    }
+    /// Lays the scenes' water settings over the map's own.
+    fn tune_water(&mut self) {
+        if self.f.waters.is_empty() {
+            return;
+        }
+        let Some(m) = self.f.map.clone() else { return };
+        for w in &mut self.f.waters {
+            w.5 += self.dt;
+        }
+        for n in 0..3 {
+            let (mut look, mut up) = (m.look(n), 0.0);
+            for (layer, name, a, b, secs, t) in &self.f.waters {
+                if *layer == -1 || *layer == n as i32 {
+                    let k = if *secs > 0.0 { (t / secs).min(1.0) } else { 1.0 };
+                    let v = a + (b - a) * k;
+                    if name == "_WaterOffsetY" {
+                        up = v;
+                    } else if let Some(l) = &mut look {
+                        l.set(name, v);
+                    }
+                }
+            }
+            m.tune_water(n, look, up.round() as i32);
         }
     }
     /// The picture of a machine someone rides, by its transportation number.

@@ -194,6 +194,9 @@ pub struct Map {
     pool: Option<Pool>,
     /// How the water of the lowest layer and of the others looks.
     looks: Option<[Look; 2]>,
+    /// What scenes made of it (command Water), layer by layer: its look and
+    /// how many dots higher it stands.
+    tuned: std::sync::RwLock<[(Option<Look>, i32); 3]>,
     /// Each tile's colour on average, with how much of it is solid as its
     /// alpha: seen from far off in the view from the air.
     means: Vec<u32>,
@@ -346,6 +349,7 @@ impl Map {
             sea: None,
             pool: None,
             looks: None,
+            tuned: Default::default(),
             means: Vec::new(),
             backdrop: std::sync::atomic::AtomicU32::new(0xff000000),
             passage: Vec::new(),
@@ -708,9 +712,37 @@ impl Map {
     }
     /// Towns and caves mark their water with tiles of their own, which lie over
     /// the ground of the same layer.
+    /// The water settings as the map has them, for layer `n`.
+    pub fn look(&self, n: usize) -> Option<Look> {
+        self.looks.as_ref().map(|l| l[usize::from(n > 0)].clone())
+    }
+    /// Sets the water of a layer; none puts the map's own back.
+    pub fn tune_water(&self, n: usize, look: Option<Look>, up: i32) {
+        self.tuned.write().unwrap()[n] = (look, up);
+    }
     fn draw_water(&self, dst: &mut Img, n: usize, camx: i32, camy: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32) {
         let (Some(pool), Some(looks)) = (&self.pool, &self.looks) else { return };
+        let (own, up) = self.tuned.read().unwrap()[n].clone();
+        let look = own.unwrap_or_else(|| looks[usize::from(n > 0)].clone());
         let mut wet = Vec::new();
+        // Water moved up or down lies over other ground than its own.
+        if up != 0 {
+            let mut masks = Vec::new();
+            for ty in (camy + up).div_euclid(16)..=(camy + up + dst.h - 1).div_euclid(16) {
+                for tx in camx.div_euclid(16)..=(camx + dst.w - 1).div_euclid(16) {
+                    let Some(m) = self.idx(tx, ty).and_then(|i| self.water[n][i].checked_sub(1)) else { continue };
+                    masks.push((tx * 16 - camx, ty * 16 - camy - up, self.tile_at(m)));
+                }
+            }
+            for ty in camy.div_euclid(16)..=(camy + dst.h - 1).div_euclid(16) {
+                for tx in camx.div_euclid(16)..=(camx + dst.w - 1).div_euclid(16) {
+                    let Some(g) = self.idx(tx, ty).and_then(|i| self.shown(self.layers[n][i], ms, tx, ty, open)) else { continue };
+                    wet.push(Wet { x: tx * 16 - camx, y: ty * 16 - camy, mask: (0, 0), ground: self.tile_at(g) });
+                }
+            }
+            pool.draw(dst, &self.sheet, &look, &wet, Some(&masks), (camx, camy), ms as f32 / 1000.0);
+            return;
+        }
         for ty in camy.div_euclid(16)..=(camy + dst.h - 1).div_euclid(16) {
             for tx in camx.div_euclid(16)..=(camx + dst.w - 1).div_euclid(16) {
                 let Some(i) = self.idx(tx, ty) else { continue };
@@ -720,7 +752,7 @@ impl Map {
             }
         }
         if !wet.is_empty() {
-            pool.draw(dst, &self.sheet, &looks[usize::from(n > 0)], &wet, (camx, camy), ms as f32 / 1000.0);
+            pool.draw(dst, &self.sheet, &look, &wet, None, (camx, camy), ms as f32 / 1000.0);
         }
     }
     /// The tiles one place of the map shows, top layer first (the view from

@@ -1,0 +1,18 @@
+system = "field sprites"
+about  = "On a chocobo from Figaro's stable: bird, rider, the pace of a step"
+at     = [1, 1]
+party  = "5:7 2:7"
+checks = []
+open   = ["people", "picture"]
+steps  = """
+script sc_chocobo_20071_1_2
+wait 3
+until free 20
+log on
+wait 1
+shot stand
+walk left 4
+wait 1
+shot ran
+log off
+"""

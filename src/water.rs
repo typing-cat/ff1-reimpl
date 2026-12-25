@@ -254,7 +254,9 @@ pub struct Look {
     cut: f32,
     glint: f32,
     mirror: f32,
+    /// The water's own colour in place of the pattern's, and how much of it.
     own: Option<[f32; 3]>,
+    own_part: f32,
     blend: f32,
     pat_speed: f32,
     pat_scale: f32,
@@ -283,11 +285,36 @@ impl Look {
             glint: f("highlight_intensity", 25.0),
             mirror: f("reflection_intensity", 0.25),
             own: own.then(|| colour("custom_water_color").unwrap_or([0.01, 0.02, 0.2])),
+            own_part: 1.0,
             blend: f("water_blend_ratio", 0.2),
             pat_speed: f("condensing_pattern_speed", 1.0),
             pat_scale: f("condensing_pattern_scale", 4.0),
             pat: f("condensing_pattern_intensity", 0.05),
             pat_colour: colour("condensing_pattern_color").unwrap_or([1.0; 3]),
+        }
+    }
+}
+
+impl Look {
+    /// One of the settings the command Water names (colours 0 to 255).
+    pub fn set(&mut self, name: &str, v: f32) {
+        let mut colour = |i: usize| {
+            if self.own.is_none() {
+                self.own_part = 0.0;
+            }
+            self.own.get_or_insert([0.0; 3])[i] = v / 255.0;
+        };
+        match name {
+            "_WaterColor:R" => colour(0),
+            "_WaterColor:G" => colour(1),
+            "_WaterColor:B" => colour(2),
+            // How much its own colour counts (our reading: the scenes that
+            // set the colour of a map without one set this to 255 as well).
+            "_WaterColor:A" => self.own_part = v / 255.0,
+            "_HighlightIntensity" => self.glint = v,
+            "_FluctuationMagnification" => self.bend = v,
+            "_CondensingPatternIntensity" => self.pat = v,
+            _ => {}
         }
     }
 }
@@ -319,16 +346,25 @@ impl Pool {
         })
     }
     /// Draws the water of one layer.  `wet` lists its tiles in view.
-    pub fn draw(&self, dst: &mut Img, sheet: &Img, l: &Look, wet: &[Wet], cam: (i32, i32), time: f32) {
+    pub fn draw(&self, dst: &mut Img, sheet: &Img, l: &Look, wet: &[Wet], apart: Option<&[(i32, i32, (i32, i32))]>, cam: (i32, i32), time: f32) {
         let (w, h) = (dst.w, dst.h);
         // What the water's tiles say about every dot: how clear it is and how
         // open to the sky.
         let mut mask = vec![(0u8, 0u8); (w * h) as usize];
         let span = |at: i32, max: i32| (at.max(0)..(at + 16).min(max)).map(move |v| (v, v - at));
-        for t in wet {
-            for (y, sy) in span(t.y, h) {
-                for (x, sx) in span(t.x, w) {
-                    let p = sheet.px[((t.mask.1 + sy) * sheet.w + t.mask.0 + sx) as usize];
+        // The water's tiles stand on their ground's, unless told apart.
+        let own: Vec<(i32, i32, (i32, i32))>;
+        let masks = match apart {
+            Some(m) => m,
+            None => {
+                own = wet.iter().map(|t| (t.x, t.y, t.mask)).collect();
+                &own
+            }
+        };
+        for &(tx, ty, at) in masks {
+            for (y, sy) in span(ty, h) {
+                for (x, sx) in span(tx, w) {
+                    let p = sheet.px[((at.1 + sy) * sheet.w + at.0 + sx) as usize];
                     if p >> 24 > 0 {
                         mask[(y * w + x) as usize] = ((p >> 24) as u8, p as u8);
                     }
@@ -380,7 +416,7 @@ impl Pool {
                     let (px, py) = (wx as f32 + 0.5, wy as f32 + 0.5);
                     // Colour of the water and its web of light.
                     let pat = &self.pattern[pick((px + dx * tiny_x * lead) * l.pat_scale, (py + dy * tiny_y * lead) * l.pat_scale)];
-                    let tone = l.own.unwrap_or([pat[0], pat[1], pat[2]]);
+                    let tone = l.own.map_or([pat[0], pat[1], pat[2]], |o| std::array::from_fn(|i| pat[i] + (o[i] - pat[i]) * l.own_part));
                     let k = clear as f32 / 255.0 * l.blend;
                     let web = noise(wx, wy).max(0.0) * 2.0 * pat[3] * l.pat;
                     // Ripples: the sky mirrored in them and bright glints.

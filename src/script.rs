@@ -981,7 +981,7 @@ impl Game {
                     // flickers and light coming back around each attack play
                     // BRISK times faster than the script says (owner's request);
                     // the slashes and those who move keep their own pace.
-                    if self.f.sepia && a > 0.0 {
+                    if (self.f.sepia || self.f.looks[1].1 > 0.0) && a > 0.0 {
                         self.f.brisk = BRISK;
                     }
                     let secs = r[0] / self.f.brisk.max(1.0);
@@ -1051,11 +1051,28 @@ impl Game {
                         self.wait(r[0]);
                     }
                 }
-                // 1: the map in sepia, people in colour (FFIV's memory of the
-                // raid on Mysidia, FFVI's Locke remembering Rachel); the
-                // second number 1 ends it, as kind 0 does.  Other kinds are
-                // not done.
-                "ScreenEffect" if i[0] <= 1 => self.f.sepia = i[0] == 1 && i[1] == 0,
+                // Which effect (see `Field::looks`); the second number is 0 to
+                // begin and 1 to end it, in r0 seconds.  Sepia tones the map
+                // and leaves the people in colour (FFIV's memory of the raid
+                // on Mysidia, FFVI's Locke remembering Rachel).
+                "ScreenEffect" => {
+                    let l = &mut self.f.looks[(i[0] & 3) as usize];
+                    l.1 = if i[1] == 0 { 1.0 } else { 0.0 };
+                    if i[0] == 2 {
+                        // The wave starts at its strongest and dies away.
+                        *l = (1.0, 0.0, 1.0);
+                    }
+                    l.2 = if r[0] > 0.0 { 1.0 / r[0] } else if i[0] == 2 { 1.0 } else { f32::INFINITY };
+                    if r[0] <= 0.0 && i[0] != 2 {
+                        l.0 = l.1;
+                    }
+                }
+                // A setting of the map's water, from r0 to r1 in r2 seconds.
+                "Water" => {
+                    let name = op.s[0].clone();
+                    self.f.waters.retain(|w| w.0 != i[0] || w.1 != name);
+                    self.f.waters.push((i[0], name, r[0], r[1], r[2], 0.0));
+                }
                 "ShowMapTitle" => self.f.title = Some((self.d.msg(&op.s[0]).to_string(), 0.0)).filter(|t| !t.0.is_empty() && self.d.has_msg(&op.s[0])),
                 "HidePlayer" => {
                     if let Some(e) = self.f.ent(LEADER) {
@@ -1374,8 +1391,16 @@ impl Game {
                 // Party members climb into the same machine (FFVI: Biggs
                 // and Wedge in their Magitek armor beside Terra).
                 "RideVehicleNPC" => {
-                    let armor = self.d.i("transportation", op.i[0], "type_id") == 12;
-                    if op.i[1] < -1000 && armor {
+                    let kind = self.d.i("transportation", op.i[0], "type_id");
+                    // FFVI's chocobos seat people and the party on any map.
+                    let bird = kind == 9 && self.d.game == 6;
+                    let armor = kind == 12;
+                    if bird {
+                        self.load_ride(op.i[0]);
+                    }
+                    if op.i[1] < -1000 && bird {
+                        (self.s.mount, self.s.ride) = (op.i[0], 5);
+                    } else if op.i[1] < -1000 && armor {
                         self.s.armor = op.i[0];
                         // Seated only: Biggs and Wedge show once a SetPos
                         // places them (the original never shows them at
@@ -1400,7 +1425,7 @@ impl Game {
                             self.spawn_actor(id);
                         }
                         if let Some(e) = self.f.ent(id) {
-                            e.ride = if armor { op.i[0] } else { 0 };
+                            e.ride = if armor || bird { op.i[0] } else { 0 };
                         }
                     }
                 }
