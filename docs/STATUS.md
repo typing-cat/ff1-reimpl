@@ -63,6 +63,10 @@ What the numbers do and don't say:
 By system. A finding goes here, not into the fix of something else.
 
 **1 Scene scripts**
+- VI, fixed 2026-12-25: the Serpent Trench and the mine cart started their stretch
+  over for ever, because area variables were lost on a map change inside the area.
+- VI: the rides still fly straight on. The Trench's real path stands in its scripts
+  as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
 - VI: boarding and leaving a chocobo (`乗り物に乗る：チョコボ`, `リーダーがチョコボに乗る`,
   `乗り物から降りる`), the split-party fights' calls (`RTS：…`), `ScreenEffect`
   and `Water` aren't handled. They are the most used gaps.

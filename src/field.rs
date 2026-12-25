@@ -462,6 +462,11 @@ impl Game {
     }
     pub fn put_on_map(&mut self, m: Rc<Map>, at: Place) {
         let new = self.s.at.map != at.map || self.f.men.is_empty();
+        // An area's own numbers last until its area is left: FFVI's mine cart
+        // and Serpent Trench tell with them which stretch they are on.
+        let area = |g: &Self, id: i32| g.d.i("map", id, "area_id");
+        let same_area = self.f.map.as_ref().is_some_and(|o| area(self, o.id) == area(self, at.map));
+        let area_vars = if same_area { self.f.area_vars } else { Default::default() };
         self.s.at = at;
         let title = self.f.title.take();
         let fade = self.f.fade;
@@ -470,7 +475,7 @@ impl Game {
         // A countdown goes on from map to map (FFVI's escapes from the Opera
         // House rafters, the Floating Continent and Kefka's Tower).
         let (timer, timer_hidden, timer_held) = (self.f.timer.take(), self.f.timer_hidden, self.f.timer_held);
-        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, ..Field::default() };
+        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, area_vars, ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
         self.roll_steps();
         self.load_vehicles();
