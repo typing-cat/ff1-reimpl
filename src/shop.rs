@@ -22,6 +22,9 @@ struct Shop {
     at: Option<usize>,
     parked: bool,
     top: usize,
+    /// How many of a thing may be bought at one go (`purchase_limit`:
+    /// FFV's cut-price Karnak stock sells one at a time).
+    limit: Vec<(i32, i32)>,
 }
 #[derive(Clone, Copy, PartialEq)]
 enum Cmd {
@@ -39,6 +42,7 @@ impl Game {
         // (FFVI's Figaro sells at half price while Edgar leads).
         let goods: Vec<(i32, i32)> = t.ids.iter().filter(|&&i| t.i(i, "group_id") == group).map(|&i| (t.i(i, "content_id"), t.i(i, "coefficient"))).collect();
         let goods: Vec<(i32, i32)> = goods.into_iter().map(|(c, k)| (c, (self.d.price(c) + k).max(1))).collect();
+        let limit: Vec<(i32, i32)> = t.ids.iter().filter(|&&i| t.i(i, "group_id") == group && t.i(i, "purchase_limit") > 0).map(|&i| (t.i(i, "content_id"), t.i(i, "purchase_limit"))).collect();
         let title = strip(self.d.msg(self.d.s("product_group", group, "mes_id_name")));
         let spells = goods.iter().any(|&(c, _)| matches!(self.d.kind(c), Kind::Ability(_)));
         if !hello.is_empty() && hello != "None" {
@@ -50,7 +54,7 @@ impl Game {
             cmds.push((Cmd::Equip, self.t(31)));
         }
         cmds.push((Cmd::Exit, self.t(173)));
-        let mut v = Shop { title, spells, cmds, cmd: 0, rows: Vec::new(), selling: false, at: None, parked: false, top: 0 };
+        let mut v = Shop { title, spells, cmds, cmd: 0, rows: Vec::new(), selling: false, at: None, parked: false, top: 0, limit };
         self.screen = "shop";
         loop {
             // The list already shows what the command under the hand is about.
@@ -285,7 +289,10 @@ impl Game {
                 continue;
             }
             let have = self.s.count(c);
-            let most = if v.selling { have } else if price > 0 { (self.s.gil / price).min(99 - have) } else { 0 };
+            let mut most = if v.selling { have } else if price > 0 { (self.s.gil / price).min(99 - have) } else { 0 };
+            if let Some(&(_, l)) = v.limit.iter().find(|x| x.0 == c).filter(|_| !v.selling) {
+                most = most.min(l);
+            }
             if most <= 0 {
                 self.no_sound();
                 continue;
@@ -380,6 +387,22 @@ impl Game {
     /// Who learns the spell, and in which of the three places of its level.
     fn learn(&mut self, v: &mut Shop, c: i32, price: i32) {
         let Kind::Ability(a) = self.d.kind(c) else { return };
+        // FFV: the party learns the spell at once, all of them together;
+        // one already known isn't sold again.
+        if self.d.game == 5 {
+            if self.s.magic.contains(&a) {
+                self.no_sound();
+                return;
+            }
+            self.dim();
+            let q = self.t(157);
+            if self.how_many(v, &q, c, price, None).is_some() {
+                self.s.learn_magic(a);
+                self.s.gil -= price;
+                self.se(7);
+            }
+            return;
+        }
         let lv = (self.d.i("ability", a, "ability_lv") - 1).clamp(0, 7) as usize;
         let n = self.s.party.len();
         let can: Vec<bool> = self.s.party.iter().map(|p| p.can_learn(&self.d, a) && !p.knows(a)).collect();

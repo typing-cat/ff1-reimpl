@@ -63,7 +63,19 @@ impl Game {
                 }
                 self.ok_sound();
                 let mut r = Flow::Go;
-                // FFII's Key Terms and FFIII's Jobs are rows of their own.
+                // FFII's Key Terms and FFIII's Jobs are rows of their own;
+                // FFV's Jobs and Abilities are rows 3 and 4.
+                if self.d.game == 5 && matches!(sel, 3 | 4) {
+                    if sel == 3 {
+                        self.jobs_menu(sel);
+                    } else {
+                        self.abilities_menu(sel);
+                    }
+                    if self.shut_menu > 0 {
+                        return Flow::Go;
+                    }
+                    continue;
+                }
                 let Some(pick) = self.menu_cmd(sel) else { continue };
                 match pick {
                     ITEMS => r = self.items_menu(),
@@ -1357,7 +1369,9 @@ impl Game {
         loop {
             self.screen = "magic";
             let c = self.s.party[w].clone();
-            let spells: Vec<i32> = c.known.clone();
+            // FFV: the spells the member's job and set abilities let them
+            // cast (White Magic Lv. 2 shows white spells to level 2 …).
+            let spells: Vec<i32> = if self.d.game == 5 { c.known.iter().copied().filter(|&a| crate::jobs::can_cast(&self.d, &c, a)).collect() } else { c.known.clone() };
             let n = spells.len();
             sel = sel.min(n.saturating_sub(1));
             let row = sel / COLS;

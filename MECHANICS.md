@@ -761,3 +761,17 @@ See `docs/ff6/BATTLE.md`.
 - **Desperation attacks.** 1 in 16 when Attacking below 1/8 HP, once a battle.
 - **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. The Slot reels turn a symbol every 0.09 s. All of these are estimated.
 - **Scenes.** Layer scroll speeds, the dizzy sway, Cid's health (a point every 2 s), the ride times and the staff roll's pace are estimated (see mechanics.json).
+
+
+## FFV: jobs, ABP, active time and formulas (2026-12-24, FFV deep dive)
+
+- **Jobs.** Stats are the member's own plus the job's (`job.csv`). Max HP/MP = the level's base (`growth_curve` group 1, shared by everyone) × (Vitality or Magic + 32) / 32. Changing jobs swaps the stats and scales HP and MP.
+- **ABP.** `monster_party.get_ap` per standing member, for the job held. Levels are `exp_table` type 101; abilities come from `learning` type 5.
+- **Free places.** Freelancer 2, Mime 3, other jobs 1. The Berserker's second place is empty (estimated). Innate abilities per job are from the job descriptions (estimated). The Freelancer and Mime gain mastered jobs' innate abilities (estimated).
+- **Magic.** Known by the party; cast by the job's magic commands up to `command_lv`, schools from `ability_group`.
+- **Physical damage** (estimated): (weapon + rand(0..atk/8) − defence) × (2 + level × Strength / 128); monsters × `attack_count`; 1/32 critical ×2 ignoring defence; Barehanded attack level × 2 + 3; Two-Handed doubles.
+- **Magic damage** (estimated): (power + rand(0..power/8) − magic defence) × (4 + level × Magic / 256).
+- **Catch** (estimated): below 1/8 HP, not a boss.
+- **Tune speed-up:** 1.4 (PitchBGM's own value, used for BGMテンポアップ too).
+
+See `docs/ff5/`.

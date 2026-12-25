@@ -377,6 +377,33 @@ impl Driver for Tour {
                 }
             }
             "beaten" => *g.s.kills.entry(n(1)).or_insert(0) += 1,
+            // FFV: job N is open; member W takes job N; gains N ABP; sets
+            // ability (content) N in its next free place.
+            "openjob" => {
+                g.s.jobs.insert(n(1));
+            }
+            "job" => {
+                let w = if a(2).is_empty() { 0 } else { n(2) as usize };
+                g.s.jobs.insert(n(1));
+                g.change_job(w, n(1));
+                let c = &g.s.party[w];
+                let can: Vec<i32> = c.known.iter().copied().filter(|&a| crate::jobs::can_cast(&g.d, c, a)).collect();
+                println!("tour: {} is job {} with commands {:?}, can cast {can:?}", c.name, c.job, c.five_commands(&g.d));
+            }
+            "abp" => {
+                let d = &g.d;
+                for c in g.s.party.iter_mut() {
+                    let got = c.gain_abp(d, n(1));
+                    println!("tour: {} job {} abp {} learned {got:?}", c.name, c.job, c.job_abp(c.job));
+                }
+            }
+            "setab" => {
+                let w = if a(2).is_empty() { 0 } else { n(2) as usize };
+                if let Some(c) = g.s.party.get_mut(w) {
+                    c.set.push(n(1));
+                    println!("tour: commands now {:?}", c.five_commands(&g.d));
+                }
+            }
             "join" => {
                 let (s, d) = (&mut g.s, &g.d);
                 s.join(d, n(1));

@@ -25,7 +25,12 @@ maps, events, people, music, sounds and fights on the shared engine:
 - FFIV: the Red Wings opening, Castle Baron with Cecil's room (resting there
   moves the story on), the guards and the jail.
 - FFV: the opening with the meteor, King Tycoon and the wind drake. Bartz rides
-  Boko to the meteor and goes into the crater.
+  Boko to the meteor and goes into the crater. The job system is there: the
+  crystals hand out jobs, won fights give ABP, job levels teach abilities, and
+  the Jobs and Abilities menus change jobs and set abilities. Battles run on
+  active time, with each job's own commands (Steal, Jump, White Magic, Catch
+  …). Spells are known by the whole party, and the Blue Mage learns monsters'
+  Blue Magic. `docs/ff5/` describes the original FFV in full.
 - FFVI: the prologue, the march on Narshe and the town. Terra, Biggs and Wedge
   keep to the street in their Magitek armor and meet each guard ambush, then
   fight from the armor with its Magitek attacks. FFVI's damage, magic and
@@ -37,9 +42,8 @@ maps, events, people, music, sounds and fights on the shared engine:
   carry on from map to map. `docs/ff6/` describes the original FFVI in full and
   what ours still lacks.
 
-The systems only some games have (FFII's growth by use and keywords, FFIII
-and FFV's jobs, FFIV and FFV's active-time battles, FFVI's espers) are still
-being built. See `MECHANICS.md`. Requests in progress are tracked in `REQUESTS.md`.
+Some systems only certain games have are still being built: FFII's growth by
+use and keywords, FFIII's jobs and FFIV's active-time battles. See `MECHANICS.md`. Requests in progress are tracked in `REQUESTS.md`.
 
 Long story scenes can be skipped where the original allows it (FFV's opening,
 FFVI's prologue and march on Narshe). While a "Skip" sign shows, press the
