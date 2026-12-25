@@ -96,6 +96,10 @@ pub struct Game {
     /// and script to go on with; and whether the player chose to.
     pub skip_to: Option<(i32, i32, String)>,
     pub skipping: bool,
+    /// The hero fights by themselves (FFVI's Coliseum).
+    pub alone: bool,
+    /// The story goes on after a lost fight: no game over.
+    pub may_lose: bool,
     asking_skip: bool,
     /// Event groups this scene has set so far: later ones add to them.
     pub events_run: Vec<String>,
@@ -165,6 +169,8 @@ impl Game {
             begin: None,
             skip_to: None,
             skipping: false,
+            alone: false,
+            may_lose: false,
             asking_skip: false,
             events_run: vec![],
             msg_at: 0,

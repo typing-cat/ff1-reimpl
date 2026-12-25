@@ -962,7 +962,7 @@ impl Game {
             }
             return Outcome::Fled;
         }
-        if out == Outcome::Lost {
+        if out == Outcome::Lost && !self.may_lose {
             self.game_over(&mut b);
             return out;
         }
@@ -1007,6 +1007,11 @@ const NO_FANFARE_NO_RESULT: i32 = 10;
 const MP_CAST: i32 = -2;
 /// FFVI: a command's own technique, free (Bushido, Blitz, Dance, Rage, Pray).
 const CMD_CAST: i32 = -5;
+/// A monster's picture.
+pub fn monster_picture(d: &crate::data::Data, id: i32) -> Option<Img> {
+    let a = d.i("monster", id, "monster_asset_id");
+    Img::load(&d.root.join("monster").join(format!("{}_{}.png", d.s("monster_asset", a, "group_name"), d.s("monster_asset", a, "asset_name"))))
+}
 /// FFVI: seconds for Cyan's gauge to climb a level, and for Setzer's reels
 /// to turn a symbol (estimated).
 const BUSHIDO_STEP: f32 = 0.5;
@@ -1038,9 +1043,7 @@ impl Battle {
             }
             let mut u = monster_unit(d, id);
             let pic = *seen.entry(id).or_insert_with(|| {
-                let a = d.i("monster", id, "monster_asset_id");
-                let f = format!("{}_{}.png", d.s("monster_asset", a, "group_name"), d.s("monster_asset", a, "asset_name"));
-                pics.push(Img::load(&d.root.join("monster").join(f)).unwrap_or_else(|| Img::new(32, 32)));
+                pics.push(monster_picture(d, id).unwrap_or_else(|| Img::new(32, 32)));
                 pics.len() - 1
             });
             u.sprite = pic;
@@ -1995,6 +1998,8 @@ impl Battle {
                     Some(Act::Attack(i))
                 } else if let Some(grp) = auto {
                     Some(self.auto_move(g, i, grp))
+                } else if g.alone {
+                    Some(self.own_mind(g, k))
                 } else if g.auto_battle {
                     Some(self.repeat(g, k))
                 } else {
@@ -2348,6 +2353,30 @@ impl Battle {
         }
         let mine = matches!(wide(&g.d, g.d.i("ability", ab, "battle_renge_id")), 1 | 2 | 5);
         Act::Cast { ab, target: if mine { i } else { foe }, level: CMD_CAST }
+    }
+    /// The Coliseum's hero picks an order alone: any of the usable commands,
+    /// and any of its techniques or spells (even odds, estimated).
+    fn own_mind(&mut self, g: &mut Game, k: usize) -> Act {
+        let i = self.hero_at(k);
+        let foe = self.foes_up().first().copied().unwrap_or(0);
+        let cmds: Vec<i32> = self.six_commands(g, k).iter().filter(|c| c.2 && matches!(c.0, 1 | 7 | 10 | 11 | 12 | 15)).map(|c| c.0).collect();
+        if cmds.is_empty() {
+            return Act::Attack(foe);
+        }
+        let cmd = cmds[g.rng.range(0, cmds.len() as i32 - 1) as usize];
+        let group = if cmd == 7 { 1 } else { g.d.i("command", cmd, "ability_group_id") };
+        let c = &g.s.party[k];
+        let known: Vec<i32> = c.known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == group && (cmd != 7 || c.mp >= c.mp_cost(&g.d, g.d.i("ability", a, "use_value")))).collect();
+        match cmd {
+            10 => Act::Steal { target: foe, mug: false },
+            11 => Act::Steal { target: foe, mug: true },
+            7 | 12 | 15 if !known.is_empty() => {
+                let ab = known[g.rng.range(0, known.len() as i32 - 1) as usize];
+                let mine = matches!(wide(&g.d, g.d.i("ability", ab, "battle_renge_id")), 1 | 2 | 5);
+                Act::Cast { ab, target: if mine { i } else { foe }, level: if cmd == 7 { MP_CAST } else { CMD_CAST } }
+            }
+            _ => Act::Attack(foe),
+        }
     }
     /// A plain list of names, two to a row; the one chosen.
     fn pick_names(&mut self, g: &mut Game, names: &[String]) -> Option<usize> {

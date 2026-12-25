@@ -837,3 +837,12 @@ The third and fourth numbers name a cell; only kind 2 uses it.
 - The moogles' defence begins with party 1 at (14, 15), the others at (13, 14)
   and (15, 14) (original, 2026-12-25).
 - Trance is offered once the scene in the esper world has added state 56.
+
+## The Coliseum (FFVI)
+
+- What can be bet, whom it brings and what is won are in `src/coliseum.rs`, read
+  from the original's code (driver order `colosseum`). 105 bets have their own
+  fight; all others bring Typhon and an Elixir. The Ichigeki's prize is secret.
+- One hero of the party fights alone and chooses their own orders: any usable
+  command with even odds (`estimated`). The bet is gone whatever happens.
+- A lost fight ends the game only if the scene after it doesn't ask how it went.

@@ -1136,15 +1136,17 @@ impl Game {
                 }
                 "Encount" | "EncountBoss" => {
                     let bg = if self.d.is_world(self.s.at.map) { self.d.i("foot_information", self.terrain(), "battle_background_asset_id") } else { 0 };
+                    // A lost fight ends the game, unless the script that
+                    // follows asks how it went (FFVI: the story goes on).
+                    let asks = !op.s[0].is_empty() && Code::load(self, &op.s[0], self.s.at.map).is_some_and(|c| c.ops.iter().any(|o| o.name == "SysCall" && o.s[0] == "戦闘結果取得"));
+                    self.may_lose = asks;
                     let out = self.fight(i[0], bg, true, op.name == "EncountBoss");
+                    self.may_lose = false;
                     self.battle_result = match out {
                         crate::battle::Outcome::Won => 1,
                         crate::battle::Outcome::Lost => 2,
                         crate::battle::Outcome::Fled => 3,
                     };
-                    // A lost fight ends the game, unless the script that
-                    // follows asks how it went (FFVI: the story goes on).
-                    let asks = !op.s[0].is_empty() && Code::load(self, &op.s[0], self.s.at.map).is_some_and(|c| c.ops.iter().any(|o| o.name == "SysCall" && o.s[0] == "戦闘結果取得"));
                     if let (crate::battle::Outcome::Lost, false) = (out, asks) {
                         return End::Title;
                     }
@@ -1463,6 +1465,16 @@ impl Game {
         for c in self.s.party.iter_mut().chain(self.s.reserve.iter_mut()).filter(|c| c.cid == cid) {
             c.name = name.clone();
         }
+    }
+    /// The Rename Card: one of the party, offered the name they have.
+    pub fn rename_someone(&mut self) -> bool {
+        let Some(k) = self.pick_member(0, None) else { return false };
+        let (cid, now) = (self.s.party[k].cid, self.s.party[k].name.clone());
+        self.rename(cid);
+        if self.s.party[k].name.trim().is_empty() {
+            self.s.party[k].name = now;
+        }
+        true
     }
     fn unpause_music(&mut self) {
         let back = self.mixer().lock().unwrap().pop();
@@ -1964,6 +1976,22 @@ impl Game {
                     }
                     self.rebuild_men();
                 }
+            }
+            "コロシアム開始" => {
+                if self.coliseum() {
+                    return Some(End::Then("sc_e_0676_1".to_string()));
+                }
+            }
+            // After the fight everyone is well again.
+            "コロシアム回復" => {
+                for c in &mut self.s.party {
+                    c.cond.clear();
+                    (c.hp, c.mp) = (c.mhp, c.mmp);
+                }
+            }
+            // The Rename Card, used from the bag: whom, then the new name.
+            "リネームカード" => {
+                self.rename_someone();
             }
             // Nothing to show or keep in ours: the bestiary counts what is
             // fought, a lost defence plays its own scene, and the rest is

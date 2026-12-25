@@ -115,6 +115,6 @@ By system. A finding goes here, not into the fix of something else.
 
 **9 The games' own**
 - VI: Blitz takes no button input; Dance has no terrain or stumbling; Rages
-  don't come from Leap; Slot shows words for pictures; the Colosseum isn't made;
+  don't come from Leap; Slot shows words for pictures; the Coliseum hero's choices are estimated;
   weapons that cast or change a blow; equipment that teaches. Details: `ff6/AUDIT.md`.
 - IV active time, III jobs, II growth by use and keywords: not begun.

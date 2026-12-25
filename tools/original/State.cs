@@ -86,6 +86,7 @@ namespace AnimLogger
                 case "party": return Party(w);
                 case "slot": return SetSlot(w);
                 case "op": return Op();
+                case "colosseum": return Colosseum(rest(1));
                 case "strong": return Strong();
                 case "gil": return Gil(num(1, 0));
                 case "item": return Item(num(1, 0), num(2, 1));
@@ -148,6 +149,31 @@ namespace AnimLogger
         // Who is in the party: `party 2:7 1:5` is Locke at level 7 and Terra at 5
         // (character_status ids). Whoever isn't owned yet joins as in the story;
         // levels are gained through the game's own growth, one at a time.
+        // FFVI's Colosseum: for each thing that can be bet, who fights for it
+        // and what is won. Named by reflection, as the other games lack it.
+        static string Colosseum(string path)
+        {
+            var t = typeof(UserDataManager).Assembly.GetType("Serial.FF6.Management.ColosseumInfomationData");
+            if (t == null) return "colosseum: not in this game";
+            var d = Activator.CreateInstance(t);
+            var foe = t.GetMethod("GetMonsterId"); var prize = t.GetMethod("GetRewardItemId"); var secret = t.GetMethod("IsRewardNameUnknown");
+            var sb = new StringBuilder();
+            int n = 0;
+            for (int id = 1; id < 1200; id++)
+            {
+                if (Last.Data.Master.MasterManager.Instance.GetData<Last.Data.Master.Content>(id) == null) continue;
+                try
+                {
+                    var a = new object[] { id };
+                    sb.Append(id + " " + foe.Invoke(d, a) + " " + prize.Invoke(d, a) + " " + secret.Invoke(d, a) + "\n");
+                    n++;
+                }
+                catch (Exception e) { sb.Append(id + " " + (e.InnerException ?? e).GetType().Name + "\n"); }
+            }
+            System.IO.File.WriteAllText(path, sb.ToString());
+            return "colosseum: " + n + " things in " + path;
+        }
+
         // Which script the original is on, and at which command.
         static string Op()
         {

@@ -100,7 +100,7 @@ def o_rider(o):
 
 def o_figure(o):
     p = o.get("path", "")
-    return o.get("k") == "spr" and p.endswith("VisualInstanceHead") and "Minimap" not in p and "OverlayVisual" not in p   # that's a ridden bird's front
+    return o.get("k") == "spr" and p.endswith("VisualInstanceHead") and "Minimap" not in p and "OverlayVisual" not in p and "RideOnCharacterVisual" not in p   # a mount and its rider are one
 
 
 def u_armor(o):

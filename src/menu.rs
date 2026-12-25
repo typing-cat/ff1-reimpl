@@ -667,6 +667,18 @@ impl Game {
                 return None;
             }
             let f = self.d.functions(fg);
+            // Things that play a script of their own (FFVI's Rename Card).
+            if let Some(f) = f.first().filter(|f| f[0] == 76) {
+                let name = self.d.s("script", f[1], "script_name").to_string();
+                if name == "sc_rnc" {
+                    if self.rename_someone() {
+                        self.s.take(c, 1);
+                    }
+                    return None;
+                }
+                let map = self.s.at.map;
+                return Some(self.run_script(&name, map));
+            }
             if f.first().is_some_and(|f| f[0] == 28) {
                 // Tents and the like: only where saving is allowed.
                 let ok = self.d.is_world(self.s.at.map) || self.d.i("map", self.s.at.map, "save_availability") != 0;

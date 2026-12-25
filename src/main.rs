@@ -5,6 +5,7 @@
 mod audio;
 mod battle;
 mod bird;
+mod coliseum;
 mod collection;
 mod data;
 mod extract;
