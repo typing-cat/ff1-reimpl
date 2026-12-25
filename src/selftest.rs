@@ -343,6 +343,13 @@ impl Driver for Tour {
             }
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
             "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps),
+            // What stands on the map: number, picture, cell, layer, clearness.
+            "ents" => {
+                println!("camera {:?}", g.f.cam);
+                for e in g.f.ents.iter().chain(&g.f.men) {
+                    println!("ent {} asset {} kind {} at {},{} layer {} alpha {} over {} sheet {} anim {:?}", e.id, e.obj.i("asset_id"), e.obj.kind(), e.x, e.y, e.layer, e.alpha, e.over, e.sheet.is_some(), e.anim);
+                }
+            }
             "ride" => g.s.ride = n(1),
             // FFVI's Magitek armour (0 none), and someone joining the party
             // by character number, to try a fight with them.

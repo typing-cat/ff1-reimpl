@@ -37,6 +37,7 @@ words of a case mean the same in both games:
 | `join CID` · `leave CID` | ours only: someone joins or leaves the party |
 | `flag S1:41 1` | a story flag (S1–S4) or treasure (T1) |
 | `goto MAP POINT` · `gotocell MAP X Y [DIR]` | the game's own map change |
+| `ents` | print the camera and everyone and everything standing on the map |
 | `script NAME` · `battle PARTY [BG]` | plays a scene; starts a fight |
 | `walk DIR N` · `press KEY …` · `wait S` · `until free\|battle\|command\|event S` | playing |
 | `log on\|off` · `shot NAME` | the frame log and pictures that are compared |

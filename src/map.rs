@@ -261,7 +261,8 @@ pub struct Pane {
     follow: (f32, f32),
     /// Where the layer is put (its offset).
     at: (f32, f32),
-    /// Which of nine points of the view it hangs from, row by row.
+    /// Which of nine points of the view it hangs from, row by row, where it
+    /// doesn't follow the view.
     pivot: i32,
     /// It darkens by its colour, whatever its alpha (blend_type 2).
     dark: bool,
@@ -295,7 +296,9 @@ impl Pane {
             auto: num("auto_scroll") > 0.0,
             speed: (when("h_speed", "auto_scroll"), when("v_speed", "auto_scroll")),
             follow: (when("h_manual_speed_scale", "h_manual_scroll"), when("v_manual_speed_scale", "v_manual_scroll")),
-            at: (l["offsetx"].as_f64().unwrap_or(0.0) as f32, l["offsety"].as_f64().unwrap_or(0.0) as f32),
+            // Filmed ones start at the map's corner whatever their offset says
+            // (FFII maps 184 and 187: no seam where it would put one).
+            at: if film > 0 { (0.0, 0.0) } else { (l["offsetx"].as_f64().unwrap_or(0.0) as f32, l["offsety"].as_f64().unwrap_or(0.0) as f32) },
             pivot: n("pivot_type"),
             dark: num("blend_type") == 2.0,
             mask,
@@ -717,10 +720,12 @@ impl Map {
         }
         let (sx, sy) = ((dst.w - 320) as f32 / 2.0, (dst.h - 180) as f32 / 2.0);
         let (x0, y0) = ((camx - self.range.0 * 16) as f32 + sx, (camy - self.range.1 * 16) as f32 + sy);
+        // Filmed mist doesn't slide in a room smaller than the view.
+        let (x0, y0) = if p.film > 0 { (x0.max(0.0), y0.max(0.0)) } else { (x0, y0) };
         let hang = |k: i32, view: i32, size: i32| k as f32 / 2.0 * (view - size) as f32;
         let own = |follow: f32, at: f32| if follow == 0.0 { at } else { follow * at };
-        let ox = p.follow.0 * x0 - own(p.follow.0, p.at.0) - hang(p.pivot % 3, 320, p.size.0) - sx - time * p.speed.0 - shift.0;
-        let oy = p.follow.1 * y0 - p.at.1 - hang(p.pivot / 3, 180, p.size.1) - sy + time * p.speed.1 - shift.1;
+        let ox = p.follow.0 * x0 - own(p.follow.0, p.at.0) - if p.follow.0 == 0.0 { hang(p.pivot % 3, 320, p.size.0) } else { 0.0 } - sx - time * p.speed.0 - shift.0;
+        let oy = p.follow.1 * y0 - p.at.1 - if p.follow.1 == 0.0 { hang(p.pivot / 3, 180, p.size.1) } else { 0.0 } - sy + time * p.speed.1 - shift.1;
         let (ox, mut oy) = (ox.floor() as i32, oy.floor() as i32);
         let near = self.near.iter().any(|n| std::ptr::eq(n, p));
         // A picture behind the map that is tall enough covers our taller view.
@@ -774,6 +779,22 @@ impl Map {
         }
         if n < 3 && !self.water[n].is_empty() {
             self.draw_water(dst, n, camx, camy, ms, open);
+        }
+    }
+    /// A layer that a scene slides: off its place, and round and round while
+    /// it moves by itself.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_slid(&self, dst: &mut Img, n: usize, camx: i32, camy: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32, by: &crate::field::Slide) {
+        let (x, y) = (camx + by.at.0.floor() as i32, camy - by.at.1.floor() as i32);
+        if by.v == (0.0, 0.0) || self.wrap {
+            return self.draw_layer(dst, n, x, y, ms, open);
+        }
+        let (w, h) = (self.w * 16, self.h * 16);
+        let (x, y) = (if by.v.0 != 0.0 { x.rem_euclid(w) } else { x }, if by.v.1 != 0.0 { y.rem_euclid(h) } else { y });
+        for ky in 0..=if by.v.1 != 0.0 { (dst.h - 1) / h + 1 } else { 0 } {
+            for kx in 0..=if by.v.0 != 0.0 { (dst.w - 1) / w + 1 } else { 0 } {
+                self.draw_layer(dst, n, x - kx * w, y - ky * h, ms, open);
+            }
         }
     }
     /// Just the tiles of a layer that cover hidden passages: shut ones stay

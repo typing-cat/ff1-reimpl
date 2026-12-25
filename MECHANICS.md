@@ -760,7 +760,7 @@ See `docs/ff6/BATTLE.md`.
 - **Casting time.** `ability_wait` × 0.1 s (estimated).
 - **Desperation attacks.** 1 in 16 when Attacking below 1/8 HP, once a battle.
 - **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. The Slot reels turn a symbol every 0.09 s. All of these are estimated.
-- **Scenes.** Layer scroll speeds, the dizzy sway, Cid's health (a point every 2 s), the ride times and the staff roll's pace are estimated (see mechanics.json).
+- **Scenes.** The dizzy sway, Cid's health (a point every 2 s), the ride times and the staff roll's pace are estimated (see mechanics.json).
 
 
 
@@ -1062,3 +1062,9 @@ Measured against the originals on FFVI maps 22-609, FFV 129-629, FFIII 15-60; co
 - `blend_type` 2 multiplies by the picture's colour. A mask is solid outside and open round the party: 18 dots above the tile's middle in FFVI, at the feet in FFV. The Imperial Camp's roofs open and close in 0.35 s.
 - `screen_effect` layers are effects filmed on 512x512 dots and tiled (mist, sparks). FFIII map 20, 14 samples each: mean brightness 11.3 in the original, 11.6 in ours.
 - The mist's shape fades over its outer ring: seen in the pictures, not in its file (estimated).
+- Filmed layers ignore their own offset. The pivot moves a picture only along an axis on which it doesn't follow the camera.
+- **Sliding tile layers (FFVI, "レイヤースクロール").** A call sets where a tile layer stands (dots) or how fast it slides (dots a second). Positive x is left, positive y is down. Read from the program (`Current.LayerScroll*`, `*PhantomTrain`); the arriving train and the factory lift compared with the original in pictures. Layers: 0 bottom, 1 ground, 2 upper, 3 ceiling.
+  - Train, layers 0 and 1: out of sight at 2000, waiting at -400, stops from -450 to 224 in 12.8 s slowing down (cube), leaves in six steps to 608 over 12.16 s, then 96 a second. The scene waits for the moves. Uncoupling, layers 0 and 3: 0 to -170 in 6 s (cube), then -320.
+  - Speeds: desert (48, 0) on 0; Figaro diving (0, -32) on 0; lift (0, -48) on 0-2; Barren Falls (0, 25), then (0, 60) on 1 and 2; the Blackjack (8, 32), then (8, 60) on 0.
+  - Zone Eater, layer 2: y -128, falls in 0.35 s, rises in 1.4 s.
+- **BranchByCharacter** `[who, not, owned, label]` (FFVI): jumps if the person is there; with `not` 1, if they are not. `owned` 1 asks everyone who has joined and hasn't left, 0 only the party.

@@ -354,6 +354,10 @@ pub struct Field {
     /// FFVI's layer scrolls (SysCall レイヤースクロール：*): the far picture
     /// slides by this many pixels a second, and how far it has gone.
     pub far_speed: (f32, f32),
+    /// Layers of the map a scene slides (FFVI), and speeds still to come:
+    /// in how many seconds, which layer.
+    pub slides: [Slide; 4],
+    pub slide_plan: Vec<(f32, usize, (f32, f32))>,
     pub far_shift: (f32, f32),
     /// The far picture taken away (背景変更：黒 and the like).
     pub far_hidden: bool,
@@ -430,6 +434,32 @@ fn rest_frame<'a>(s: &'a Sheet, key: &str) -> Option<&'a crate::map::Frame> {
     s.anims.get(key).or_else(|| s.anims.get("Default"))?.frames.last()
 }
 
+/// Where a layer of the map stands off its place and how fast it slides:
+/// to the left and downwards, in dots and dots a second.
+#[derive(Clone, Copy, Default)]
+pub struct Slide {
+    pub at: (f32, f32),
+    pub v: (f32, f32),
+}
+/// One step of a layer's move. Ease 0 even, 1 gathering speed, 2 slowing
+/// down (cubes).
+pub struct Leg {
+    pub from: (f32, f32),
+    pub to: (f32, f32),
+    pub secs: f32,
+    pub ease: u8,
+}
+impl Leg {
+    pub fn at(&self, t: f32) -> (f32, f32) {
+        let k = (t / self.secs).clamp(0.0, 1.0);
+        let k = match self.ease {
+            1 => k * k * k,
+            2 => 1.0 - (1.0 - k).powi(3),
+            _ => k,
+        };
+        (self.from.0 + (self.to.0 - self.from.0) * k, self.from.1 + (self.to.1 - self.from.1) * k)
+    }
+}
 /// How far above their tile's lower edge people stand, by game (read off the
 /// originals' `SerialOffset`: feet 5, 4, 4, 6, 6 and 0 dots below its middle).
 /// Things stand on the edge itself.
@@ -439,7 +469,10 @@ const FEET: [f32; 7] = [0.0, 3.0, 4.0, 4.0, 2.0, 2.0, 8.0];
 /// map); standing there they are not to be seen, even where the map wraps.
 fn parked(m: &Map, e: &Ent) -> bool {
     let (x, y) = (e.x.round(), e.y.round());
-    e.mv.is_none() && (x < 0.0 || y < 0.0 || x >= m.w as f32 || y >= m.h as f32)
+    // Not a wide, tall thing whose foot is just below the edge: it reaches in
+    // (the table of FFVI's ending, map 584).
+    let reaches = !m.wrap && e.obj.kind() == 10 && y >= m.h as f32 && y < m.h as f32 + 2.0 && e.sheet.as_ref().is_some_and(|s| s.rects.values().any(|r| r.2 >= 160 && r.3 >= 48));
+    e.mv.is_none() && !reaches && (x < 0.0 || y < 0.0 || x >= m.w as f32 || y >= m.h as f32)
 }
 pub fn gw() -> i32 {
     crate::game::W
@@ -785,6 +818,16 @@ impl Game {
         self.f.storm += (self.f.storm_to - self.f.storm).clamp(-dt * 2.0, dt * 2.0);
         let h = &mut self.f.hole;
         h.0 += (h.1 - h.0).clamp(-h.2 * dt, h.2 * dt);
+        for s in &mut self.f.slides {
+            (s.at.0, s.at.1) = (s.at.0 + s.v.0 * dt, s.at.1 + s.v.1 * dt);
+        }
+        for (left, n, v) in &mut self.f.slide_plan {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.f.slides[*n].v = *v;
+            }
+        }
+        self.f.slide_plan.retain(|p| p.0 > 0.0);
         self.f.far_shift.0 += self.f.far_speed.0 * dt;
         self.f.far_shift.1 += self.f.far_speed.1 * dt;
         for l in &mut self.f.looks {
@@ -1106,7 +1149,10 @@ impl Game {
                 .iter()
                 .map(|n| {
                     let fx = (n.film > 0).then(|| store.get(self.d.s("mapobject", n.film, "asset_name")))??;
-                    Some((Show::new(fx, (0, here), &[(0, here)], false, self.frame as u32), gfx::Img::new(512, 512)))
+                    let mut show = Show::new(fx, (0, here), &[(0, here)], false, self.frame as u32);
+                    // Mist is there already when the party arrives.
+                    (0..80).for_each(|_| _ = show.step(0.1));
+                    Some((show, gfx::Img::new(512, 512)))
                 })
                 .collect();
         }
@@ -1669,7 +1715,7 @@ impl Game {
         if toned > 0.0 {
             // The map alone, toned, then everyone on it in colour.
             for n in 0..4 {
-                m.draw_layer(&mut lo, n, cx, cy, ms, &open);
+                m.draw_slid(&mut lo, n, cx, cy, ms, &open, &self.f.slides[n]);
             }
             if toned < 1.0 {
                 let plain = lo.px.clone();
@@ -1698,24 +1744,24 @@ impl Game {
                 draw(lo);
             }
         };
-        m.draw_layer(&mut lo, 0, cx, cy, ms, &open);
+        m.draw_slid(&mut lo, 0, cx, cy, ms, &open, &self.f.slides[0]);
         m.draw_passages(&mut lo, 2, cx, cy, ms, true);
         m.draw_passages(&mut lo, 3, cx, cy, ms, true);
         if wash.1 > 0.0 {
             lo.fade(wash.0, wash.1);
         }
         self.draw_ents(&mut lo, cx, cy, 0);
-        washed(&mut lo, &|l| m.draw_layer(l, 1, cx, cy, ms, &open));
+        washed(&mut lo, &|l| m.draw_slid(l, 1, cx, cy, ms, &open, &self.f.slides[1]));
         self.draw_ents(&mut lo, cx, cy, 1);
         if self.f.roof >= 1.0 {
-            washed(&mut lo, &|l| m.draw_layer(l, 2, cx, cy, ms, &open));
+            washed(&mut lo, &|l| m.draw_slid(l, 2, cx, cy, ms, &open, &self.f.slides[2]));
             self.draw_ents(&mut lo, cx, cy, 2);
-            washed(&mut lo, &|l| m.draw_layer(l, 3, cx, cy, ms, &open));
+            washed(&mut lo, &|l| m.draw_slid(l, 3, cx, cy, ms, &open, &self.f.slides[3]));
         } else if self.f.roof > 0.0 {
             let mut up = lo.clone();
             washed(&mut up, &|l| {
-                m.draw_layer(l, 2, cx, cy, ms, &open);
-                m.draw_layer(l, 3, cx, cy, ms, &open);
+                m.draw_slid(l, 2, cx, cy, ms, &open, &self.f.slides[2]);
+                m.draw_slid(l, 3, cx, cy, ms, &open, &self.f.slides[3]);
             });
             let a = (self.f.roof * 256.0) as u32;
             lo.part(&up, 0, 0, up.w, up.h, 0, 0, Opt { alpha: a, ..O });
@@ -1868,7 +1914,9 @@ impl Game {
                 x = (x + w / 2.0).rem_euclid(w) - w / 2.0;
                 y = (y + h / 2.0).rem_euclid(h) - h / 2.0;
             }
-            if x < -64.0 || y < -64.0 || x > lo.w as f32 + 64.0 || y > lo.h as f32 + 64.0 {
+            // Pictures stand on their lower edge and can be as tall as the view.
+            let far = if e.id > 0 && e.sheet.is_some() { 256.0 } else { 64.0 };
+            if x < -far || y < -64.0 || x > lo.w as f32 + far || y > lo.h as f32 + far {
                 continue;
             }
             let o = Opt { alpha: (e.alpha * 256.0) as u32, ..O };
