@@ -11,6 +11,8 @@ mod data;
 mod extract;
 mod extract_fx;
 mod field;
+mod flight;
+mod flight_paths;
 mod fx;
 mod fx_paint;
 mod game;

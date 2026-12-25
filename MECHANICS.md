@@ -846,3 +846,23 @@ The third and fourth numbers name a cell; only kind 2 uses it.
 - One hero of the party fights alone and chooses their own orders: any usable
   command with even odds (`estimated`). The bet is gone whatever happens.
 - A lost fight ends the game only if the scene after it doesn't ask how it went.
+
+## The world and the airship (FFVI), measured (2026-12-25, `bird` and `birdlog`)
+
+- **Ground:** flat behind the camera's point, then strips bending down: 45 dots at 1°,
+  45 at 2°, 22.5 at 3° and 4°, 11.25 at 5° and 6°, 5.625 at 7° to 10°.
+- **Camera:** 155.885 dots from its point. On foot it looks down 70° with a 60° lens,
+  aboard 35° with a lens of 35° + 25° × height. It banks 5° in turns, 5° a second.
+- **Ship:** its ground point lies 16 dots behind the camera's; it hangs 12 + 24 × height
+  dots along the camera's up. On foot the feet stand 21.9 dots behind the point.
+- **Sky:** the cloud picture dot for dot, centred, its lower edge on the horizon. It
+  neither drifts nor turns with the ship. 7.26 rows of `skyfog` to a dot.
+- **Haze:** `fogtex` by distance along the ground, not by row: height in the picture
+  0.5 + dots ahead / 360, plus 0.0056 for each degree the lens is under 60°; on foot
+  0.3333 + dots ahead × 0.0036.
+- **Speed** of `AddAirShipMoveTask`: kind 0 goes 26.67 tiles a second at 1.0, kind 3
+  6.67. Kinds 1, 2 and 4 are `estimated` (13.33, 13.33, 6.67).
+- **Flights to a named place** follow `src/flight_paths.rs`, made by
+  `tools/flightpaths.py` from logs of the original.
+- **The capital** (map 575): its picture scrolls from -0.1016 by -0.01373 heights a
+  second once called, for 26.4 seconds.

@@ -227,6 +227,7 @@ namespace AnimLogger
                 if (_held != IntPtr.Zero && Time.unscaledTime >= _release && Time.frameCount >= _releaseFrame) LetGo();
                 if (Time.unscaledTime >= _nextPoll) { _nextPoll = Time.unscaledTime + 0.2f; Poll(); }
                 if (!Armed) return;
+                AnimLogger.State.BirdFrame(PlayerAt());
                 Step();
             }
             catch (Exception e) { Plugin.L.LogError("Driver: " + e); Out("error " + e.Message); _now = null; _cond = null; }
@@ -355,7 +356,7 @@ namespace AnimLogger
                 case "layers": _layers = a(1) == "listener" ? 1 : a(1) == "system" ? 2 : 3; Out("layers " + _layers); break;
                 case "echo": Out(rest(1)); break;
                 case "quit": Out("quitting"); Application.Quit(); break;
-                case "startat": case "party": case "slot": case "op": case "colosseum": case "strong": case "gil": case "item": case "goto": case "gotocell":
+                case "startat": case "party": case "slot": case "op": case "colosseum": case "bird": case "birdlog": case "strong": case "gil": case "item": case "goto": case "gotocell":
                 case "battle": case "get": case "flags": case "guards": case "presets":
                     Out(AnimLogger.State.Run(w[0].ToLowerInvariant(), w, rest));
                     _until = Time.unscaledTime + 0.3f;

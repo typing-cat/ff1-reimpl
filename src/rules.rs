@@ -794,6 +794,10 @@ pub struct State {
     /// FFVI: which airship waits or flies (transportation 4 Blackjack,
     /// 5 Falcon), and whether it is put out of sight (SwitchVehicleActive 0).
     pub airship_kind: i32,
+    /// Flown in a scene without the airship: 7 esper Terra, 8 the bird with
+    /// the letter; 0 otherwise.
+    #[serde(default)]
+    pub flown: i32,
     pub airship_hidden: bool,
     /// FFVI: which world-map record the map screen uses (ChangeGpsData:
     /// gps.csv ids; 4 and 5 are world1 with Figaro Castle's other places).
@@ -843,6 +847,7 @@ impl State {
             armor: 0,
             set_vehicle: 0,
             airship_kind: 0,
+            flown: 0,
             airship_hidden: false,
             gps: 0,
             cid_secs: 0.0,

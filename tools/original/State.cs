@@ -8,6 +8,7 @@
 //   goto MAP POINT        the game's own map change, to an entry point
 //   gotocell MAP X Y [DIR]  the same, to a cell of the map
 //   battle PARTY [BG]     fight monster_party PARTY here (BG battle_background_asset, 0 the map's)
+//   bird PATH             the view from the air: camera, bent ground, flyers
 //   get CAT N             read a story flag or variable
 //   presets PATH          write the ScreenEffect command's presets as JSON
 //   flags PATH            write every set flag and variable to PATH as JSON
@@ -87,6 +88,8 @@ namespace AnimLogger
                 case "slot": return SetSlot(w);
                 case "op": return Op();
                 case "colosseum": return Colosseum(rest(1));
+                case "bird": return Bird(rest(1));
+                case "birdlog": return BirdLog(rest(1));
                 case "strong": return Strong();
                 case "gil": return Gil(num(1, 0));
                 case "item": return Item(num(1, 0), num(2, 1));
@@ -172,6 +175,87 @@ namespace AnimLogger
             }
             System.IO.File.WriteAllText(path, sb.ToString());
             return "colosseum: " + n + " things in " + path;
+        }
+
+        // The view from the air as numbers: its constants, camera, the strips of
+        // the bent ground (corners in the camera's space) and whoever flies.
+        static string Bird(string path)
+        {
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var sb = new StringBuilder();
+            Func<Vector3, string> v3 = v => string.Format(inv, "{0:0.####} {1:0.####} {2:0.####}", v.x, v.y, v.z);
+            var asm = typeof(UserDataManager).Assembly;
+            foreach (var name in new[] { "Last.Map.BirdViewController", "Last.Map.FieldPlayerAirshipConstants" })
+            {
+                var t = asm.GetType(name);
+                if (t == null) continue;
+                foreach (var p in t.GetProperties(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public))
+                    if (p.PropertyType == typeof(float)) try { sb.Append("const " + p.Name + " " + ((float)p.GetValue(null)).ToString(inv) + "\n"); } catch { }
+            }
+            var cam = GameObject.Find("Cameras/BirdView/CameraParent/CameraBirdView");
+            if (cam == null) return "bird: no view from the air here";
+            var c = cam.GetComponent<Camera>();
+            var ct = cam.transform;
+            sb.Append("camera " + v3(ct.position) + " angles " + v3(ct.eulerAngles) + " fov " + c.fieldOfView.ToString(inv) + " aspect " + c.aspect.ToString(inv) + "\n");
+            var rt = GameObject.Find("Cameras/CameraBirdViewRT");
+            if (rt != null) sb.Append("flat " + v3(rt.transform.position) + " angles " + v3(rt.transform.eulerAngles) + " half " + rt.GetComponent<Camera>().orthographicSize.ToString(inv) + "\n");
+            var root = GameObject.Find("Cameras/BirdView");
+            foreach (var f in root.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var m = f.sharedMesh; if (m == null) continue;
+                var vs = m.vertices; var uv = m.uv;
+                sb.Append((f.gameObject.activeInHierarchy ? "mesh " : "off ") + f.name + " angles " + v3(f.transform.eulerAngles) + " scale " + v3(f.transform.lossyScale));
+                var mr = f.GetComponent<MeshRenderer>();
+                if (mr != null && mr.sharedMaterial != null) foreach (var n in mr.sharedMaterial.GetTexturePropertyNames())
+                {
+                    var tx = mr.sharedMaterial.GetTexture(n); var o = mr.sharedMaterial.GetTextureOffset(n); var z = mr.sharedMaterial.GetTextureScale(n);
+                    if (tx != null) sb.Append(string.Format(inv, " [{0} {1} off {2:0.####} {3:0.####} scale {4:0.####} {5:0.####}]", n, tx.name, o.x, o.y, z.x, z.y));
+                }
+                for (int k = 0; k < vs.Length && k < 4; k++) sb.Append(" | " + v3(f.transform.TransformPoint(vs[k])) + " uv " + string.Format(inv, "{0:0.####} {1:0.####}", uv[k].x, uv[k].y));
+                sb.Append('\n');
+            }
+            foreach (var r in UnityEngine.Object.FindObjectsOfType<SpriteRenderer>())
+            {
+                var p = r.transform; var full = p.name;
+                while (p.parent != null) { p = p.parent; full = p.name + "/" + full; }
+                if (!r.enabled || (r.gameObject.layer != 22 && !full.Contains("BirdView") && Math.Abs(r.transform.position.x - 5000) > 900)) continue;
+                sb.Append("sprite " + full + " " + (r.sprite == null ? "-" : r.sprite.name) + " at " + v3(r.transform.position) + " angles " + v3(r.transform.eulerAngles) + " scale " + v3(r.transform.lossyScale) + " size " + (r.sprite == null ? "" : v3(r.sprite.bounds.size)) + "\n");
+            }
+            File.WriteAllText(path, sb.ToString());
+            return "bird: " + path;
+        }
+
+        // `birdlog PATH`: every frame's heading, height and place, until `birdlog`.
+        static StreamWriter _birdLog;
+        static float _birdFrom;
+        internal static string BirdLog(string path)
+        {
+            _birdLog?.Dispose(); _birdLog = null;
+            if (path == "") return "birdlog off";
+            _birdLog = new StreamWriter(path); _birdFrom = Time.time;
+            _birdLog.WriteLine("time heading half camy campitch camroll fov shipy shipz x y cellx celly op");
+            return "birdlog: " + path;
+        }
+        internal static void BirdFrame(Transform p)
+        {
+            if (_birdLog == null) return;
+            var inv = System.Globalization.CultureInfo.InvariantCulture;
+            var cam = GameObject.Find("Cameras/BirdView/CameraParent/CameraBirdView");
+            var rt = GameObject.Find("Cameras/CameraBirdViewRT");
+            if (cam == null || rt == null) return;
+            var ship = GameObject.Find("RootObject/FieldPlayer(Clone)/VisualParent/SerialOffset/Offset/BirdOffset/VisualInstanceBody");
+            var fm = UnityEngine.Object.FindObjectOfType<FieldMap>();
+            var s = ship == null ? Vector3.zero : ship.transform.position;
+            var at = p == null ? Vector3.zero : p.position;
+            // Where the camera looks, when nobody of the party is about.
+            var follow = UnityEngine.Object.FindObjectOfType<CameraFollowing>();
+            if ((p == null || at == Vector3.zero) && follow != null) at = follow.targetPosition;
+            var cell = p == null || fm == null || fm.fieldController == null ? Vector3.zero : fm.fieldController.ConvertWorldPositionToCellPosition(at);
+            var e = cam.transform.eulerAngles;
+            var o = Op(); int k = o.IndexOf(" at "); o = k < 0 ? "-" : o.Substring(4).Replace(' ', '_');
+            _birdLog.WriteLine(string.Format(inv, "{0:0.###} {1:0.##} {2:0.#} {3:0.##} {4:0.##} {5:0.##} {6:0.##} {7:0.##} {8:0.##} {9:0.###} {10:0.###} {11:0.##} {12:0.##} {13}",
+                Time.time - _birdFrom, rt.transform.eulerAngles.z, rt.GetComponent<Camera>().orthographicSize, cam.transform.position.y, e.x, e.z, cam.GetComponent<Camera>().fieldOfView, s.y, s.z, at.x, at.y, cell.x, cell.y, o));
+            _birdLog.Flush();
         }
 
         // Which script the original is on, and at which command.

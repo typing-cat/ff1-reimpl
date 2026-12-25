@@ -289,7 +289,6 @@ pub struct Field {
     pub jobs_cam_moving: bool,
     /// Flights queued for the view from the air (FFV's meteor): seconds and
     /// speed of each move, seconds of each turn.
-    pub flights: Vec<(f32, f32)>,
     pub event: bool,
     pub air: f32,
     pub busy_steps: i32,
@@ -312,6 +311,15 @@ pub struct Field {
     /// where it is heading (ChangeView with its second number 1).
     pub tilt: f32,
     pub tilt_to: f32,
+    /// FFVI's camera over the worlds, and its airship's flight.
+    pub fly: crate::flight::Flight,
+    /// Changes a scene has lined up for the ship, begun together.
+    pub flights: crate::flight::Flight,
+    /// A flight along a path of the original's, and seconds into it.
+    pub path: Option<(&'static crate::flight::Path, f32)>,
+    /// The flight towards the imperial capital: seconds since it began to
+    /// rise (none before), and its searchlights.
+    pub capital: Option<(Option<f32>, Option<Rc<RefCell<Show>>>)>,
     pub sky: Option<Rc<crate::bird::Sky>>,
     pub sky_dark: bool,
     /// FFVI's march on Narshe: the low camera over a snowfield that goes on,
@@ -463,9 +471,7 @@ impl Game {
         }
         // Inside the airship: it waits where it was flown.
         if self.s.ride == 3 && !to && from {
-            self.s.airship = Some((self.s.at.x, self.s.at.y));
-            self.s.airship_map = self.s.at.map;
-            self.s.ride = 1;
+            self.leave_ship();
         }
         let m = match &self.f.map {
             Some(m) if m.id == map => m.clone(),
@@ -509,6 +515,10 @@ impl Game {
         }
         self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, area_vars, ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
+        // Still aboard the airship: the view from it from the start.
+        if self.s.ride == 3 {
+            (self.f.fly.up, self.f.fly.up_to, self.f.fly.alt) = (1.0, 1.0, 1.0);
+        }
         self.roll_steps();
         self.load_vehicles();
         if m.world {
@@ -665,6 +675,7 @@ impl Game {
     pub fn field_update(&mut self) {
         let dt = self.dt;
         crate::script::run_jobs(self);
+        self.fly_on(dt);
         for e in self.f.ents.iter_mut().chain(self.f.men.iter_mut()) {
             e.update(dt);
         }
@@ -1071,6 +1082,242 @@ impl Game {
             self.hi.fade(self.f.fade.0, self.f.fade.1);
         }
     }
+    /// FFVI shows its worlds through a tilted camera, on foot and in the air.
+    pub fn six_view(&self) -> bool {
+        self.d.game == 6 && !self.f.march && (self.f.bird || self.f.map.as_ref().is_some_and(|m| m.world))
+    }
+    /// The ship's own movement and the camera's, one frame.
+    fn fly_on(&mut self, dt: f32) {
+        if !self.six_view() {
+            return;
+        }
+        if self.f.sky.is_none() {
+            let on = self.f.bird;
+            self.set_bird(on);
+            self.f.bird = on;
+        }
+        if let Some((t, show)) = &mut self.f.capital {
+            if let Some(s) = show {
+                s.borrow_mut().step(dt);
+            }
+            if let (Some(t), Some(sky)) = (t.as_mut(), self.f.sky.as_mut()) {
+                *t += dt;
+                Rc::make_mut(sky).risen = Some(crate::bird::CAPITAL.0 + crate::bird::CAPITAL.1 * *t);
+            }
+        }
+        let aboard = self.s.ride == 3;
+        self.f.fly.up_to = if self.f.bird || aboard { 1.0 } else { 0.0 };
+        if self.f.fly.up <= 0.0 && self.f.fly.up_to <= 0.0 {
+            self.f.fly = crate::flight::Flight::default();
+        }
+        if let Some((path, t)) = &mut self.f.path {
+            *t += dt;
+            let (at, done) = (path.at(*t), *t >= path.secs());
+            let f = &mut self.f.fly;
+            let (turn, climb) = (at.2 - f.heading, at.3 - f.alt);
+            (f.heading, f.alt, f.rise) = (at.2, at.3, at.4);
+            f.lean(true, if turn.abs() > 4.0 * dt { turn } else { 0.0 }, if climb.abs() > 0.05 * dt { climb } else { 0.0 }, dt);
+            if done {
+                self.f.path = None;
+            }
+            self.put_ship(at.0, at.1);
+        }
+        let (dx, dy) = self.f.fly.step(dt);
+        if (dx, dy) != (0.0, 0.0) {
+            if let Some(c) = &mut self.f.cam {
+                *c = (c.0 + dx, c.1 + dy);
+            }
+            let at = self.f.men.first().map_or((0.0, 0.0), |e| (e.x, e.y));
+            self.put_ship(at.0 + dx, at.1 + dy);
+        }
+    }
+    /// Off the airship, which waits here; esper Terra and the bird don't.
+    pub fn leave_ship(&mut self) {
+        if std::mem::take(&mut self.s.flown) == 0 {
+            self.s.airship = Some((self.s.at.x, self.s.at.y));
+            self.s.airship_map = self.s.at.map;
+        }
+        (self.s.ride, self.f.air) = (1, 0.0);
+    }
+    /// Has the ship, and the party in it, at a place on the map in tiles.
+    fn put_ship(&mut self, x: f32, y: f32) {
+        let Some(m) = self.f.map.clone() else { return };
+        let (w, h) = (m.w as f32, m.h as f32);
+        let (x, y) = if m.wrap { (x.rem_euclid(w), y.rem_euclid(h)) } else { (x, y) };
+        if let Some(e) = self.f.men.first_mut() {
+            (e.x, e.y, e.mv) = (x, y, None);
+        }
+        if let Some((tx, ty)) = m.norm(x.round() as i32, y.round() as i32) {
+            (self.s.at.x, self.s.at.y) = (tx, ty);
+        }
+    }
+    /// The world as FFVI shows it: ground and sky, then everyone on it, far
+    /// ones first, and the ship over its shadow.
+    fn paint_six(&mut self, m: &Map) {
+        let ms = (self.time * 1000.0) as u32;
+        self.reveal_passage(m);
+        let mut lo = std::mem::replace(&mut self.lo, gfx::Img::new(0, 0));
+        let lens = self.f.fly.lens();
+        let up = self.f.fly.up;
+        let man = self.f.men.first().map_or((0.0, 0.0), |e| (e.x, e.y));
+        let ahead = self.f.fly.ahead();
+        let out = if self.f.cam.is_some() { 0.0 } else { crate::flight::BEHIND * up };
+        let north = crate::flight::AFOOT * (1.0 - up);
+        let at = self.f.cam.unwrap_or(man);
+        let mut at = (at.0 * 16.0 + 8.0 + ahead.0 * out, at.1 * 16.0 + 8.0 + ahead.1 * out - north);
+        if self.f.shake.0 > 0.0 {
+            let k = (self.time * 40.0).sin() * self.f.shake.0;
+            if self.f.shake.1 > 0.0 { at.0 += k } else { at.1 += k }
+        }
+        let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
+        let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
+            None => -1,
+            Some(r) if open_set.contains(r) == backward.contains(r) => 0,
+            Some(r) if backward.contains(r) => 1_000_000,
+            Some(r) => began.get(r).map_or(1_000_000, |t| ((now - t) * 1000.0) as i32 + 1),
+        };
+        lens.paint(&mut lo, m, self.f.sky.as_deref(), at, ms, self.time, self.f.rough, &open);
+        if self.f.looks[1].0 > 0.0 || self.f.sepia {
+            let plain = lo.px.clone();
+            crate::gfx::sepia(&mut lo);
+            if !self.f.sepia && self.f.looks[1].0 < 1.0 {
+                crate::gfx::mix_in(&mut lo, &plain, 1.0 - self.f.looks[1].0);
+            }
+        }
+        if self.f.wash.1 > 0.0 {
+            lo.fade(self.f.wash.0, self.f.wash.1);
+        }
+        self.searchlights(&mut lo, &lens);
+        let (w, h) = ((m.w * 16) as f32, (m.h * 16) as f32);
+        let spot = |x: f32, y: f32| {
+            let (mut dx, mut dy) = (x * 16.0 + 8.0 - at.0, y * 16.0 + 8.0 - at.1);
+            if m.wrap {
+                dx = (dx + w / 2.0).rem_euclid(w) - w / 2.0;
+                dy = (dy + h / 2.0).rem_euclid(h) - h / 2.0;
+            }
+            (dx, dy)
+        };
+        // Where figures stand in their tile, from its middle.
+        let stand = 8.0 + (crate::flight::FEET - crate::flight::AFOOT - 8.0) * (1.0 - up);
+        let aboard = self.s.ride == 3;
+        let mut v: Vec<(f32, bool, &Ent)> = Vec::new();
+        for (e, man) in self.f.ents.iter().map(|e| (e, false)).chain(self.f.men.iter().rev().map(|e| (e, true))) {
+            if e.alpha <= 0.0 || e.on_screen() || !man && parked(m, e) || man && aboard {
+                continue;
+            }
+            // From the air only the figures made for that view are seen.
+            if self.f.bird && !man && e.obj.kind() != 5 && e.obj.i("birdview_puppet") == 0 {
+                continue;
+            }
+            let (dx, dy) = spot(e.x, e.y);
+            v.push((lens.depth(dx, dy), man, e));
+        }
+        v.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let here = |w: i32| w == 0 || w == m.id;
+        let airship = self.s.airship.filter(|_| !self.s.airship_hidden && here(self.s.airship_map));
+        let chocobo = self.s.chocobo.filter(|_| here(self.s.chocobo_map));
+        for (ride, p) in [(4, self.s.ship), (3, airship), (5, chocobo)] {
+            if let (Some((x, y)), true) = (p, self.s.ride != ride) {
+                let (dx, dy) = spot(x as f32, y as f32);
+                if let Some((sx, sy, _)) = lens.project(dx, dy + stand, 0.0, lo.w) {
+                    let mut e = Ent::blank(0);
+                    e.dir = 3;
+                    self.draw_vehicle(&mut lo, ride, &e, (sx - 8.0).round(), (sy - 16.0).round(), 0.0);
+                }
+            }
+        }
+        for (_, man, e) in v {
+            let (dx, dy) = spot(e.x, e.y);
+            let wide = if m.world && e.obj.w > 1 { (e.obj.w - 1) as f32 * 8.0 } else { 0.0 };
+            let flies = e.obj.i("birdview_puppet") != 0;
+            let foot = if flies { 0.0 } else { stand };
+            let Some((sx, sy, k)) = lens.project(dx + wide, dy + foot, 0.0, lo.w) else { continue };
+            if sx < -80.0 || sx > lo.w as f32 + 80.0 || sy < -80.0 || sy > lo.h as f32 + 80.0 {
+                continue;
+            }
+            let o = Opt { alpha: (e.alpha * 256.0) as u32, ..O };
+            if !flies && ((k - 1.0).abs() < 0.15 || e.sheet.is_none()) {
+                let (x, y) = ((sx - 8.0).round(), (sy - 16.0).round());
+                if man && e.id == LEADER && self.s.ride != 1 {
+                    self.draw_ride(&mut lo, e, x, y);
+                } else {
+                    self.draw_ent(&mut lo, e, x, y, o);
+                }
+                continue;
+            }
+            let Some(s) = &e.sheet else { continue };
+            let key = if e.forced && s.anims.contains_key(&e.anim) { e.anim.as_str() } else { e.facing() };
+            let Some(a) = s.anims.get(key).or_else(|| s.anims.get("Default")).or_else(|| s.anims.values().next()) else { continue };
+            let f = e.pick(a, e.t);
+            let (rx, ry, rw, rh) = f.rect;
+            let (fw, fh) = ((rw as f32 * k).round() as i32, (rh as f32 * k).round() as i32);
+            if flies {
+                if let Some(&sh) = s.rects.get("Shadow_01") {
+                    shadow(&mut lo, &lens, &s.img, sh, (dx, dy));
+                }
+                let Some((sx, sy, _)) = lens.project(dx, dy, self.f.fly.hangs().max(12.0), lo.w) else { continue };
+                lo.stretch(&s.img, rx, ry, rw, rh, (sx - fw as f32 / 2.0).round() as i32, (sy - fh as f32 / 2.0).round() as i32, fw, fh, Opt { flip: f.flip, ..o });
+            } else {
+                lo.stretch(&s.img, rx, ry, rw, rh, (sx - fw as f32 / 2.0 + f.ox * k).round() as i32, (sy - fh as f32 - f.oy * k).round() as i32, fw, fh, Opt { flip: f.flip, alpha: (o.alpha as f32 * f.alpha) as u32, ..o });
+            }
+        }
+        if aboard {
+            self.draw_ship(&mut lo, &lens, spot(man.0, man.1));
+        }
+        if self.f.mono {
+            crate::gfx::grey(&mut lo);
+        }
+        if self.f.looks[3].0 > 0.0 {
+            crate::gfx::ripple(&mut lo, self.time, self.f.looks[3].0);
+        }
+        if self.f.dizzy {
+            crate::gfx::sway(&mut lo, self.time);
+        }
+        if let Some((now, _, _)) = self.f.zoom {
+            crate::gfx::stretch(&mut lo, now.0, now.1, self.f.zoom_at);
+        }
+        self.lo = lo;
+    }
+    /// The capital's searchlights, over the sky only.
+    fn searchlights(&self, lo: &mut gfx::Img, lens: &crate::flight::Lens) {
+        let Some((t, Some(show))) = &self.f.capital else { return };
+        let mut scene = Scene::default();
+        show.borrow().scene(0, &mut scene);
+        // Filmed 512 dots square and shown 477 wide, sinking with the sky.
+        let k = 476.9 / 512.0;
+        let v = crate::bird::LIGHTS.0 + crate::bird::LIGHTS.1 * t.unwrap_or(0.0);
+        for p in &mut scene.v {
+            p.x = (p.x - fx::MIDDLE.0) * k + lo.w as f32 / 2.0;
+            p.y = (p.y - fx::MIDDLE.1) * k + 135.3 + v * 476.9;
+        }
+        let from = (lens.horizon().clamp(0, lo.h) * lo.w) as usize;
+        let ground = lo.px[from..].to_vec();
+        crate::fx_paint::paint(&scene, lo, Some(&mut Vec::new()));
+        lo.px[from..].copy_from_slice(&ground);
+    }
+    /// The ship from behind: it looks up, down and into its turns.
+    fn draw_ship(&self, lo: &mut gfx::Img, lens: &crate::flight::Lens, (dx, dy): (f32, f32)) {
+        let asset = self.d.i("transportation", self.transport(3), "asset_id");
+        let Some(s) = self.sheets.peek(self.d.s("field_character_asset", asset, "asset_name")) else { return };
+        let fly = &self.f.fly;
+        if let Some(&sh) = s.rects.get("Shadow_01").or_else(|| s.rects.get("Shadow_00")) {
+            shadow(lo, lens, &s.img, sh, (dx, dy));
+        }
+        let side = fly.bank.abs() > 2.0;
+        let key = match (fly.look, side) {
+            (l, true) if l < -6.0 => "LookUpL",
+            (l, false) if l < -6.0 => "LookUp",
+            (l, true) if l > 6.0 => "LookDownL",
+            (l, false) if l > 6.0 => "LookDown",
+            (_, true) => "LookLeft",
+            _ => "Default",
+        };
+        let n = (self.time * 10.0) as i32 & 1;
+        let Some(&(rx, ry, rw, rh)) = s.rects.get(&format!("{key}_{n:02}")).or_else(|| s.rects.get(&format!("Default_{n:02}"))).or_else(|| s.rects.get("Default_00")) else { return };
+        let Some((sx, sy, k)) = lens.project(dx, dy, fly.hangs(), lo.w) else { return };
+        let (w, h) = ((rw as f32 * k).round() as i32, (rh as f32 * k).round() as i32);
+        lo.stretch(&s.img, rx, ry, rw, rh, (sx - w as f32 / 2.0).round() as i32, (sy - h as f32 / 2.0).round() as i32, w, h, Opt { flip: fly.bank < 0.0 && side, ..O });
+    }
     /// Turns the view from the air on or off; the sky is the map's own.
     pub fn set_bird(&mut self, on: bool) {
         self.f.bird = on;
@@ -1078,7 +1325,15 @@ impl Game {
         if on && self.f.sky.is_none() {
             let Some(m) = self.f.map.clone() else { return };
             let name = m.dir.file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-            self.f.sky = crate::bird::Sky::load(&self.d.root.join("map").join("sky"), &name, self.f.sky_dark).map(Rc::new);
+            let skies = self.d.root.join("map").join("sky");
+            if name.eq_ignore_ascii_case("map_10010_1") {
+                self.f.sky = crate::bird::Sky::capital(&skies).map(Rc::new);
+                let film = self.fx.lock().unwrap().get("ef_ff6_e_017");
+                let here = fx::Spot::default();
+                self.f.capital = Some((None, film.map(|f| Rc::new(RefCell::new(Show::new(f, (0, here), &[(0, here)], false, 1))))));
+            } else {
+                self.f.sky = crate::bird::Sky::load(&skies, &name, self.f.sky_dark).map(Rc::new);
+            }
         }
     }
     /// The map seen from the air: ground and sky, then whoever is about,
@@ -1241,6 +1496,9 @@ impl Game {
     }
     fn paint_field(&mut self) {
         let Some(m) = self.f.map.clone() else { return };
+        if self.six_view() {
+            return self.paint_six(&m);
+        }
         if self.f.bird {
             return self.paint_bird(&m);
         }
@@ -1460,7 +1718,7 @@ impl Game {
     }
     /// Reads the pictures of the party's machine and the chocobo, if any.
     pub fn load_vehicles(&mut self) {
-        for t in [self.s.armor, self.s.mount, self.s.airship_kind] {
+        for t in [self.s.armor, self.s.mount, self.s.airship_kind, self.s.flown] {
             self.load_ride(t);
         }
     }
@@ -1481,6 +1739,7 @@ impl Game {
         match ride {
             5 => self.s.mount,
             // FFVI's airships are 4 and 5, not 3.
+            3 if self.s.flown > 0 => self.s.flown,
             3 if self.s.airship_kind > 0 => self.s.airship_kind,
             r => r,
         }
@@ -2515,6 +2774,13 @@ impl Game {
     }
 }
 
+/// A flyer's shadow, lying on the ground.
+fn shadow(lo: &mut gfx::Img, lens: &crate::flight::Lens, s: &gfx::Img, (rx, ry, rw, rh): (i32, i32, i32, i32), (dx, dy): (f32, f32)) {
+    let u = lens.depth(dx, dy);
+    let (Some((x, y, k)), Some(a), Some(b)) = (lens.project(dx, dy, 0.0, lo.w), lens.place(u + 4.0, 0.0, 0.0, lo.w), lens.place(u - 4.0, 0.0, 0.0, lo.w)) else { return };
+    let (w, h) = ((rw as f32 * k).round() as i32, ((b.1 - a.1) * rh as f32 / 8.0).round() as i32);
+    lo.stretch(s, rx, ry, rw, rh, (x - w as f32 / 2.0).round() as i32, (y - h as f32 / 2.0).round() as i32, w, h, Opt { alpha: 140, ..O });
+}
 enum Step {
     No,
     Go,

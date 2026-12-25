@@ -274,8 +274,13 @@ fn camera_step(g: &mut Game) {
     g.f.jobs_cam_moving = g.f.cam_mv.is_some();
 }
 
-/// Tiles a second the view from the air flies at speed 1 when it flies by itself.
+/// Tiles a second of the ship's speeds 0 to 4 (0 and 3 traced in the
+/// original; 1, 2 and 4 estimated).
+const SHIP_TILES: [f32; 5] = [26.67, 13.33, 13.33, 6.67, 6.67];
+/// Tiles a second the mine cart and the Serpent Trench go by (estimated).
 const FLIGHT_TILES: f32 = 6.0;
+/// How long the capital rises ahead of the airship (at least; the log stops there).
+const CAPITAL_SECS: f32 = 26.4;
 /// Seconds for Cid's health to drop a point (FFVI; estimated).
 const CID_SECS: f32 = 2.0;
 /// The tag the place's own sound plays under.
@@ -1009,22 +1014,33 @@ impl Game {
                     shake(self, op);
                 }
                 "SetEntities" => self.set_events(&op.s[0]),
-                // The view from the air flies by itself (FFV's meteor over the
-                // world): moves and turns are queued, then flown together.
-                // Turning isn't shown; the view goes on northward.
-                "AddAirShipMoveTask" => self.f.flights.push((r[0].max(0.0), r[2].max(0.0))),
-                "AddAirShipRotateChangeTask" => self.f.flights.push((r[0].max(0.0), 0.0)),
-                // Rising, sinking and height changes (FFVI's airship) take
-                // their time; the height itself isn't shown.
-                "AddAirshipUpDownMoveTask" | "AddAirShipFlightAltitudeChangeTask" => self.f.flights.push((r[0].max(0.0), 0.0)),
+                // The view from the air flies by itself (FFVI's scenes):
+                // moves, turns and climbs are lined up, then begun together.
+                // A first number 1 gives where the change starts from.
+                "AddAirShipMoveTask" => {
+                    let pace = SHIP_TILES[(i[0].max(0) as usize).min(4)];
+                    self.f.flights.go = Some((r[0].max(0.0), r[1] * pace, r[2] * pace));
+                }
+                "AddAirShipRotateChangeTask" => {
+                    let from = if i[0] == 1 { r[2] } else { self.f.fly.heading };
+                    self.f.flights.turn = Some((0.0, r[0].max(0.0), from, from + r[1]));
+                }
+                "AddAirshipUpDownMoveTask" => {
+                    let from = if i[0] == 1 { r[2] / 2.0 } else { self.f.fly.rise };
+                    self.f.flights.lift = Some((0.0, r[0].max(0.0), from, r[1] / 2.0));
+                }
+                "AddAirShipFlightAltitudeChangeTask" => {
+                    let from = if i[0] == 1 { r[2] } else { self.f.fly.alt };
+                    self.f.flights.climb = Some((0.0, r[0].max(0.0), from, r[1]));
+                }
                 "StartAirShipAutoManipulate" => {
-                    let secs = self.f.flights.iter().map(|f| f.0).fold(0.0, f32::max);
-                    let tiles: f32 = self.f.flights.iter().map(|f| f.0 * f.1 * FLIGHT_TILES).sum();
-                    self.f.flights.clear();
-                    if tiles > 0.01 && secs > 0.0 {
-                        self.f.cam_mv = Some(Mv { dx: 0.0, dy: -1.0, left: tiles, secs: secs / tiles });
-                    }
-                    self.wait(secs);
+                    // Begun together; the scene goes on and waits by itself.
+                    let new = std::mem::take(&mut self.f.flights);
+                    let f = &mut self.f.fly;
+                    f.turn = new.turn.or(f.turn);
+                    f.climb = new.climb.or(f.climb);
+                    f.lift = new.lift.or(f.lift);
+                    f.go = new.go.or(f.go);
                 }
                 // The scene from here may be skipped, to that map, entrance
                 // and script; 0 ends it.
@@ -1047,6 +1063,7 @@ impl Game {
                         }
                     } else if i[1] != 1 {
                         self.set_bird(air);
+                        self.f.fly.up = if air { 1.0 } else { 0.0 };
                     }
                     // FFVI's march on Narshe looks so from the first picture.
                     if air && code.ops.iter().any(|o| o.name == "SysCall" && o.s[0] == "スカイボックススクロール：OP") {
@@ -1671,15 +1688,8 @@ impl Game {
                 }
             }
             if self.d.game == 6 && self.s.ride == 3 {
-                (self.s.ride, self.f.air) = (1, 0.0);
-                self.s.airship = Some((self.s.at.x, self.s.at.y));
-                self.s.airship_map = self.s.at.map;
+                self.leave_ship();
             }
-            return None;
-        }
-        // Esper Terra and the bird that carries the letter fly in scenes
-        // only: the view from the air goes along, without a figure (open).
-        if self.d.game == 6 && (name == "乗り物に乗る：トランスティナ" || name == "乗り物に乗る：鳥") {
             return None;
         }
         // The leader shows on the bird by riding it.
@@ -1688,11 +1698,18 @@ impl Game {
         }
         // FFVI's airships: on board in the view from the air, and off again
         // where it then waits.
-        if self.d.game == 6 && name.starts_with("乗り物に乗る") && (name.contains("ブラックジャック") || name.contains("ファルコン")) {
-            self.s.airship_kind = if name.contains("ファルコン") { 5 } else { 4 };
+        if self.d.game == 6 && name.starts_with("乗り物に乗る") && ["ブラックジャック", "ファルコン", "トランスティナ", "鳥"].iter().any(|n| name.contains(n)) {
+            // Esper Terra and the bird that carries the letter fly likewise.
+            self.s.flown = if name.contains("ティナ") { 7 } else if name.contains("鳥") { 8 } else { 0 };
+            if self.s.flown == 0 {
+                self.s.airship_kind = if name.contains("ファルコン") { 5 } else { 4 };
+            }
             self.load_vehicles();
             if self.d.is_world(self.s.at.map) {
                 (self.s.ride, self.f.air) = (3, 1.0);
+                if self.f.bird {
+                    self.f.fly.up = 1.0;
+                }
             }
             return None;
         }
@@ -1724,6 +1741,12 @@ impl Game {
             // FFVI's march on Narshe under the opening's staff roll: the
             // low camera, Narshe's skybox picture, and the scene holds while
             // the walkers go on (their Lerps take 117 s).
+            "スカイボックススクロール：帝国へ" => {
+                if let Some(c) = &mut self.f.capital {
+                    c.0 = Some(0.0);
+                }
+                self.wait(CAPITAL_SECS);
+            }
             "スカイボックススクロール：OP" => {
                 self.march();
                 let cards = read_staff(&self.d.root.join("message").join("op_staff.txt"));
@@ -1838,8 +1861,18 @@ impl Game {
             // the game's code, in the view from the air; ours flies on ahead
             // for the time the rides take (estimated), and the airship's
             // flights to a destination likewise.
-            n if n.starts_with("トロッコ移動：") || n.starts_with("蛇の道移動：") || n.starts_with("飛空艇目的地移動：") => {
-                let secs = if n.starts_with("トロッコ") { 8.0 } else if n.starts_with("蛇の道") { 16.0 } else { 4.0 };
+            n if n.starts_with("飛空艇目的地移動：") => {
+                let to = n.trim_start_matches("飛空艇目的地移動：");
+                if let Some(p) = crate::flight_paths::path(to) {
+                    self.f.path = Some((p, 0.0));
+                    while self.f.path.is_some() {
+                        self.field_frame();
+                        self.end_frame();
+                    }
+                }
+            }
+            n if n.starts_with("トロッコ移動：") || n.starts_with("蛇の道移動：") => {
+                let secs = if n.starts_with("トロッコ") { 8.0 } else { 16.0 };
                 let tiles = secs * FLIGHT_TILES;
                 self.f.cam_mv = Some(Mv { dx: 0.0, dy: -1.0, left: tiles, secs: secs / tiles });
                 if !n.starts_with("トロッコ") {

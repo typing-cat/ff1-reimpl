@@ -94,6 +94,8 @@ save game is involved, and it works in all six games:
     slot 2 5:9 6:9               fills party 2 of FFVI (1 to 3)
     op                           which script the original is on, and at which command
     colosseum PATH               writes FFVI's bets: thing, formation, prize, secret or not
+    bird PATH                    the view from the air: camera, bent ground, flyers
+    birdlog PATH                 the same for every frame of a flight, until `birdlog` alone
     flag ScenarioFlag1 41 1      the story so far
     item 2 5; gil 500; strong    the bag; 9999 HP
     goto 21 1                    enter again, now that the flags say who is there

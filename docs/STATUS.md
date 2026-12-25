@@ -65,6 +65,13 @@ By system. A finding goes here, not into the fix of something else.
 **1 Scene scripts**
 - VI, fixed 2026-12-25: the Serpent Trench and the mine cart started their stretch
   over for ever, because area variables were lost on a map change inside the area.
+- VI: scenes aboard the airship turn, climb and bank as the original's; world, sky and
+  haze follow its camera (MECHANICS.md, The world and the airship). Open: free flight by
+  hand still uses the old controls, taking off and landing aren't shown, the path of
+  sc_e_0461_3_2 isn't traced, and the capital's searchlights lack their beams (a kind of
+  mesh the extractor doesn't read; system 7).
+- VI, blocks the story: fight 392 (sc_e_0555_5) is steered by a battle script we leave
+  alone, so it is fought and lost. 56 battle scripts need this (system 6).
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
 - VI: the split-party fights work: foes walk their routes (move type 3), meet
