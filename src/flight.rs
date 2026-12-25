@@ -60,7 +60,14 @@ pub struct Flight {
     /// of a second.
     pub spin: f32,
     pub rising: f32,
+    /// Landing and taking off: 1 when the view has swung overhead.
+    pub tip: f32,
 }
+
+/// Looking down on landing, in degrees (logged; the swing takes a second).
+const OVERHEAD: f32 = 82.8;
+/// Sinking to land, in heights a second (0.02 a frame).
+pub const SINK: f32 = 1.2;
 
 /// The pace flown by hand, in tiles a second (logged: 533 dots a second).
 pub const BY_HAND: f32 = 33.3;
@@ -153,7 +160,8 @@ impl Flight {
     pub fn lens(&self) -> Lens {
         let up = self.up * self.up * (3.0 - 2.0 * self.up);
         let mix = |a: f32, b: f32| a + (b - a) * up;
-        Lens::new(mix(PITCH_WALK, PITCH_AIR) + self.look, mix(FOV.1, FOV.0 + (FOV.1 - FOV.0) * self.alt), self.rise, self.bank, self.heading * up)
+        let (pitch, fov) = (mix(PITCH_WALK, PITCH_AIR) + self.look, mix(FOV.1, FOV.0 + (FOV.1 - FOV.0) * self.alt));
+        Lens::new(pitch + (OVERHEAD - pitch) * self.tip, fov + (FOV.1 - fov) * self.tip, self.rise, self.bank, self.heading * up)
     }
     /// How high the ship hangs, in map dots.
     pub fn hangs(&self) -> f32 {

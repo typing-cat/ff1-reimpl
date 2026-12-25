@@ -866,6 +866,9 @@ The third and fourth numbers name a cell; only kind 2 uses it.
   sixtieth: the turn builds up by 0.2° to 2° a frame, the climb by 0.005 to 0.02 of the
   height; both fade out after (0.1° and 0.00125, read off the log). The menu button runs
   `sc_e_BJinboard` or `sc_e_FAinboard`; the ship hangs where it was till the party is back.
+- **Landing** (`sc_e_BJlanding`): the ship sinks 0.02 a frame, then in one second the
+  view swings to 82.8° down with a lens of 60°, fading out over 0.7 s; on foot again it
+  fades in over 0.7 s with the ship coming down. Taking off runs the other way.
 - **The ruined world's haze** is `fogtex_twilight`, not its own `fogtex` (by picture).
 - **Flights to a named place** follow `src/flight_paths.rs`, made by
   `tools/flightpaths.py` from logs of the original.

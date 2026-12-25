@@ -1231,7 +1231,8 @@ impl Game {
                 if let Some((sx, sy, _)) = lens.project(dx, dy + stand, 0.0, lo.w) {
                     let mut e = Ent::blank(0);
                     e.dir = 3;
-                    self.draw_vehicle(&mut lo, ride, &e, (sx - 8.0).round(), (sy - 16.0).round(), 0.0);
+                    let air = if ride == 3 { self.f.air } else { 0.0 };
+                    self.draw_vehicle(&mut lo, ride, &e, (sx - 8.0).round(), (sy - 16.0).round(), air);
                 }
             }
         }
@@ -2695,8 +2696,32 @@ impl Game {
                     return Flow::Go;
                 }
                 _ if self.s.airship == Some((self.s.at.x, self.s.at.y)) && !self.s.airship_hidden && (self.s.airship_map == 0 || self.s.airship_map == self.s.at.map) => {
-                    self.s.ride = 3;
                     self.se(941);
+                    if self.six_view() {
+                        // As sc_e_BJtakeoff: the ship rises without anyone in
+                        // sight, then the view swings down from overhead.
+                        self.f.men.iter_mut().for_each(|e| (e.alpha, e.alpha_to) = (0.0, 0.0));
+                        self.f.fade.0 = 0xff000000;
+                        while self.f.air < 1.0 {
+                            self.f.air = (self.f.air + self.dt * 1.5).min(1.0);
+                            if self.f.air > 0.4 {
+                                self.f.fade_to = (1.0, 1.0 / 0.35);
+                            }
+                            self.field_frame();
+                            self.end_frame();
+                        }
+                        self.fade_out(0xff000000, 0.05);
+                        self.s.ride = 3;
+                        (self.f.fly.up, self.f.fly.up_to, self.f.fly.tip, self.f.fly.alt) = (1.0, 1.0, 1.0, 0.0);
+                        if let Some(e) = self.f.men.first_mut() {
+                            (e.alpha, e.alpha_to) = (1.0, 1.0);
+                        }
+                        let tune = self.field_music();
+                        self.music(tune);
+                        self.swing(0.0);
+                        return Flow::Go;
+                    }
+                    self.s.ride = 3;
                     while self.f.air < 1.0 {
                         self.f.air = (self.f.air + self.dt * 1.5).min(1.0);
                         self.field_frame();
@@ -2813,18 +2838,31 @@ impl Game {
             return;
         }
         if self.six_view() {
-            // It sinks first, then the view tips back to the one on foot.
+            // As sc_e_BJlanding: it sinks, the view swings overhead into the
+            // dark, and on foot again the ship comes down beside the party.
             while self.f.fly.alt > 0.0 {
-                self.f.fly.alt = (self.f.fly.alt - 2.4 * self.dt).max(0.0);
+                self.f.fly.alt = (self.f.fly.alt - crate::flight::SINK * self.dt).max(0.0);
                 self.field_frame();
                 self.end_frame();
             }
-            // The nearest way back to north.
-            if self.f.fly.heading > 180.0 {
-                self.f.fly.heading -= 360.0;
-            }
-            (self.f.fly.spin, self.f.fly.rising) = (0.0, 0.0);
             self.put_ship(here.0 as f32, here.1 as f32);
+            self.swing(1.0);
+            self.leave_ship();
+            self.f.fly = crate::flight::Flight::default();
+            self.f.men.iter_mut().for_each(|e| (e.alpha, e.alpha_to) = (0.0, 0.0));
+            self.f.air = 1.0;
+            self.f.fade_to = (0.0, 1.0 / 0.7);
+            while self.f.air > 0.0 || self.f.fade.1 > 0.0 {
+                self.f.air = (self.f.air - self.dt * 1.5).max(0.0);
+                self.field_frame();
+                self.end_frame();
+            }
+            if let Some(e) = self.f.men.first_mut() {
+                (e.alpha, e.alpha_to, e.dir) = (1.0, 1.0, 2);
+            }
+            let tune = self.field_music();
+            self.music(tune);
+            return;
         }
         while self.f.air > 0.0 {
             self.f.air = (self.f.air - self.dt * 1.5).max(0.0);
@@ -2834,6 +2872,26 @@ impl Game {
         self.s.airship = Some(here);
         self.s.airship_map = self.s.at.map;
         self.s.ride = 1;
+    }
+    /// The second in which FFVI's view swings overhead into the dark (1), or
+    /// out of it to the horizon (0).
+    fn swing(&mut self, to: f32) {
+        self.f.fade.0 = 0xff000000;
+        let mut t = 0.0;
+        while t < 1.0 {
+            t = (t + self.dt).min(1.0);
+            self.f.fly.tip = if to > 0.0 { t } else { 1.0 - t };
+            if to > 0.0 && t > 0.3 {
+                self.f.fade_to = (1.0, 1.0 / 0.7);
+            } else if to <= 0.0 {
+                self.f.fade_to = (0.0, 1.0 / 0.7);
+            }
+            self.field_frame();
+            self.end_frame();
+        }
+        if to > 0.0 {
+            self.fade_out(0xff000000, 0.01);
+        }
     }
     pub fn rebuild_men(&mut self) {
         self.end_cast();
