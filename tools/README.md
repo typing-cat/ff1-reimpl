@@ -33,6 +33,7 @@ words of a case mean the same in both games:
 | `foehp N` | in a fight: the foes at N HP at most, for a boss's next stage |
 | `frail` | ours only: one blow kills a foe |
 | `undying [2]` · `auto 0\|1` · `fell PLACE` | ours only: the party's HP come back at once (2: the foes' too); fights by itself; that foe falls |
+| `notunes` · `autosave` | ours only: scenes don't wait for a moment of the music (the ending); saves as a door does, in the test's own folder |
 | `join CID` · `leave CID` | ours only: someone joins or leaves the party |
 | `flag S1:41 1` | a story flag (S1–S4) or treasure (T1) |
 | `goto MAP POINT` · `gotocell MAP X Y [DIR]` | the game's own map change |

@@ -1034,3 +1034,22 @@ its variables 8 and 9. In ours `boss_call` in `story_fight.rs`.
 - `IsReverseUnit` [side, place, line]: the ally in that place was struck, and this one answers for it.
   `MonsterActRemove`: what it was about to do is dropped after a counter, its gauge starts over.
 - A party that is blown away (Snort) hasn't lost: the fight ends as if it had run.
+
+## Defeat, and the ending's cast (FFVI), read and watched in the original (2026-12-25)
+
+`defeat.rs`, `Game::draw_ed_name`.
+
+- "The party was defeated." stays until a key is pressed; the picture fades to
+  black in 1 s. FFVI then goes to map 584 and runs `sc_e_0258_1`: the leader
+  alone, sitting down, tune 55, until a key.
+- Then a box asks "Start from recent save data?" with the last save's figures.
+  No leads to "Load / Return to Title Screen". The other games ask at once.
+- The frozen esper (`sc_e_0012`) is a field scene with the battle's windows over
+  it ("謎の幻獣戦バトルUI"). Its empty gauges are `estimated`.
+- The ending's names are pictures (`ending_sprite`, 155 x 22, shown six times as
+  large on 1080 lines), the player's own name is text over the picture "as".
+  FI: name and "as" fade in, 0.3 of the light a second. SO: they sink away at
+  180 of 1080 lines a second. SI: the full name rises at that speed to 276 above
+  the bottom edge (54). FO: it fades, 0.3 a second. "And You" just stands there.
+  Read from `EndingScrollMessageController` and its layout file. Not compared on
+  screen: started out of order, the original stops at the first name.

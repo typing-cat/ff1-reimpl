@@ -228,6 +228,15 @@ pub struct Blanks {
     pub item: String,
     pub num: i32,
 }
+/// What the ending's cast name is doing (ED名前 FI, SO, SI, FO; AndYou表示).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum EdStep {
+    NameIn,
+    NameOut,
+    FullIn,
+    FullOut,
+    AndYou,
+}
 
 /// The map now being walked and everything showing on it.
 #[derive(Default)]
@@ -344,6 +353,8 @@ pub struct Field {
     pub far_shift: (f32, f32),
     /// The far picture taken away (背景変更：黒 and the like).
     pub far_hidden: bool,
+    /// Battle windows over the scene (FFVI's frozen esper).
+    pub fight_windows: bool,
     /// The corner map and hint hidden during a scene (UI非表示).
     pub no_ui: bool,
     /// The picture sways row by row (セピア中めまい: Terra's dizzy spell).
@@ -360,9 +371,9 @@ pub struct Field {
     /// Read as a scale about the point zoom_at (estimated).
     pub zoom: Option<((f32, f32), (f32, f32), f32)>,
     pub zoom_at: (f32, f32),
-    /// The ending's name over each hero's scene (ED名前*): who, how much
-    /// it shows, and what it heads for.
-    pub ed_name: Option<(i32, f32, f32)>,
+    /// The ending's name over each hero's scene (ED名前*): what it does, whose
+    /// it is, and for how long.
+    pub ed_name: Option<(EdStep, i32, f32)>,
     /// A hero's face shown in the ending (顔グラ表示).
     pub face: Option<i32>,
     /// The ending's staff roll: this piece's lines and when it began.
@@ -672,6 +683,9 @@ impl Game {
         self.draw_field();
         self.draw_staff();
         self.draw_ending();
+        if self.f.fight_windows {
+            crate::battle::windows_only(self);
+        }
         self.skip_sign();
         if let Some((who, lines, bare, shown)) = self.f.open_msg.take() {
             self.draw_message_as(who.as_deref(), &lines, shown as usize, bare);
@@ -735,8 +749,8 @@ impl Game {
         if self.s.cid_on && !self.f.event {
             self.s.cid_secs += dt;
         }
-        if let Some((_, a, to)) = &mut self.f.ed_name {
-            *a += (*to - *a).clamp(-dt * 1.5, dt * 1.5);
+        if let Some(e) = &mut self.f.ed_name {
+            e.2 += self.dt;
         }
         if self.f.roll.as_ref().is_some_and(|r| self.time - r.1 > roll_secs(r.0.len())) {
             self.f.roll = None;
@@ -1486,17 +1500,65 @@ impl Game {
     }
     /// The ending's pieces over the scene: a hero's face and name, and the
     /// staff roll rising from the bottom (sizes and pace estimated).
+    /// The ending's cast: the hero's name with "as" under it fades in and
+    /// sinks away, the full name rises and fades ("And You" just stands).
+    /// Sizes, places and speeds from the original's `ending_scroll_message`
+    /// and `EndingScrollMessageController` (1080 lines there, 480 here).
+    fn draw_ed_name(&mut self, step: EdStep, cid: i32, t: f32) {
+        let k = crate::game::H as f32 / 1080.0;
+        let w = crate::game::W;
+        let y = |up: f32| crate::game::H - (up * k).round() as i32;
+        // 60 x 3 lines a second, 0.3 of the light a second.
+        let moved = t * 180.0;
+        let (sink, light) = match step {
+            EdStep::NameIn => (0.0, (t * 0.3).min(1.0)),
+            EdStep::NameOut if moved >= 270.0 => return,
+            EdStep::NameOut => (moved, 1.0),
+            EdStep::FullIn => ((276.0 - moved).max(0.0), 1.0),
+            EdStep::FullOut => (0.0, (1.0 - t * 0.3).max(0.0)),
+            EdStep::AndYou => (0.0, 1.0),
+        };
+        if light <= 0.0 {
+            return;
+        }
+        let floor = y(54.0);
+        let put = |g: &mut Game, name: &str, up: f32| {
+            let Some(p) = g.art(name, 310, 44) else { return false };
+            let top = y(up - sink) - 22;
+            let h = (floor - top).clamp(0, 44);
+            if h > 0 {
+                g.hi.part(&p, 0, 0, 310, h, (w - 310) / 2, top, gfx::Opt { alpha: (light * 256.0) as u32, ..gfx::O });
+            }
+            true
+        };
+        match step {
+            EdStep::NameIn | EdStep::NameOut => {
+                put(self, "ending/ending_text_01", 264.0);
+                let name = self.s.name_of(&self.d, cid);
+                let col = ((light * 255.0) as u32) << 24 | 0xffffff;
+                let x = (w - gfx::text_w_k(&name, gfx::MEDIUM)) / 2;
+                let top = y(302.0 - sink) - 10;
+                if top + 20 < floor {
+                    self.hi.text_m(x, top, &name, col);
+                    self.hi.text_m(x + 1, top, &name, col);
+                }
+            }
+            EdStep::AndYou => {
+                put(self, "ending/ending_text_02", 120.0);
+            }
+            _ => {
+                let n = format!("ending/ending_name_p{cid:03}");
+                let _ = put(self, &format!("{n}_en"), 264.0) || put(self, &n, 264.0);
+            }
+        }
+    }
     fn draw_ending(&mut self) {
         let (w, h) = (crate::game::W, crate::game::H);
         if let Some(cid) = self.f.face {
             self.face(cid, (w - 96) / 2, h / 2 - 130, 96);
         }
-        if let Some((cid, a, _)) = self.f.ed_name.filter(|e| e.1 > 0.0) {
-            let name = self.s.name_of(&self.d, cid);
-            let col = ((a.clamp(0.0, 1.0) * 255.0) as u32) << 24 | 0xffffff;
-            let x = (w - gfx::text_w_k(&name, gfx::MEDIUM)) / 2;
-            self.hi.text_m(x, h - 110, &name, col);
-            self.hi.text_m(x + 1, h - 110, &name, col);
+        if let Some((step, cid, t)) = self.f.ed_name {
+            self.draw_ed_name(step, cid, t);
         }
         if let Some((lines, start)) = &self.f.roll {
             let rise = (self.time - start) * ROLL_SPEED;

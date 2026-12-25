@@ -1321,7 +1321,7 @@ impl Game {
                         // time since the tune began.
                         let p = played();
                         let heard = if p > p0 || t < 0.25 && p > 0.0 { p } else { self.time - self.music_began };
-                        if heard >= r[0] || t > r[0] {
+                        if heard >= r[0] || t > r[0] || self.probe.contains_key("tunes") {
                             break;
                         }
                         self.field_frame();
@@ -1394,7 +1394,13 @@ impl Game {
                     self.sync_place();
                     self.save_screen(false);
                 }
-                "GoToTitle" => return End::Title,
+                "GoToTitle" => {
+                    if let Some(s) = self.loading.take() {
+                        self.s = *s;
+                        return End::Reload;
+                    }
+                    return End::Title;
+                }
                 // A vehicle put on the world map: transportation id, map,
                 // x, y. Only FFV's chocobo is followed so far (type 11).
                 // Type 11 is FFV's Boko, 9 the other games' chocobos (FFV's
@@ -1865,15 +1871,14 @@ impl Game {
             // pieces, each played and then waited for.
             n if n.starts_with("ED名前") => {
                 let who = self.d.ja_names.iter().filter(|(_, j)| n.contains(j.as_str())).max_by_key(|(_, j)| j.chars().count()).map(|p| p.0);
-                match (n.get("ED名前".len().."ED名前".len() + 2), who) {
-                    (Some("SI" | "FI"), Some(cid)) => self.f.ed_name = Some((cid, 0.0, 1.0)),
-                    (Some("SO" | "FO"), Some(_)) => {
-                        if let Some(e) = &mut self.f.ed_name {
-                            e.2 = 0.0;
-                        }
-                    }
-                    _ => self.f.ed_name = None,
-                }
+                let step = match n.get("ED名前".len().."ED名前".len() + 2) {
+                    Some("FI") => Some(crate::field::EdStep::NameIn),
+                    Some("SO") => Some(crate::field::EdStep::NameOut),
+                    Some("SI") => Some(crate::field::EdStep::FullIn),
+                    Some("FO") => Some(crate::field::EdStep::FullOut),
+                    _ => None,
+                };
+                self.f.ed_name = step.zip(who).map(|(s, c)| (s, c, 0.0));
             }
             n if n.starts_with("顔グラ表示") => {
                 self.f.face = n.strip_prefix("顔グラ表示：").and_then(|w| self.d.ja_names.iter().find(|(_, j)| w.contains(j.as_str())).map(|p| p.0));
@@ -1983,6 +1988,15 @@ impl Game {
             "魔大陸遠景１のみ表示" | "魔大陸遠景２のみ表示" => self.f.far_hidden = false,
             "魔大陸遠景１フェードアウト" => self.f.far_hidden = true,
             // "Wait for a key or the tune's end": OK goes on at once.
+            // The last save is offered; the scene then goes to it or to the title.
+            "謎の幻獣戦バトルUI初期化" => {}
+            "謎の幻獣戦バトルUI表示" => self.f.fight_windows = true,
+            "謎の幻獣戦バトルUI非表示" => self.f.fight_windows = false,
+            // Ours switches parties by itself (field.rs) and plays no demo
+            // before the title.
+            "RTS：マップスクリプト実行" | "現在マップのBGM再生" | "アドバタイズデモからタイトル遷移" => {}
+            "AndYou表示" => self.f.ed_name = Some((crate::field::EdStep::AndYou, 0, 0.0)),
+            "コンティニュー表示" => self.loading = self.offer_last_save().map(Box::new),
             "キー入力、BGM再生終了待ち" => {
                 let until = self.time + 30.0;
                 while !self.skipping && self.time < until && !self.hit(crate::platform::OK) {
@@ -2082,7 +2096,7 @@ impl Game {
             // fought, a lost defence plays its own scene, and the rest is
             // housekeeping of the original's engine.
             n if ["図鑑登録：", "ゲームオーバー設定：", "Entity更新状態：", "宝箱リセット：", "甲板で常時爆発：", "バトルデータ復元："].iter().any(|p| n.starts_with(p)) => {}
-            "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
+            "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "GPSの対象をブラックジャック号に" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
             n if n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
             // FFV: a crystal hands out a job.
             n if n.starts_with("ジョブ開放：") => self.open_job(&n["ジョブ開放：".len()..]),
@@ -2094,7 +2108,7 @@ impl Game {
             // pictures), the path of light in the dream, Owzer's painting
             // puzzle and the like, and status effect sparkles on the map.
             n if n.starts_with("近景１") || n.starts_with("瓦礫の塔頂上近景変更") || n == "瓦礫の塔近景１スクロール" => {}
-            n if n.starts_with("光の道") || n.starts_with("ギミック") || n == "状態異常エフェクト" || n == "謎の幻獣戦バトルUI非表示" => {}
+            n if n.starts_with("光の道") || n.starts_with("ギミック") || n == "状態異常エフェクト" => {}
             "屋根(開く)" => {
                 self.f.show_roof = Some(false);
                 self.f.roof = 0.0;

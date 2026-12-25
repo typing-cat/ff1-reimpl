@@ -8,6 +8,7 @@ mod bird;
 mod coliseum;
 mod collection;
 mod data;
+mod defeat;
 mod extract;
 mod extract_fx;
 mod field;
@@ -420,6 +421,7 @@ impl Game {
     fn play_on(&mut self, mut flow: Flow) {
         loop {
             match flow {
+                Flow::Title if std::mem::take(&mut self.lost) => flow = self.after_defeat(),
                 Flow::Title => break,
                 Flow::Reload => flow = self.resume(),
                 Flow::Go => flow = self.field_loop(),

@@ -100,6 +100,8 @@ pub struct Game {
     pub alone: bool,
     /// The story goes on after a lost fight: no game over.
     pub may_lose: bool,
+    /// The last fight was lost: before the title comes what `defeat.rs` does.
+    pub lost: bool,
     asking_skip: bool,
     /// Event groups this scene has set so far: later ones add to them.
     pub events_run: Vec<String>,
@@ -173,6 +175,7 @@ impl Game {
             skipping: false,
             alone: false,
             may_lose: false,
+            lost: false,
             asking_skip: false,
             events_run: vec![],
             msg_at: 0,

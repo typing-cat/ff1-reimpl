@@ -6,7 +6,7 @@ rebuild names it anywhere in its code, so gaps show up before a scene does.
 
 What it sweeps, from app/gamedata/ffN:
   scene scripts   map/**/sc_*.json and ev_*.json mnemonics     (src/script.rs)
-  battle scripts  ai/sc_b_*.json mnemonics and their SysCalls  (src/battle.rs)
+  battle scripts  ai/sc_b_*.json mnemonics and their SysCalls  (src/story_fight.rs)
   monster AI      ai/sc_ai_*.json mnemonics                    (src/battle.rs)
   functions       master/function_group.csv function ids used by abilities and
                   items, against the numbers apply() matches   (src/battle.rs)
@@ -96,12 +96,13 @@ def mnemonics(files):
 
 
 def apply_numbers():
-    src = open(os.path.join(APP, "src/battle.rs"), encoding="utf-8").read()
-    a = src.index("fn apply(")
-    body = src[a:src.index("\n    fn ", a + 10)]
     nums = set()
-    for m in re.finditer(r'^\s*((?:\d+\s*\|\s*)*\d+)\s*(?:if [^\n]*?)?=>', body, re.M):
-        nums.update(int(x) for x in re.findall(r"\d+", m.group(1)))
+    for path, name in (("src/battle.rs", "fn apply("), ("src/six_moves.rs", "fn six_effect("), ("src/six_moves.rs", "fn six_once(")):
+        src = open(os.path.join(APP, path), encoding="utf-8").read()
+        a = src.index(name)
+        body = src[a:src.index("\n    }\n", a + 10)]
+        for m in re.finditer(r'^\s*((?:\d+\s*\|\s*)*\d+)\s*(?:if [^\n]*?)?=>', body, re.M):
+            nums.update(int(x) for x in re.findall(r"\d+", m.group(1)))
     return nums
 
 
@@ -151,7 +152,7 @@ def main():
     games = [int(a) for a in sys.argv[1:]] or [1, 2, 3, 4, 5, 6]
     scene_ok = set().union(*(arms(os.path.relpath(f, APP)) for f in glob.glob(os.path.join(APP, "src", "*.rs"))))
     lits = literals()
-    battle_ok = arms("src/battle.rs")
+    battle_ok = arms("src/battle.rs") | arms("src/story_fight.rs") | arms("src/six_moves.rs")
     fn_ok = apply_numbers()
     out = ["# Data sweep: what the original's files use that the rebuild doesn't name", "",
            "Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has it as a match arm; that is a first check, not proof that it behaves as in the original.", ""]

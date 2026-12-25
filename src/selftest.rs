@@ -395,6 +395,14 @@ impl Driver for Tour {
             "undying" => {
                 g.probe.insert("undying", n(1).max(1));
             }
+            // Scenes don't wait for a moment of the tune.
+            "notunes" => {
+                g.probe.insert("tunes", 0);
+            }
+            // Saves in the test's own folder, as a door does.
+            "autosave" if g.dirs.saves.starts_with(std::env::temp_dir()) => {
+                crate::save::write(&g.dirs.saves.clone(), 0, &g.s);
+            }
             "fell" => {
                 g.probe.insert("fell", n(1));
             }

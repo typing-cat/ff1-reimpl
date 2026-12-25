@@ -1032,18 +1032,9 @@ impl Game {
             0 => self.mixer().lock().unwrap().stop_music(0.5),
             n => self.music(n),
         }
-        let t = self.d.sys(22).to_string();
-        let mut k = 0.0f32;
-        while k < 6.0 {
-            b.draw(self);
-            self.hi.fade(0xff000000, (k / 3.0).min(0.85));
-            self.hi.text_c(W / 2, 180, &t, WHITE);
-            self.end_frame();
-            k += self.dt;
-            if k > 1.5 && self.hit(pad::OK) {
-                break;
-            }
-        }
+        b.banner = self.d.sys(22).to_string();
+        crate::defeat::told(self, &mut |g| b.draw(g));
+        self.lost = true;
         self.mixer().lock().unwrap().stop_music(0.5);
         self.f = Default::default();
     }
@@ -1092,6 +1083,51 @@ const WIN_Y: i32 = 368;
 const FOES_X: i32 = 126;
 const PARTY_X: i32 = 290;
 
+/// One member's HP, MP and time gauge in the party's window (FFV, FFVI).
+fn atb_row(g: &mut Game, k: usize, yy: i32, (hp, mhp, c): (i32, i32, u32), full: f32) {
+    // FFVI (the original, Figaro's desert): name, HP / max, MP,
+    // then the time gauge, silver while filling and gold when full.
+    // Four figures (9999) move the slash and the HP left.
+    let max = mhp.to_string();
+    let slash = (PARTY_X + 154).min(PARTY_X + 204 - gfx::text_w(&max) - gfx::text_w("/") - 1);
+    g.hi.text_r(slash - 4, yy, &hp.to_string(), c);
+    g.hi.text(slash, yy, "/", WHITE);
+    g.hi.text_r(PARTY_X + 204, yy, &max, WHITE);
+    // Only those with Magic among their commands show MP (the
+    // original: Terra's, not Locke's).
+    let casts = |ch: &crate::rules::Char| (1..=6).any(|n| matches!(g.d.i("character_status", ch.cid, &format!("command_id{n}")), 7 | 31));
+    if let Some(ch) = g.s.party.get(k).filter(|ch| ch.mmp > 0 && casts(ch)) {
+        g.hi.text_r(PARTY_X + 250, yy, &ch.mp.to_string(), WHITE);
+    }
+    let (gx, gy, gw, gh) = (PARTY_X + 262, yy + 1, 72, 14);
+    if let Some(f) = g.art("ui_common_atbgauge01", gw, gh) {
+        g.hi.blit(&f, gx, gy);
+    }
+    let (fw, fh) = (gw - 8, gh - 8);
+    let pic = if full >= 1.0 { "ui_common_atbgauge03" } else { "ui_common_atbgauge02" };
+    if let Some(p) = g.art(pic, fw, fh) {
+        let w = (fw as f32 * full.clamp(0.0, 1.0)).round() as i32;
+        if w > 0 {
+            g.hi.part(&p, 0, 0, w, fh, gx + 4, gy + 4, O);
+        }
+    }
+}
+/// The battle windows over a scene of the field: FFVI's frozen esper, which
+/// strikes the three soldiers there (`BattleDummyUIManager`: monster 277 and
+/// the party as it stands; the empty gauges are estimated).
+pub fn windows_only(g: &mut Game) {
+    g.hi.window(FOES_X, WIN_Y, 162, 108);
+    g.hi.window(PARTY_X, WIN_Y, 346, 108);
+    let n = crate::data::strip(g.d.msg(g.d.s("monster", 277, "mes_id_name")));
+    let n = g.fit(&n, 120);
+    g.hi.text(FOES_X + 14, WIN_Y + 13, &n, WHITE);
+    for k in 0..g.s.party.len().min(4) {
+        let yy = WIN_Y + 13 + k as i32 * 22;
+        let (name, hp, mhp) = (g.s.party[k].name.clone(), g.s.party[k].hp, g.s.party[k].mhp);
+        g.hi.text(PARTY_X + 14, yy, &name, WHITE);
+        atb_row(g, k, yy, (hp, mhp, WHITE), 0.0);
+    }
+}
 impl Battle {
     /// The fight's marks on the party's own records.
     fn keep(&self, g: &mut Game) {
@@ -1723,33 +1759,7 @@ impl Battle {
             };
             g.hi.text(PARTY_X + 14, yy, &u.name, if self.active == Some(i) { YELLOW } else if u.hp == 0 { RED } else { WHITE });
             if !self.atb.is_empty() {
-                // FFVI (the original, Figaro's desert): name, HP / max, MP,
-                // then the time gauge, silver while filling and gold when full.
-                // Four figures (9999) move the slash and the HP left.
-                let max = u.mhp.to_string();
-                let slash = (PARTY_X + 154).min(PARTY_X + 204 - gfx::text_w(&max) - gfx::text_w("/") - 1);
-                g.hi.text_r(slash - 4, yy, &u.hp.to_string(), c);
-                g.hi.text(slash, yy, "/", WHITE);
-                g.hi.text_r(PARTY_X + 204, yy, &max, WHITE);
-                // Only those with Magic among their commands show MP (the
-                // original: Terra's, not Locke's).
-                let casts = |ch: &crate::rules::Char| (1..=6).any(|n| matches!(g.d.i("character_status", ch.cid, &format!("command_id{n}")), 7 | 31));
-                if let Some(ch) = g.s.party.get(k).filter(|ch| ch.mmp > 0 && casts(ch)) {
-                    g.hi.text_r(PARTY_X + 250, yy, &ch.mp.to_string(), WHITE);
-                }
-                let (gx, gy, gw, gh) = (PARTY_X + 262, yy + 1, 72, 14);
-                if let Some(f) = g.art("ui_common_atbgauge01", gw, gh) {
-                    g.hi.blit(&f, gx, gy);
-                }
-                let full = self.atb.get(i).copied().unwrap_or(0.0);
-                let (fw, fh) = (gw - 8, gh - 8);
-                let pic = if full >= 1.0 { "ui_common_atbgauge03" } else { "ui_common_atbgauge02" };
-                if let Some(p) = g.art(pic, fw, fh) {
-                    let w = (fw as f32 * full.clamp(0.0, 1.0)).round() as i32;
-                    if w > 0 {
-                        g.hi.part(&p, 0, 0, w, fh, gx + 4, gy + 4, O);
-                    }
-                }
+                atb_row(g, k, yy, (u.hp, u.mhp, c), self.atb.get(i).copied().unwrap_or(0.0));
                 continue;
             }
             g.hi.text_r(PARTY_X + 176, yy, &u.hp.to_string(), c);
@@ -3293,7 +3303,7 @@ impl Battle {
                 // A timed move comes first once its seconds have gone by since
                 // the last one: [seconds, moves...] [0, rates...].
                 let timed = lines.iter().find(|l| l.0 == "TimerAttackAct" && self.clock - self.units[i].ai_timer >= l.1.first().copied().unwrap_or(0) as f32);
-                let turns: Vec<&(String, Vec<i32>, Vec<i32>)> = lines.iter().filter(|l| matches!(l.0.as_str(), "Act" | "LoopAct" | "ActForTarget" | "IsConditionAct" | "IsUsedConditionTargetAct" | "ActForConditionTarget") || first && matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
+                let turns: Vec<&(String, Vec<i32>, Vec<i32>)> = lines.iter().filter(|l| matches!(l.0.as_str(), "Act" | "LoopAct" | "ActForTarget" | "IsConditionAct" | "IsUsedConditionTargetAct" | "ActForConditionTarget" | "ActForConditionTargetOnTurn") || first && matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
                 let opening: Vec<&&(String, Vec<i32>, Vec<i32>)> = turns.iter().filter(|l| matches!(l.0.as_str(), "FirstAttackAct" | "FirstLoopAttackAct")).collect();
                 let line = if let Some(l) = timed {
                     self.units[i].ai_timer = self.clock;
@@ -3340,9 +3350,15 @@ impl Battle {
                                 chosen.push((iv.get(1).copied().unwrap_or(1), k));
                             }
                         }
-                        // FFV: [condition, move] at a hero who has it.
+                        // [condition type, moves...] one of them, at a hero who has it.
+                        "ActForConditionTargetOnTurn" => {
+                            if let Some(k) = self.heroes_up().into_iter().find(|&k| self.has_type(&g.d, k, iv[0])) {
+                                chosen.extend(pick(g, &iv[1..], &rv[1.min(rv.len())..]).map(|ab| (ab, k)));
+                            }
+                        }
+                        // FFV: [condition type, move] at a hero who has it.
                         "ActForConditionTarget" => {
-                            if let Some(k) = self.heroes_up().into_iter().find(|&k| self.units[k].has(iv[0])) {
+                            if let Some(k) = self.heroes().find(|&k| self.has_type(&g.d, k, iv[0])) {
                                 chosen.push((iv.get(1).copied().unwrap_or(1), k));
                             }
                         }
