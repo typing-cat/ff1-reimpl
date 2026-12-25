@@ -900,7 +900,9 @@ parties of known levels.
   The reserve counts. Those who left, guests, moogles and ghosts don't.
 - Bonus +2: Locke, Cyan, Edgar, Sabin, Strago, Gogo, the first ghost, moogles 19, 24, 25, 28.
   +5: Mog, Leo. -3: Banon, the second ghost, moogle 22. 0: Shadow, Celes, Relm, Setzer, Umaro
-  and the other moogles. Gau's 0 is `estimated`: his function needs a script behind it.
+  and the other moogles.
+- Gau +2, read from the list the original itself keeps (`correctLevelAtFirstTime`), which
+  agrees with all the measured ones.
 - Someone who comes back keeps the level they had. Terra starts at 3 (`in_type_id` 1);
   Biggs, Wedge, Maduin and the esper Terra stay at 1.
 - HP agree: Sabin at level 39 has 2442 in both.
@@ -916,3 +918,47 @@ Formations 472, 513, 514, 515 in one fight, by the script `sc_b_2022`.
 - The party fades out before each climb and back in after it. Those who fell are gone from the
   next round and the rest close up; whoever waits takes a free place.
 - Tunes 65, 66 and 67 for the rounds, 68 once through on the way to Kefka, then 70.
+
+## The Veldt and Gau (FFVI), read from the original's code (2026-12-25)
+
+- The Veldt is footing 31 (World of Balance) and 32 (World of Ruin), on foot. Tune 18.
+- `beast_field_encount_table` (in `serial_misc_assets.json`; ours `misc.json`) has 55 groups
+  of formations. Meeting a formation anywhere, by chance or by script, opens its place.
+  Each fight on the Veldt steps to the next group with something open, in rising order and
+  round again, then draws one of the open formations of that group.
+- Gau shows up after a win there 7 times in 10, if he has been met, isn't with us, a place
+  in the party is free, and the encounter wasn't a pincer, back or side attack.
+  Dried Meat brings him along: the first time through the scene `sc_e_0239`, later at once.
+  A blow sends him off.
+- Leap: only on the Veldt and not alone. The fight ends without spoils, his gear goes back
+  to the bag, and he learns the Rages of that fight's foes and of those of the fight he
+  comes back in.
+- Shadow leaves after a won fight 1 time in 100 while the story allows it, never on the Veldt.
+- The Cursed Shield (213) becomes the Paladin Shield (214) after 256 won fights worn.
+
+## Aiming (all games), read from FFVI's code (2026-12-25)
+
+`battle_renge_id` says what can be pointed at (`BattleTargetSelectUtility`), `system_id`
+where the pointer starts: 1, 2 and 4 on our side, the rest on the foes'.
+
+| Range | Reaches |
+|---|---|
+| 1, 12 | one friend |
+| 2 | all friends |
+| 3 | one foe |
+| 4, 16 | all foes |
+| 5 | oneself |
+| 6 | one of either side, or a whole side |
+| 7 | one of either side |
+| 8 | the whole of either side |
+| 9 | everyone (Quake) |
+| 13 | one foe by chance; all are pointed at |
+| 14 | one foe, or all |
+| 20 | as 6, starting on all |
+| 21 | as 14, starting on all |
+
+- Left and right cross to the other side. Away from it, past the last one, takes the whole side.
+- FFVI: magic that reaches more than one does half to each (`CalcExecuteFF6.MagicExecution`);
+  tools don't share. For FFII to FFV ours does the same when a spell is spread by choice (`estimated`).
+- 13 as "by chance" is `estimated`.
+- A foe that is aimed at answers with its script even when nothing about it changes.

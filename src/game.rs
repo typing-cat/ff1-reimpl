@@ -110,6 +110,8 @@ pub struct Game {
     /// How the last fight ended, as FFVI's scripts read it (戦闘結果取得):
     /// 1 won, 2 lost, 3 fled.
     pub battle_result: i32,
+    /// A scene to play once the fight is over and the map is back.
+    pub after_fight: Option<String>,
     /// When the current tune began, on the game's clock (scenes timed to
     /// the music keep their pace with no sound device).
     pub music_began: f32,
@@ -175,6 +177,7 @@ impl Game {
             events_run: vec![],
             msg_at: 0,
             battle_result: 0,
+            after_fight: None,
             music_began: 0.0,
             at_op: String::new(),
             other_games: false,

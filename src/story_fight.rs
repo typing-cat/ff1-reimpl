@@ -14,6 +14,8 @@ const CALLS: &[&str] = &[
     "ケフカファイナルアタックチェック", "エフェクト再生：順番に", "プレイヤーの状況で戦闘終了", "アビリティテキスト表示：0555", "ケフカ歩く", "ケフカ正面向く", "バトル背景変更：0555", "バトル背景元に戻す",
     "LB:バトル移行準備", "LB:画面揺れ再生", "LB:画面揺れ停止", "LB:プレイヤー消去", "LB:プレイヤー表示", "LB:2戦目BGMリクエスト", "LB:3戦目BGMリクエスト", "LB:BGM変更",
     "LB:背景スクロールラウンド2", "LB:背景スクロールラウンド3", "LB:背景スクロールラウンド4", "LB:敵パーティラウンド2", "LB:敵パーティラウンド3", "LB:敵パーティラウンド4", "LB:ケフカ降臨",
+    "ガウバトルモード設定", "とびこむで離脱", "敵パーティをガウに", "ガウ登場アニメ", "バトル加入：ガウ", "ガウ初回予約", "メンバー加入：ガウ", "血塗られた盾", "シャドウ離脱抽選", "バトルでシャドウ離脱",
+    "ゴエティア敵チェック", "プリン敵チェック", "チェイサー消滅チェック", "オピニンクス時間計測開始", "オピニンクス敵チェック",
     "WaitBattleEndEnemyDisappear", "CheckTimerIsUsing", "FinishBattleByTimeOut", "魔石化イベント用、ケフカの座標設定",
 ];
 const QUIET: &[&str] = &[
@@ -94,6 +96,14 @@ pub struct Story {
     pub party: Option<(f32, f32)>,
     /// How far a foe still hangs above its place (Kefka coming down).
     pub above: f32,
+    /// Gau has leapt, and whose ways he takes with him.
+    pub leapt: bool,
+    pub prey: Vec<i32>,
+    /// Who leaves the party and who joins it once the fight is over.
+    pub leaves: Vec<i32>,
+    pub joins: Vec<i32>,
+    /// When the script began to count the time.
+    since: f64,
 }
 
 /// The last fight's rounds: formation, where its backdrop ends up, and the
@@ -121,7 +131,7 @@ pub fn load(g: &Game, name: &str) -> Vec<Line> {
         let op = m["mnemonic"].as_str().unwrap_or("").to_string();
         let c = s[0].as_str();
         let known = op != "SysCall" || CALLS.contains(&c) || QUIET.contains(&c) || c.starts_with("バトル参戦：") || c.starts_with("エフェクト再生：");
-        if !known || op == "BattleAddEnemy" {
+        if !known {
             if std::env::var_os("FF1_TOUR").is_some() {
                 eprintln!("tour: battle script {name} left alone ({op} {c})");
             }
@@ -190,9 +200,9 @@ impl Battle {
             t += g.dt;
         }
     }
-    fn plays_done(&mut self, g: &mut Game) {
+    pub(super) fn plays_done(&mut self, g: &mut Game) {
         let mut t = 0.0;
-        while t < 12.0 && self.story.plays.iter().any(Play::busy) {
+        while t < 40.0 && self.story.plays.iter().any(Play::busy) {
             self.draw(g);
             g.end_frame();
             t += g.dt;
@@ -210,7 +220,7 @@ impl Battle {
         }
     }
     /// Starts an effect that moves and poses `who`.
-    fn play(&mut self, g: &mut Game, who: usize, id: i32, target: Option<usize>) {
+    pub(super) fn play(&mut self, g: &mut Game, who: usize, id: i32, target: Option<usize>) {
         self.units[who].away = false;
         g.se(g.d.i("battle_effect_asset", id, "se_asset_id"));
         let Some(e) = g.effect(id) else { return };
@@ -273,7 +283,11 @@ impl Battle {
                     }
                 }
                 if let (true, Some(t)) = (d.dissolve, p.target) {
-                    self.units[t].hidden = true;
+                    if self.units[t].ends {
+                        self.units[t].fade = 1.0 - ((p.t - d.delay) / d.time.max(0.01)).min(1.0);
+                    } else {
+                        self.units[t].hidden = true;
+                    }
                 }
                 if let Some(go) = &d.go {
                     let u = &self.units[p.who];
@@ -325,13 +339,52 @@ impl Battle {
         g.s.party.push(c);
         self.story.guests.push(cid);
     }
+    /// One more foe, at a place of the formation (1 to 9).
+    fn add_foe(&mut self, g: &mut Game, monster: i32, place: i32) {
+        let d = &g.d;
+        let mut u = monster_unit(d, monster);
+        let pic = monster_picture(d, monster).unwrap_or_else(|| Img::new(32, 32));
+        u.sprite = self.pics.len();
+        u.place = place - 1;
+        (u.w, u.h) = (pic.w, pic.h);
+        (u.x, u.y) = foe_spot(d, self.formation, place);
+        // It comes up as the fallen ones went (`estimated`).
+        u.fade = 0.0;
+        self.shadows.push(ground_shadow(&pic));
+        self.pics.push(pic);
+        self.story.home.push((u.x, u.y));
+        self.units.push(u);
+        self.atb.push(0.0);
+        self.cast_at.push(0.0);
+        g.expect_effects(&self.units);
+    }
+    /// Another formation in place of the foes; the heroes stay as they are.
+    fn change_foes(&mut self, g: &mut Game, formation: i32) {
+        let new = Battle::new(g, formation, 50);
+        let heroes: Vec<(Unit, f32)> = self.heroes().map(|i| (self.units[i].clone(), self.atb.get(i).copied().unwrap_or(0.0))).collect();
+        self.units = new.units.into_iter().filter(|u| u.hero.is_none()).collect();
+        self.atb = vec![0.0; self.units.len()];
+        for (u, t) in heroes {
+            self.units.push(u);
+            self.atb.push(t);
+        }
+        (self.pics, self.shadows) = (new.pics, new.shadows);
+        self.formation = formation;
+        self.story.home = self.units.iter().map(|u| (u.x, u.y)).collect();
+        self.story.plays.clear();
+        self.story.drop_acts = true;
+        self.story.told = false;
+        (self.show, self.active) = (None, None);
+        (self.marks, self.pops, self.extra, self.twin, self.auto) = Default::default();
+        self.cast_at = vec![0.0; self.units.len()];
+    }
     /// The next foes of the last fight; those who fell make room for the
     /// next who wait, and the rest close up (seen in the original).
     fn next_round(&mut self, g: &mut Game, formation: i32) {
         self.keep(g);
         let order: Vec<usize> = (0..g.s.party.len()).collect();
         let stand: Vec<usize> = order.iter().copied().filter(|&p| self.heroes().any(|i| self.units[i].hero == Some(p) && self.units[i].up())).collect();
-        let old: Vec<(i32, Unit)> = stand.iter().filter_map(|&p| self.heroes().find(|&i| self.units[i].hero == Some(p)).map(|i| (g.s.party[p].cid, self.units[i].clone()))).collect();
+        let old: Vec<(i32, Unit, f32)> = stand.iter().filter_map(|&p| self.heroes().find(|&i| self.units[i].hero == Some(p)).map(|i| (g.s.party[p].cid, self.units[i].clone(), self.atb.get(i).copied().unwrap_or(0.0)))).collect();
         let mut party = Vec::new();
         let mut fell = Vec::new();
         for (p, c) in std::mem::take(&mut g.s.party).into_iter().enumerate() {
@@ -348,10 +401,11 @@ impl Battle {
         (self.units, self.pics, self.shadows, self.sheets) = (new.units, new.pics, new.shadows, new.sheets);
         (self.last, self.mem, self.said) = (new.last, new.mem, new.said);
         self.formation = formation;
+        self.flags = g.d.battle_flags(formation);
         for i in 0..n {
             let Some(p) = self.units[i].hero else { continue };
             let cid = g.s.party[p].cid;
-            if let Some((_, was)) = old.iter().find(|o| o.0 == cid) {
+            if let Some((_, was, _)) = old.iter().find(|o| o.0 == cid) {
                 let (x, y) = (self.units[i].x, self.units[i].y);
                 self.units[i] = Unit { x, y, hero: Some(p), pose: "Default_00", defending: false, ..was.clone() };
             }
@@ -362,7 +416,8 @@ impl Battle {
         (self.show, self.active) = (None, None);
         (self.marks, self.pops, self.extra, self.twin, self.auto) = Default::default();
         self.summoned.clear();
-        self.atb = vec![0.0; n];
+        let gauges: Vec<f32> = (0..n).map(|i| self.units[i].hero.and_then(|p| old.iter().find(|o| o.0 == g.s.party[p].cid)).map_or(0.0, |o| o.2)).collect();
+        self.atb = gauges;
         self.cast_at = vec![0.0; n];
     }
     fn unstage(&mut self) {
@@ -450,6 +505,7 @@ impl Battle {
                 }
                 // One who has fled has no stage to tell: the script's own "done"
                 // mark stands, and it ends.
+                "BattleAddEnemy" => self.add_foe(g, l.i[0], l.i[1]),
                 "GetEnemyMode" => match self.named(g, 2, l.i[0]) {
                     Some(k) if self.units[k].gone => {}
                     k => self.side_vars[1] = k.map_or(0, |k| self.units[k].ai_mode),
@@ -618,7 +674,7 @@ impl Battle {
             "LB:3戦目BGMリクエスト" => g.music_with(67, 0.5),
             "LB:BGM変更" => g.music_with(68, 0.5),
             "LB:ケフカ降臨" => {
-                let (from, secs) = (self.story.above, 2.5);
+                let (from, secs) = (self.story.above, 8.0);
                 let mut t = 0.0;
                 while t < secs {
                     t += g.dt;
@@ -642,7 +698,108 @@ impl Battle {
             n if n.starts_with("LB:敵パーティラウンド") => {
                 let k = round(n);
                 self.next_round(g, ROUNDS[k].0);
-                self.story.above = if k == 2 { 200.0 } else { 0.0 };
+                self.story.above = if k == 2 { 160.0 } else { 0.0 };
+            }
+            // The rules below are read from the original's own functions
+            // (MECHANICS.md, "The Veldt and Gau").
+            "ガウバトルモード設定" => {
+                self.story.prey.clear();
+                let met = g.s.party.iter().chain(&g.s.reserve).any(|c| c.cid == 12);
+                if !met || !g.on_veldt() {
+                } else if g.s.party.iter().any(|c| c.cid == 12) {
+                    self.side_vars[2] = 1;
+                } else if !matches!(self.opening, 2 | 4 | 5) && g.s.party.len() < 4 && g.rng.range(0, 99) < 70 {
+                    self.story.prey = self.foes().map(|i| self.units[i].monster).collect();
+                    self.side_vars[2] = 2;
+                }
+            }
+            "とびこむで離脱" if self.story.leapt => {
+                let prey: Vec<i32> = self.foes().map(|i| self.units[i].monster).collect();
+                g.s.learn_rages(&g.d, &prey);
+                if let Some(k) = self.named(g, 1, 12) {
+                    self.units[k].away = true;
+                }
+                self.story.leaves.push(12);
+                self.side_vars[0] = -1;
+            }
+            // Another formation for his first coming than for the later ones.
+            "敵パーティをガウに" => self.change_foes(g, if g.s.flag(1, 126) { 523 } else { 522 }),
+            "ガウ登場アニメ" => {
+                if let Some(&k) = self.foes_up().first() {
+                    self.play(g, k, 2088, None);
+                    self.plays_done(g);
+                }
+            }
+            "バトル加入：ガウ" | "メンバー加入：ガウ" => self.story.joins.push(12),
+            "ガウ初回予約" => g.after_fight = Some("sc_e_0239".into()),
+            "血塗られた盾" => {
+                for p in 0..g.s.party.len() {
+                    let Some(k) = g.s.party[p].gear.iter().position(|&e| e == 213) else { continue };
+                    g.s.shield_wins += 1;
+                    if g.s.shield_wins >= 256 {
+                        g.s.shield_wins = 0;
+                        g.s.party[p].gear[k] = 214;
+                        self.side_vars[1] = -1;
+                    }
+                }
+            }
+            "シャドウ離脱抽選" => {
+                let now = [(97, 108), (123, 125), (147, 158)].iter().any(|&(a, b)| g.s.flag(1, a) && !g.s.flag(1, b));
+                let him = self.named(g, 1, 4).filter(|&k| self.units[k].up());
+                if now && him.is_some() && !g.on_veldt() && g.s.party.len() > 1 && !matches!(self.opening, 2 | 4 | 5) && g.rng.range(0, 99) < 1 {
+                    self.side_vars[3] = 1;
+                }
+            }
+            "バトルでシャドウ離脱" => {
+                if let Some(k) = self.named(g, 1, 4) {
+                    self.units[k].away = true;
+                }
+                self.story.leaves.push(4);
+            }
+            // While a Goetia stands, the others know it by their 15th number.
+            "ゴエティア敵チェック" => {
+                let stands = self.foes_up().iter().any(|&i| self.units[i].monster == 116) as i32;
+                for i in self.foes().collect::<Vec<_>>() {
+                    if self.units[i].monster == 210 {
+                        self.units[i].ai_vars[14] = stands;
+                    }
+                }
+            }
+            // The flan's place says what comes when it falls.
+            "プリン敵チェック" => {
+                if self.side_vars[0] == 0 {
+                    if let Some(p) = self.foes_up().iter().map(|&i| self.units[i].place + 1).max() {
+                        self.side_vars[5] = p;
+                    }
+                } else if matches!(self.side_vars[5], 5 | 6 | 8) {
+                    self.side_vars[3] = std::mem::take(&mut self.side_vars[5]);
+                    self.side_vars[0] = 0;
+                }
+            }
+            "チェイサー消滅チェック" => {
+                if self.foes().any(|i| !self.units[i].up()) {
+                    self.side_vars[1] = 1;
+                }
+            }
+            "オピニンクス時間計測開始" => {
+                if self.story.since == 0.0 {
+                    self.story.since = g.time as f64;
+                }
+            }
+            "オピニンクス敵チェック" => {
+                self.side_vars[3] = 0;
+                if self.side_vars[4] != 1 && self.side_vars[0] != 0 && !self.heroes_up().is_empty() {
+                    let rate = [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize];
+                    if (g.time as f64 - self.story.since) * rate < 70.0 {
+                        let last = if self.side_vars[5] == 0 { 1 } else { self.side_vars[5] };
+                        let left: Vec<i32> = [1, 2, 4, 7, 8].into_iter().filter(|&n| n != last).collect();
+                        self.side_vars[5] = left[g.rng.range(0, 3) as usize];
+                        self.side_vars[3] = self.side_vars[5];
+                    } else {
+                        self.side_vars[3] = 10;
+                        self.side_vars[4] = 1;
+                    }
+                }
             }
             "StopAutoBattle" => g.auto_battle = false,
             "RemoveAllAct" => self.story.drop_acts = true,

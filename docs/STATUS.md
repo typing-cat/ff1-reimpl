@@ -75,10 +75,10 @@ By system. A finding goes here, not into the fix of something else.
   their end in ours: 0036, 0055 (Vargas), 0065, 0067 and 0071 (Locke's clothes), 0017,
   0086, 0115, 0460_1, 0547 (Relm and Ultros), 0555_1, 0555_2. Compared with the original:
   0555_2, 0067, 0071. A script with an order we don't know is left alone as a whole.
-  Still so: 0239, 0709_1, 0738, 0939, 0977, 2000 and most of 2004 to 2029.
+  Still so: 0709_1, 0738 (no formation uses it), 0939, 2000 and most of 2004 to 2029.
+  0239 (Gau on the Veldt) plays: meeting, both ways of joining, being chased off, Leap.
 - VI: the last fight (2022) plays through its four rounds as in the original. Open: the
-  screen that puts all fighters in order (ours takes the four chosen, then the reserve),
-  Kefka's long crumbling, and his shadow, which the original doesn't draw.
+  screen that puts all fighters in order (ours takes the four chosen, then the reserve).
 - VI, open in these: the backdrop's change in 0555, Kefka's poses in 0460.
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
@@ -128,6 +128,13 @@ By system. A finding goes here, not into the fix of something else.
 - VI: the magicite's black vortex lies behind the esper in the original, over it in ours.
 
 **8 Battle rules**
+- Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
+  whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,
+  and in II to V range 6 spells (Cure among them) only offered foes. Open: healing the
+  undead should harm; how II to V share a spread spell's damage.
+- `misc.json` (the original's `serial_misc_assets.json`) holds rules we don't use yet:
+  `ignore_magic_avoidance_ability`, `not_counter_ability_id`, `equipment_recovery_conditions`,
+  `special_physics_ability_list`, `condition_release_excepition_act`, `monster_party_max_exp`.
 - Fixed 2026-12-25, VI: new members join at the party's average level plus a bonus of their
   own, as in the original (MECHANICS.md); ours left them at level 1.
 - Fixed 2026-12-25, II, IV, V, VI: a spell of an element that monster or armour takes in heals,
@@ -138,7 +145,6 @@ By system. A finding goes here, not into the fix of something else.
   Control's odds aren't measured.
 
 **9 The games' own**
-- VI: Blitz takes no button input; Dance has no terrain or stumbling; Rages
-  don't come from Leap; Slot shows words for pictures; the Coliseum hero's choices are estimated;
+- VI: Blitz takes no button input; Dance has no terrain or stumbling; Slot shows words for pictures; the Coliseum hero's choices are estimated;
   weapons that cast or change a blow; equipment that teaches. Details: `ff6/AUDIT.md`.
 - IV active time, III jobs, II growth by use and keywords: not begun.

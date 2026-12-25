@@ -441,6 +441,11 @@ impl Driver for Tour {
                     println!("tour: commands now {:?}", c.five_commands(&g.d));
                 }
             }
+            // Someone leaves the party for now.
+            "leave" => {
+                let c = n(1);
+                g.s.leave(c);
+            }
             "join" => {
                 let (s, d) = (&mut g.s, &g.d);
                 s.join(d, n(1));

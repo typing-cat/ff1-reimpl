@@ -64,6 +64,9 @@ pub struct Data {
     pub ja_jobs: Vec<(i32, String)>,
     /// Name tags in the texts, such as (CECIL) -> the character it stands for.
     pub name_tags: HashMap<String, i32>,
+    /// `serial_misc_assets.json`: the special cases the original keeps outside
+    /// its tables (FFVI's Veldt, the look of story foes and more).
+    pub misc: serde_json::Value,
     empty: Table,
 }
 
@@ -140,7 +143,7 @@ impl Data {
                 };
             }
         }
-        let mut d = Data { root: root.to_path_buf(), game, tables, msg, words, ja_names: vec![], ja_jobs: vec![], name_tags: HashMap::new(), empty: Table::default() };
+        let mut d = Data { root: root.to_path_buf(), game, tables, msg, words, ja_names: vec![], ja_jobs: vec![], name_tags: HashMap::new(), misc: std::fs::read(root.join("misc.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), empty: Table::default() };
         let mut ja = HashMap::new();
         for f in ["system", "story_cha", "story_mes"] {
             for l in std::fs::read_to_string(root.join("message").join(format!("{f}_ja.txt"))).unwrap_or_default().lines() {
@@ -173,6 +176,10 @@ impl Data {
     }
     pub fn t(&self, name: &str) -> &Table {
         self.tables.get(name).unwrap_or(&self.empty)
+    }
+    /// The rows of one of the misc file's lists.
+    pub fn misc_rows(&self, list: &str) -> impl Iterator<Item = &serde_json::Value> {
+        self.misc[list].as_array().into_iter().flatten()
     }
     pub fn i(&self, table: &str, id: i32, col: &str) -> i32 {
         self.t(table).i(id, col)

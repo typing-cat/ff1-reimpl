@@ -68,6 +68,34 @@ impl Code {
     }
 }
 
+impl Game {
+    /// The tune the map's own script would start off the Veldt.
+    pub fn world_tune(&mut self) -> i32 {
+        let map = self.s.at.map;
+        let name = self.d.s("map_script", self.d.i("map", map, "script_id"), "script_name").to_string();
+        let usual = self.field_music();
+        let Some(code) = Code::load(self, &name, map) else { return usual };
+        let mut pc = code.ops.iter().position(|o| o.name == "SysCall" && o.s[0] == "獣ヶ原にいる").unwrap_or(code.ops.len());
+        for _ in 0..200 {
+            let Some(op) = code.ops.get(pc) else { break };
+            pc += 1;
+            match op.name.as_str() {
+                "PlayBGM" => return op.i[0],
+                "Jump" => pc = op.i[0] as usize,
+                "Exit" => break,
+                "Branch" if op.s[1] == "＝" => {
+                    let v = if op.s[0] == "ScriptLocalVariable" { 0 } else { i32::from(self.s.flag(category(&op.s[0]), op.i[0])) };
+                    if v == op.i[1] {
+                        pc = op.i[2] as usize;
+                    }
+                }
+                _ => {}
+            }
+        }
+        usual
+    }
+}
+
 /// A script written inside a map's package.json under its name.
 fn inline_script(p: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     let text = std::fs::read_to_string(p).ok()?;
@@ -1459,6 +1487,7 @@ impl Game {
                 // The last fight's end, into the script's variable 0.
                 // Who leads the party just spoken to, by character number.
                 "SysCall" if op.s[0] == "RTS：他パーティと会話" => local[0] = self.party_ahead(),
+                "SysCall" if op.s[0] == "獣ヶ原にいる" => local[0] = self.on_veldt() as i32,
                 "SysCall" if op.s[0] == "戦闘結果取得" => local[0] = self.battle_result,
                 "SysCall" => {
                     if let Some(e) = self.sys_call(&op.s[0]) {
@@ -1541,6 +1570,10 @@ impl Game {
             self.f.sky = crate::bird::Sky::backdrop(&self.d.root.join("map").join("sky"), "nalshe_op").map(Rc::new);
             (self.f.bird, self.f.march, self.f.tilt, self.f.tilt_to) = (true, true, 0.0, 0.0);
         }
+    }
+    /// One of the scripts' own calls, made from elsewhere.
+    pub fn call(&mut self, name: &str) {
+        let _ = self.sys_call(name);
     }
     fn sys_call(&mut self, name: &str) -> Option<End> {
         if self.d.game == 5 {
@@ -2049,7 +2082,7 @@ impl Game {
             // fought, a lost defence plays its own scene, and the rest is
             // housekeeping of the original's engine.
             n if ["図鑑登録：", "ゲームオーバー設定：", "Entity更新状態：", "宝箱リセット：", "甲板で常時爆発：", "バトルデータ復元："].iter().any(|p| n.starts_with(p)) => {}
-            "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "獣ヶ原にいる" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
+            "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
             n if n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
             // FFV: a crystal hands out a job.
             n if n.starts_with("ジョブ開放：") => self.open_job(&n["ジョブ開放：".len()..]),

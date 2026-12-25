@@ -550,6 +550,9 @@ pub fn run(game: &Path, gamedata: &Path, progress: &mut dyn FnMut(f32, &str)) ->
     progress(0.0, "Reading tables and text");
     x.texts("master", &|p| p.ends_with(".csv").then(|| format!("master/{}", base(p).to_lowercase())))?;
     x.texts("message", &|p| p.ends_with(".txt").then(|| format!("message/{}", base(p).to_lowercase())))?;
+    if let Err(e) = x.texts("misc", &|p| p.ends_with("serial_misc_assets.json").then(|| "misc.json".to_string())) {
+        x.warn.push(e);
+    }
     // More texts, such as FFIII's suggested names.
     if let Err(e) = x.texts("common_message", &|p| p.ends_with(".txt").then(|| format!("message/common_{}", base(p).to_lowercase()))) {
         x.warn.push(e);

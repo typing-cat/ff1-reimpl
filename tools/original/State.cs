@@ -88,6 +88,7 @@ namespace AnimLogger
                 case "slot": return SetSlot(w);
                 case "op": return Op();
                 case "syscall": return SysCall(w.Length > 1 ? w[1] : "");
+                case "static": return Static(w.Length > 1 ? w[1] : "");
                 case "owned": return Everyone();
                 case "foehp": return FoeHp(num(1, 1));
                 case "colosseum": return Colosseum(rest(1));
@@ -356,6 +357,24 @@ namespace AnimLogger
                 }
             }
             return "syscall: no " + name;
+        }
+
+        // A static list of the script calls' class (numbers or number pairs).
+        static string Static(string name)
+        {
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            foreach (var c in asm.GetName().Name == "Assembly-CSharp" ? asm.GetTypes() : new Type[0])
+            foreach (var t in c.Name == "Current" && (c.FullName ?? "").Contains("SystemCall") ? c.GetProperties(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public) : new System.Reflection.PropertyInfo[0])
+            {
+                if (t.Name != name) continue;
+                var v = t.GetValue(null);
+                var said = new StringBuilder("static " + name + " =");
+                if (v is Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<int> a) foreach (var x in a) said.Append(" " + x);
+                else if (v is Il2CppSystem.Collections.Generic.Dictionary<int, int> d) foreach (var x in d) said.Append(" " + x.Key + ":" + x.Value);
+                else said.Append(" " + v);
+                return said.ToString();
+            }
+            return "static: no " + name;
         }
 
         // The foes at N HP at most, to reach a boss's next stage.

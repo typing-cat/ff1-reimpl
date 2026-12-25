@@ -828,6 +828,15 @@ pub struct State {
     pub steps: i32,
     pub seen: BTreeSet<i32>,
     pub kills: std::collections::BTreeMap<i32, i32>,
+    /// FFVI: the formations met so far, by their Veldt number, and the group
+    /// the Veldt drew from last.
+    #[serde(default)]
+    pub veldt: BTreeSet<i32>,
+    #[serde(default)]
+    pub veldt_at: i32,
+    /// FFVI: fights won with the Cursed Shield on.
+    #[serde(default)]
+    pub shield_wins: i32,
     pub opt: Options,
 }
 
@@ -875,13 +884,16 @@ impl State {
             steps: 0,
             seen: BTreeSet::new(),
             kills: Default::default(),
+            veldt: Default::default(),
+            veldt_at: 0,
+            shield_wins: 0,
             opt: Options::default(),
         }
     }
     /// Someone new, as they first come. FFVI brings them (`in_type_id` 2) to
     /// the average level of those with us, the reserve included, those who
-    /// left and guests not, plus a bonus of their own. Measured by calling the
-    /// original's own joining functions (2026-12-25).
+    /// left and guests not, plus a bonus of their own (the original's list
+    /// `correctLevelAtFirstTime`, 2026-12-25).
     pub fn fresh(&self, d: &Data, cid: i32) -> Char {
         let mut c = Char::from_status(d, cid, &Char::default_name(d, cid));
         if d.game != 6 || d.i("character_status", cid, "in_type_id") != 2 || cid >= 30 {
@@ -892,10 +904,9 @@ impl State {
             return c;
         }
         let more = match cid {
-            2 | 3 | 5 | 6 | 8 | 13 | 17 | 19 | 24 | 25 | 28 => 2,
+            2 | 3 | 5 | 6 | 8 | 12 | 13 | 17 | 19 | 24 | 25 | 28 => 2,
             11 | 16 | 29 => 5,
             15 | 18 | 22 => -3,
-            // Gau (12) refused to join in the test: estimated.
             _ => 0,
         };
         let lv = (with.iter().sum::<i32>() / with.len() as i32 + more).clamp(1, 99);
@@ -981,6 +992,20 @@ impl State {
                 let c = self.party.remove(k);
                 self.reserve.push(c);
             }
+        }
+    }
+    /// FFVI: Gau learns the ways of these monsters (Rage abilities, type 625,
+    /// name their monster).
+    pub fn learn_rages(&mut self, d: &Data, monsters: &[i32]) {
+        let t = d.t("ability");
+        let new: Vec<i32> = t.ids.iter().copied().filter(|&a| t.i(a, "type_id") == 625 && monsters.contains(&t.i(a, "data_a"))).collect();
+        if let Some(c) = self.party.iter_mut().chain(&mut self.reserve).find(|c| c.cid == 12) {
+            for a in new {
+                if !c.known.contains(&a) {
+                    c.known.push(a);
+                }
+            }
+            c.known.sort();
         }
     }
     /// The name a character goes by now (party, reserve or their usual name).
