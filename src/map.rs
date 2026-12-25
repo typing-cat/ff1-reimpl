@@ -174,6 +174,8 @@ pub struct Map {
     pub w: i32,
     pub h: i32,
     pub wrap: bool,
+    /// One of the worlds, walked in small (`Data::is_world`).
+    pub world: bool,
     sheet: Img,
     cols: i32,
     cover: Vec<Cover>,
@@ -328,6 +330,7 @@ impl Map {
             w,
             h,
             wrap: d.i("map", id, "loop_type") == 3,
+            world: d.is_world(id),
             cols,
             cover: Vec::new(),
             layers: Default::default(),
@@ -386,10 +389,6 @@ impl Map {
                 m.layers[i] = vec![0; (w * h) as usize];
             }
         }
-        let far = d.root.join("map").join("far");
-        if id == 1 {
-            m.sea = Sea::load(&far);
-        }
         if m.water.iter().any(|l| l.iter().any(|&t| t != 0)) {
             m.pool = Pool::load(&d.root.join("effect"));
         }
@@ -436,7 +435,11 @@ impl Map {
                 }
             }
             "group" if name == "WaterGroup" => self.looks = Some([true, false].map(|b| Look::read(&l["properties"], b))),
-            "imagelayer" if name.starts_with("FarBG") && self.id != 1 => {
+            // The worlds' sea: its light map and colours are the map's own.
+            "imagelayer" if name.starts_with("FarBG") && l["image"].as_str().is_some_and(|i| i.to_lowercase().contains("water_controller")) => {
+                self.sea = Sea::load(&d.root.join("map").join("far"), l["image"].as_str().unwrap_or(""), &l["properties"]);
+            }
+            "imagelayer" if name.starts_with("FarBG") => {
                 let mut p: HashMap<&str, f32> = HashMap::new();
                 let mut tex = String::new();
                 for q in l["properties"].as_array().into_iter().flatten() {
@@ -611,7 +614,7 @@ impl Map {
                 }
             }
         }
-        if let (1, Some(sea)) = (self.id, &self.sea) {
+        if let Some(sea) = &self.sea {
             let covered = |x: i32, y: i32| {
                 let Some(i) = self.idx(x, y) else { return false };
                 // Changing tiles may leave gaps later, so they don't count.

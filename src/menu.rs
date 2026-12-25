@@ -669,7 +669,7 @@ impl Game {
             let f = self.d.functions(fg);
             if f.first().is_some_and(|f| f[0] == 28) {
                 // Tents and the like: only where saving is allowed.
-                let ok = self.s.at.map == 1 || self.d.i("map", self.s.at.map, "save_availability") != 0;
+                let ok = self.d.is_world(self.s.at.map) || self.d.i("map", self.s.at.map, "save_availability") != 0;
                 if !ok || self.s.ride != 1 {
                     self.no_sound();
                     return None;
@@ -848,7 +848,7 @@ impl Game {
             let f = self.d.functions(fg);
             if let Some(f) = f.first().filter(|f| f[0] == 28) {
                 // Teleport and Exit, inside dungeons only.
-                let inside = self.s.at.map != 1 && !self.s.telepo.is_empty();
+                let inside = !self.d.is_world(self.s.at.map) && !self.s.telepo.is_empty();
                 if !inside {
                     self.no_sound();
                     continue;
@@ -1725,7 +1725,7 @@ impl Game {
     pub fn world_view(&mut self) {
         let Some(m) = self.f.map.clone() else { return };
         self.screen = "worldmap";
-        if m.id != 1 {
+        if !m.world {
             return self.paper_view(&m);
         }
         // A picture drawn from the map's own ground types, one dot per tile.

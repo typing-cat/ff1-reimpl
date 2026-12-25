@@ -1,0 +1,13 @@
+system = "maps"
+about  = "The ruined world on foot: the red sea and its dark edges"
+at     = [2, 1]
+party  = "5:7 2:7"
+checks = []
+open   = ["people", "picture"]   # the original looks on from a tilted camera
+steps  = """
+wait 2
+log on
+wait 1
+shot world
+log off
+"""

@@ -1672,7 +1672,7 @@ impl Battle {
             u.away = true;
         }
         let rises = |d: &Data, u: &Unit| u.hero.is_none() && d.i("monster", u.monster, "in_type_id") == 6;
-        let world = g.s.at.map == 1;
+        let world = g.d.is_world(g.s.at.map);
         // When the music starts and when a boss begins to show.
         let (name, starts, shows) = if boss { ("encount_bossec", 1.1333, 1.5667) } else if world { ("encount_screenscale", 0.8167, 9.0) } else { ("encount_dungeon", 0.7333, 9.0) };
         let film = g.fx.lock().unwrap().get(name);
@@ -1743,7 +1743,7 @@ impl Battle {
         let foes = self.foes_up();
         let their = foes.iter().map(|&i| self.units[i].lv).sum::<i32>() / foes.len().max(1) as i32;
         let high = g.s.average_level() > their;
-        let running = g.settings.run && g.s.at.map != 1;
+        let running = g.settings.run && !g.d.is_world(g.s.at.map);
         let (mut first, mut ambushed) = (false, false);
         if !scripted {
             let mut w = match (high, running) {

@@ -45,6 +45,7 @@ fn drift(time: f32, speed: f32, turn: f64) -> f32 {
 // ---- the sea --------------------------------------------------------------
 
 /// How the sea looks and moves.
+#[derive(Clone)]
 struct Mood {
     base: [f32; 3],
     add: [f32; 3],
@@ -58,11 +59,13 @@ struct Mood {
     wave: f32,
     pace: f32,
     river: f32,
+    /// The bright spot on the screen: where (sideways, upwards) and how wide.
+    sun: (f32, f32, f32),
 }
 const CALM: Mood =
-    Mood { base: [0.0314, 0.0510, 0.3490], add: [0.3255, 0.3255, 1.0], shine: 0.74, foam: 0.72, sway: 0.08, glitter: 0.025, push: (4.0, 4.0), dir: 4.0, wave: 0.016, pace: 0.005, river: 1.0 };
+    Mood { base: [0.0314, 0.0510, 0.3490], add: [0.3255, 0.3255, 1.0], shine: 0.74, foam: 0.72, sway: 0.08, glitter: 0.025, push: (4.0, 4.0), dir: 4.0, wave: 0.016, pace: 0.005, river: 1.0, sun: (0.994, 0.672, 1.86) };
 const WILD: Mood =
-    Mood { base: [0.0431, 0.0510, 0.1333], add: [0.0, 0.0, 1.0], shine: 0.1, foam: 0.6, sway: 0.04, glitter: 0.1, push: (2.0, 6.0), dir: 5.57, wave: 0.05, pace: 0.005, river: 0.0 };
+    Mood { base: [0.0431, 0.0510, 0.1333], add: [0.0, 0.0, 1.0], shine: 0.1, foam: 0.6, sway: 0.04, glitter: 0.1, push: (2.0, 6.0), dir: 5.57, wave: 0.05, pace: 0.005, river: 0.0, sun: (0.994, 0.672, 1.86) };
 
 /// The sun's share on the even sea: what it is in the middle of the screen.
 const EVEN_SUN: f32 = 0.85;
@@ -79,12 +82,25 @@ pub struct Sea {
     gain: [Vec<[i32; 3]>; 2],
     river: Vec<f32>,
     guide: Img,
+    moods: [Mood; 2],
 }
 impl Sea {
-    pub fn load(far: &Path) -> Option<Sea> {
+    /// `guide` is the map's own light map; `props` may change the colours
+    /// (FFVI's two worlds, FFIV's underworld lava).
+    pub fn load(far: &Path, guide: &str, props: &Value) -> Option<Sea> {
+        let own = |k: &str| props.as_array().into_iter().flatten().find(|q| q["name"] == k).map(|q| &q["value"]);
+        let num = |k: &str, or: f32| own(k).and_then(|v| v.as_f64()).map_or(or, |v| v as f32);
+        let colour = |k: &str, or: [f32; 3]| own(k).and_then(|v| u32::from_str_radix(v.as_str()?.trim_start_matches('#'), 16).ok()).map_or(or, |c| [ch(c, 0), ch(c, 1), ch(c, 2)]);
+        let moods = [CALM, WILD].map(|m| Mood {
+            base: colour("ocean_surface_base_color", m.base),
+            add: colour("ocean_surface_add_color", m.add),
+            foam: num("ocean_whitecap_intensity", m.foam),
+            sun: (num("ocean_subsolar_point_x", m.sun.0), num("ocean_subsolar_point_y", m.sun.1), num("ocean_subsolar_radius", m.sun.2)),
+            ..m
+        });
         let get = |n: &str, side: i32| upright(&far.join(n)).filter(|i| i.w == side && i.h == side);
         let waves = get("bg_far_sea_tex.png", 128)?;
-        let gain = [&CALM, &WILD].map(|m| {
+        let gain = [&moods[0], &moods[1]].map(|m| {
             let dot = |p: &u32| std::array::from_fn(|i| ((m.add[i] * m.shine + ch(*p, i) * ch(*p, 3) * m.foam) * 255.0 * 256.0) as i32);
             waves.px.iter().map(dot).collect()
         });
@@ -94,7 +110,8 @@ impl Sea {
             grain: noise.px.iter().map(|p| (p >> 16 & 255) as i32).collect(),
             gain,
             river: get("bg_far_river_tex.png", 128)?.px.iter().map(|p| ch(*p, 0) + ch(*p, 1) + ch(*p, 2)).collect(),
-            guide: get("map_10010_water_controller.png", 512)?,
+            guide: get(&guide.rsplit('/').next().unwrap_or("").to_lowercase(), 512)?,
+            moods,
         })
     }
     /// Noise between its dots; `x`, `y` in dots.
@@ -119,7 +136,7 @@ impl Sea {
     }
     #[allow(clippy::too_many_arguments)]
     fn paint(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool, land: &(dyn Fn(i32, i32) -> bool + Sync), even: bool) {
-        let m = if rough { &WILD } else { &CALM };
+        let m = &self.moods[usize::from(rough)];
         let gain = &self.gain[usize::from(rough)];
         let (w, h) = (dst.w, dst.h);
         // The picture's top row in the sea's own upward count, which starts
@@ -165,8 +182,8 @@ impl Sea {
             let (gj, gf) = (gv as usize, gv.fract());
             let (n0, n1) = (&net[gj * gw..(gj + 1) * gw], &net[(gj + 1) * gw..(gj + 2) * gw]);
             let at = |i: usize| (n0[i].0 * (1.0 - gf) + n1[i].0 * gf, n0[i].1 * (1.0 - gf) + n1[i].1 * gf);
-            let sy = 1.0 - (y as f32 + 0.5) / h as f32 - 0.672;
-            let far = 1.0 - sy * sy / 1.86;
+            let sy = 1.0 - (y as f32 + 0.5) / h as f32 - m.sun.1;
+            let far = 1.0 - sy * sy / m.sun.2;
             // Places in the pattern count in 1/65536 of a dot.
             let whole = |v: f32| (v.rem_euclid(128.0) * 65536.0) as i32;
             let (su, sv) = (whole(camx as f32 + sway + 0.5), whole(up + sway));
@@ -184,13 +201,15 @@ impl Sea {
                 let (a, b) = (at(cell), at(cell + 1));
                 for x in x0..x1 {
                     let part = ((camx + x - 12 - i * STEP) as f32 + 0.5) / STEP as f32;
-                    let sx = (x as f32 + 0.5) / w as f32 - 0.994;
-                    let sun = if even { EVEN_SUN } else { far - sx * sx / 1.86 };
+                    let sx = (x as f32 + 0.5) / w as f32 - m.sun.0;
+                    let sun = if even { EVEN_SUN } else { far - sx * sx / m.sun.2 };
                     let n = (line[x as usize] * (256 - uf) + line[x as usize + 1] * uf >> 8) - 32640;
                     let tx = su.wrapping_add(x << 16).wrapping_sub(n * hu >> 8) >> 16 & 127;
                     let ty = sv.wrapping_sub(n * hv >> 8) >> 16 & 127;
                     let g = &gain[(ty << 7 | tx) as usize];
-                    let lum = ((a.0 + (b.0 - a.0) * part + sun) * 256.0) as i32;
+                    // Never darker than the sea's own ground colour (the
+                    // ruined world's far corners).
+                    let lum = ((a.0 + (b.0 - a.0) * part + sun).max(0.0) * 256.0) as i32;
                     let mut o = [0, 1, 2].map(|i| (base[i] + (g[i] * lum >> 8) >> 8).clamp(0, 255));
                     if any && (a.1 > 0.0 || b.1 > 0.0) {
                         // Rivers have a pattern and a glitter of their own.

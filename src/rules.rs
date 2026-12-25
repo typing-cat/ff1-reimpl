@@ -788,6 +788,9 @@ pub struct State {
     pub set_vehicle: i32,
     pub ship: Option<(i32, i32)>,
     pub airship: Option<(i32, i32)>,
+    /// The worlds they wait on (0: whichever the party is on).
+    pub airship_map: i32,
+    pub chocobo_map: i32,
     /// FFVI: which airship waits or flies (transportation 4 Blackjack,
     /// 5 Falcon), and whether it is put out of sight (SwitchVehicleActive 0).
     pub airship_kind: i32,
@@ -831,6 +834,8 @@ impl State {
             ride: 1,
             ship: None,
             airship: None,
+            airship_map: 0,
+            chocobo_map: 0,
             mount: 0,
             chocobo: None,
             armor: 0,

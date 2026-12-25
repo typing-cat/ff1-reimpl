@@ -180,6 +180,11 @@ impl Data {
     pub fn s(&self, table: &str, id: i32, col: &str) -> &str {
         self.t(table).s(id, col)
     }
+    /// Whether a map is one of the worlds walked in small: those are named
+    /// Map_10010, Map_10020 … in every game (FFVI has two, FFV five).
+    pub fn is_world(&self, map: i32) -> bool {
+        self.s("map", map, "map_name").get(..6).is_some_and(|n| n.eq_ignore_ascii_case("map_10"))
+    }
     pub fn constant(&self, key: &str, default: i32) -> i32 {
         let t = self.t("game_constant_int");
         t.ids.iter().find(|&&i| t.s(i, "key_name") == key).map_or(default, |&i| t.i(i, "value1"))

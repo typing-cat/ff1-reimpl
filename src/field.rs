@@ -434,8 +434,16 @@ impl Game {
     /// Loads a map and stands the party on one of its entry points.
     pub fn enter_map(&mut self, map: i32, point: i32) {
         // Off the world on a chocobo: it waits at the entrance.
-        if self.s.ride == 5 && map != 1 && self.s.at.map == 1 {
+        let (from, to) = (self.d.is_world(self.s.at.map), self.d.is_world(map));
+        if self.s.ride == 5 && !to && from {
             self.s.chocobo = Some((self.s.at.x, self.s.at.y));
+            self.s.chocobo_map = self.s.at.map;
+            self.s.ride = 1;
+        }
+        // Inside the airship: it waits where it was flown.
+        if self.s.ride == 3 && !to && from {
+            self.s.airship = Some((self.s.at.x, self.s.at.y));
+            self.s.airship_map = self.s.at.map;
             self.s.ride = 1;
         }
         let m = match &self.f.map {
@@ -451,7 +459,7 @@ impl Game {
                 let t = self.d.msg(o.s("title_id")).to_string();
                 self.f.title = Some((t, 0.0)).filter(|t| !t.0.is_empty() && t.0 != "None");
             }
-        } else if map == 1 {
+        } else if to {
             (x, y) = self.world_exit(point).unwrap_or((145, 157));
         }
         self.s.events.clear();
@@ -479,7 +487,7 @@ impl Game {
         self.f.fade_to = (fade.1, 1000.0);
         self.roll_steps();
         self.load_vehicles();
-        if m.id == 1 {
+        if m.world {
             // The canoe, the airship and the ship are drawn from these.
             for ride in 2..=4 {
                 let asset = self.d.i("transportation", ride, "asset_id");
@@ -821,7 +829,7 @@ impl Game {
         let (cx, cy) = (cx + (self.lo.w - lo.zone_w()) / 2, cy + (self.lo.h - lo.h) / 2);
         let Some(e) = self.f.men.first().filter(|e| e.alpha > 0.0) else { return };
         let (x, y) = (e.x * 16.0 - cx as f32, e.y * 16.0 - cy as f32);
-        if self.s.ride != 1 && (self.s.at.map == 1 || self.s.ride == 5) {
+        if self.s.ride != 1 && (self.d.is_world(self.s.at.map) || self.s.ride == 5) {
             self.draw_ride(lo, e, x, y);
         } else {
             self.draw_ent(lo, e, x, y, O);
@@ -929,7 +937,7 @@ impl Game {
             // ground they cover), so nothing jumps when the flat map takes over.
             let e_ = view.tilt();
             if e_ > 0.0 {
-                let wide = if m.id == 1 && e.obj.w > 1 { (e.obj.w - 1) as f32 * 8.0 } else { 0.0 };
+                let wide = if m.world && e.obj.w > 1 { (e.obj.w - 1) as f32 * 8.0 } else { 0.0 };
                 if let Some((fx_, fy_, _)) = view.project(dx + wide, dy + 8.0, lo.w) {
                     let (x1, y1) = (fx_ - fw as f32 / 2.0 + f.ox * size, fy_ - fh as f32 - f.oy * size);
                     (x, y) = (x + (x1 - x) * e_, y + (y1 - y) * e_);
@@ -1069,9 +1077,7 @@ impl Game {
         if wash.1 > 0.0 {
             lo.fade(wash.0, wash.1);
         }
-        if m.id != 1 {
-            self.draw_ents(&mut lo, cx, cy, 0);
-        }
+        self.draw_ents(&mut lo, cx, cy, 0);
         washed(&mut lo, &|l| m.draw_layer(l, 1, cx, cy, ms, &open));
         self.draw_ents(&mut lo, cx, cy, 1);
         if self.f.roof >= 1.0 {
@@ -1145,7 +1151,7 @@ impl Game {
     fn hud(&mut self) {
         if self.settings.minimap && self.s.ride != 0 {
             let m = self.map();
-            if m.id != 1 {
+            if !m.world {
                 self.paper_map(&m);
             } else {
                 let s = self.f.small.get_or_insert_with(|| m.small(132));
@@ -1188,7 +1194,7 @@ impl Game {
                 continue;
             }
             let (mut x, mut y) = (e.x * 16.0 - cx as f32, e.y * 16.0 - cy as f32);
-            if m.id == 1 && e.obj.w > 1 {
+            if m.world && e.obj.w > 1 {
                 // Castles and the like stand in the middle of the ground they cover.
                 x += (e.obj.w - 1) as f32 * 8.0;
             }
@@ -1201,16 +1207,18 @@ impl Game {
                 continue;
             }
             let o = Opt { alpha: (e.alpha * 256.0) as u32, ..O };
-            if man && e.id == LEADER && self.s.ride != 1 && (m.id == 1 || self.s.ride == 5) {
+            if man && e.id == LEADER && self.s.ride != 1 && (m.world || self.s.ride == 5) {
                 self.draw_ride(lo, e, x, y);
                 continue;
             }
             self.draw_ent(lo, e, x, y, o);
         }
-        if layer == 2 && m.id == 1 {
+        if layer == 2 && m.world {
             // The ship and the airship wait where they were left.
-            let airship = self.s.airship.filter(|_| !self.s.airship_hidden);
-            for (ride, p) in [(4, self.s.ship), (3, airship), (5, self.s.chocobo)] {
+            let here = |w: i32| w == 0 || w == m.id;
+            let airship = self.s.airship.filter(|_| !self.s.airship_hidden && here(self.s.airship_map));
+            let chocobo = self.s.chocobo.filter(|_| here(self.s.chocobo_map));
+            for (ride, p) in [(4, self.s.ship), (3, airship), (5, chocobo)] {
                 if let (Some((sx, sy)), true) = (p, self.s.ride != ride) {
                     let mut e = Ent::blank(0);
                     (e.x, e.y, e.dir) = (sx as f32, sy as f32, 3);
@@ -1237,16 +1245,20 @@ impl Game {
             }
         }
     }
+    /// The game's own number (table `transportation`) of a way of travel.
+    fn transport(&self, ride: i32) -> i32 {
+        match ride {
+            5 => self.s.mount,
+            // FFVI's airships are 4 and 5, not 3.
+            3 if self.s.airship_kind > 0 => self.s.airship_kind,
+            r => r,
+        }
+    }
     fn draw_ride(&self, lo: &mut gfx::Img, e: &Ent, x: f32, y: f32) {
         self.draw_vehicle(lo, self.s.ride, e, x, y, self.f.air);
     }
     fn draw_vehicle(&self, lo: &mut gfx::Img, ride: i32, e: &Ent, x: f32, y: f32, air: f32) {
-        let ride = match ride {
-            5 => self.s.mount,
-            // FFVI's airships are transportation 4 and 5, not 3.
-            3 if self.s.airship_kind > 0 => self.s.airship_kind,
-            r => r,
-        };
+        let ride = self.transport(ride);
         let asset = self.d.i("transportation", ride, "asset_id");
         let name = self.d.s("field_character_asset", asset, "asset_name");
         let Some(s) = self.sheets.peek(name) else { return };
@@ -1414,7 +1426,7 @@ impl Game {
     /// Whether a walker of the party is in a forest of the world map, where
     /// the lower part of its figure shows through the trees.
     fn in_trees(&self, e: &Ent) -> bool {
-        let Some(m) = self.f.map.as_ref().filter(|m| m.id == 1) else { return false };
+        let Some(m) = self.f.map.as_ref().filter(|m| m.world) else { return false };
         if self.s.ride != 1 {
             return false;
         }
@@ -1432,28 +1444,31 @@ impl Game {
     fn can_step_from(&self, from: (i32, i32), dir: usize) -> Step {
         let m = self.map();
         let Some((nx, ny)) = m.norm(from.0 + DX[dir], from.1 + DY[dir]) else { return Step::No };
-        if m.id == 1 {
+        if m.world {
             let t = m.terrain_at(nx, ny);
             let free = |r: i32| !m.blocked_for(nx, ny, r) && !self.gate_closed(from, (nx, ny), r, dir);
+            // What each way of travel may cross and where it may be left.
+            let over = |r: i32| self.d.i("transportation_group", self.d.i("transportation", self.transport(r), "transportation_group_id"), &type_col(t)) == 1;
+            let landing = |r: i32| self.d.i("landing_group", self.d.i("transportation", self.transport(r), "landing_group_id"), &type_col2(t)) == 1;
             return match self.s.ride {
-                3 => Step::Go,
+                3 if self.d.game == 1 || over(3) => Step::Go,
+                3 => Step::No,
                 // The chocobo goes where its group of ground allows, and
                 // never where a ship or the party alone couldn't land.
                 5 => {
-                    let group = self.d.i("transportation", self.s.mount, "transportation_group_id");
                     // Edges shut to walkers alone stay open to it (FFV's
                     // meteor lets Boko onto its trail, not Bartz on foot).
                     let open = !m.blocked_for(nx, ny, 1) && !self.gate_closed(from, (nx, ny), 5, dir);
-                    if open && self.d.i("transportation_group", group, &type_col(t)) == 1 && !self.someone_at(nx, ny, -1) {
+                    if open && over(5) && !self.someone_at(nx, ny, -1) {
                         Step::Go
                     } else {
                         Step::No
                     }
                 }
                 4 => {
-                    if free(4) && self.d.i("transportation_group", 4, &type_col(t)) == 1 {
+                    if free(4) && over(4) {
                         Step::Go
-                    } else if self.d.i("landing_group", 2, &type_col2(t)) == 1 {
+                    } else if landing(4) {
                         if t == 10 {
                             if self.s.canoe {
                                 Step::Ride(2)
@@ -1470,15 +1485,15 @@ impl Game {
                 _ => {
                     if self.s.ship == Some((nx, ny)) {
                         Step::Ride(4)
-                    } else if self.s.chocobo == Some((nx, ny)) && self.s.ride == 1 {
+                    } else if self.s.chocobo == Some((nx, ny)) && (self.s.chocobo_map == 0 || self.s.chocobo_map == m.id) && self.s.ride == 1 {
                         Step::Ride(5)
-                    } else if free(1) && self.d.i("transportation_group", 1, &type_col(t)) == 1 && !self.someone_at(nx, ny, -1) {
+                    } else if free(1) && over(1) && !self.someone_at(nx, ny, -1) {
                         if self.s.ride == 2 {
                             Step::Ride(1)
                         } else {
                             Step::Go
                         }
-                    } else if self.s.canoe && free(2) && self.d.i("transportation_group", 2, &type_col(t)) == 1 {
+                    } else if self.s.canoe && free(2) && over(2) {
                         if self.s.ride == 1 {
                             Step::Ride(2)
                         } else {
@@ -1632,7 +1647,7 @@ impl Game {
                 self.move_sound();
             }
             // Hurrying is for towns and dungeons only.
-            if self.hit(pad::WALKRUN) && self.s.at.map != 1 {
+            if self.hit(pad::WALKRUN) && !self.d.is_world(self.s.at.map) {
                 self.settings.run = !self.settings.run;
                 let n = if self.settings.run { 21 } else { 22 };
                 self.tell(&format!("MSG_SYSTEM_CS_0_{n:03}"));
@@ -1722,7 +1737,7 @@ impl Game {
     }
     pub fn field_music(&self) -> i32 {
         match self.s.ride {
-            3 | 4 if self.s.at.map == 1 => self.d.i("transportation", self.s.ride, "bgm_id"),
+            r @ 3..=5 if self.d.is_world(self.s.at.map) && self.d.i("transportation", self.transport(r), "bgm_id") > 0 => self.d.i("transportation", self.transport(r), "bgm_id"),
             _ => self.d.i("map", self.s.at.map, "bgm_id"),
         }
     }
@@ -1739,7 +1754,7 @@ impl Game {
                 // FFV's Sprint (the Thief's own, or set): the same.
                 let sprint = self.s.party.iter().any(|c| c.wears(&self.d, crate::rules::relic::SPRINT_SHOES) > 0)
                     || self.s.party.first().is_some_and(|c| c.has_support(&self.d, crate::jobs::sup::SPRINT));
-                let hurry = self.s.at.map != 1 && self.held(pad::BACK) != self.settings.run || sprint;
+                let hurry = !self.d.is_world(self.s.at.map) && self.held(pad::BACK) != self.settings.run || sprint;
                 if hurry { usual / 2.0 } else { usual }
             }
         }
@@ -1928,7 +1943,7 @@ impl Game {
     }
     /// Teleport and Exit retrace the stairs taken since leaving the world.
     fn remember_way(&mut self, map: i32, point: i32, gate: i32) {
-        if map == 1 {
+        if self.d.is_world(map) {
             self.s.telepo.clear();
             return;
         }
@@ -1996,7 +2011,7 @@ impl Game {
         }
         let map = self.s.at.map;
         let m = self.map();
-        let (set, sub, bg) = if map == 1 {
+        let (set, sub, bg) = if m.world {
             let t = self.terrain();
             let cell = m.idx(self.s.at.x, self.s.at.y).and_then(|i| m.encounter_cells.get(i)).copied().unwrap_or(0);
             let row = self.d.t("encount_area").find("encount_area_grid_number", cell).unwrap_or(0);
@@ -2040,7 +2055,7 @@ impl Game {
     // ---- the action button ---------------------------------------------
     fn act(&mut self) -> crate::script::Flow {
         use crate::script::Flow;
-        if self.s.at.map == 1 {
+        if self.d.is_world(self.s.at.map) {
             match self.s.ride {
                 3 => {
                     self.land();
@@ -2048,11 +2063,15 @@ impl Game {
                 }
                 // Off the chocobo: it waits where it was left.
                 5 => {
-                    self.s.chocobo = Some((self.s.at.x, self.s.at.y));
+                    // FFVI's runs off home (as on the SNES, estimated).
+                    self.s.chocobo = Some((self.s.at.x, self.s.at.y)).filter(|_| self.d.game != 6);
+                    self.s.chocobo_map = self.s.at.map;
                     self.s.ride = 1;
+                    let tune = self.field_music();
+                    self.music(tune);
                     return Flow::Go;
                 }
-                _ if self.s.airship == Some((self.s.at.x, self.s.at.y)) && !self.s.airship_hidden => {
+                _ if self.s.airship == Some((self.s.at.x, self.s.at.y)) && !self.s.airship_hidden && (self.s.airship_map == 0 || self.s.airship_map == self.s.at.map) => {
                     self.s.ride = 3;
                     self.se(941);
                     while self.f.air < 1.0 {
@@ -2166,7 +2185,7 @@ impl Game {
     fn land(&mut self) {
         let t = self.terrain();
         let here = (self.s.at.x, self.s.at.y);
-        if self.d.i("landing_group", 1, &type_col2(t)) != 1 || self.f.ents.iter().any(|e| matches!(e.obj.kind(), 3 | 2) && e.obj.covers(here.0, here.1)) {
+        if self.d.i("landing_group", self.d.i("transportation", self.transport(3), "landing_group_id"), &type_col2(t)) != 1 || self.f.ents.iter().any(|e| matches!(e.obj.kind(), 3 | 2) && e.obj.covers(here.0, here.1)) {
             self.no_sound();
             return;
         }
@@ -2176,6 +2195,7 @@ impl Game {
             self.end_frame();
         }
         self.s.airship = Some(here);
+        self.s.airship_map = self.s.at.map;
         self.s.ride = 1;
     }
     pub fn rebuild_men(&mut self) {

@@ -1113,7 +1113,7 @@ impl Game {
                     }
                 }
                 "Encount" | "EncountBoss" => {
-                    let bg = if self.s.at.map == 1 { self.d.i("foot_information", self.terrain(), "battle_background_asset_id") } else { 0 };
+                    let bg = if self.d.is_world(self.s.at.map) { self.d.i("foot_information", self.terrain(), "battle_background_asset_id") } else { 0 };
                     let out = self.fight(i[0], bg, true, op.name == "EncountBoss");
                     self.battle_result = match out {
                         crate::battle::Outcome::Won => 1,
@@ -1210,7 +1210,7 @@ impl Game {
                         self.fade_in(0.3);
                         return End::Done;
                     };
-                    if i[0] == 0 || m == 1 {
+                    if i[0] == 0 || self.d.is_world(m) {
                         self.s.telepo.clear();
                     }
                     if self.f.fade.1 < 1.0 {
@@ -1325,16 +1325,20 @@ impl Game {
                 "GoToTitle" => return End::Title,
                 // A vehicle put on the world map: transportation id, map,
                 // x, y. Only FFV's chocobo is followed so far (type 11).
-                "SetVehicle" if self.d.i("transportation", op.i[0], "type_id") == 11 => {
+                // Type 11 is FFV's Boko, 9 the other games' chocobos (FFV's
+                // black one, which flies, apart).
+                "SetVehicle" if matches!((self.d.i("transportation", op.i[0], "type_id"), self.d.game), (11, _) | (9, 1..=4 | 6)) => {
                     self.s.mount = op.i[0];
                     self.s.chocobo = Some((op.i[2], op.i[3]));
+                    self.s.chocobo_map = op.i[1];
                     self.load_vehicles();
                 }
                 // FFVI's airships (type 8): where one is parked on a world map.
-                "SetVehicle" if self.d.game == 6 && self.d.i("transportation", op.i[0], "type_id") == 8 => {
+                "SetVehicle" if self.d.game == 6 && matches!(op.i[0], 4 | 5) => {
                     self.s.set_vehicle = op.i[0];
                     self.s.airship_kind = op.i[0];
                     self.s.airship = Some((op.i[2], op.i[3]));
+                    self.s.airship_map = op.i[1];
                     self.load_vehicles();
                 }
                 "SetVehicle" => self.s.set_vehicle = op.i[0],
@@ -1575,18 +1579,47 @@ impl Game {
                 if let Some(e) = self.f.ent(-1001) {
                     (e.alpha, e.alpha_to) = (1.0, 1.0);
                 }
+                // FFVI's runs off home once left.
+                if self.d.game == 6 {
+                    self.s.chocobo = None;
+                }
             }
+            if self.d.game == 6 && self.s.ride == 3 {
+                (self.s.ride, self.f.air) = (1, 0.0);
+                self.s.airship = Some((self.s.at.x, self.s.at.y));
+                self.s.airship_map = self.s.at.map;
+            }
+            return None;
+        }
+        // Esper Terra and the bird that carries the letter fly in scenes
+        // only: the view from the air goes along, without a figure (open).
+        if self.d.game == 6 && (name == "乗り物に乗る：トランスティナ" || name == "乗り物に乗る：鳥") {
+            return None;
+        }
+        // The leader shows on the bird by riding it.
+        if name == "リーダーがチョコボに乗る" {
+            return None;
         }
         // FFVI's airships: on board in the view from the air, and off again
         // where it then waits.
         if self.d.game == 6 && name.starts_with("乗り物に乗る") && (name.contains("ブラックジャック") || name.contains("ファルコン")) {
             self.s.airship_kind = if name.contains("ファルコン") { 5 } else { 4 };
             self.load_vehicles();
+            if self.d.is_world(self.s.at.map) {
+                (self.s.ride, self.f.air) = (3, 1.0);
+            }
             return None;
         }
         // "Get on the vehicle: chocobo" (FFV, Bartz on Boko at the start).
         if name.starts_with("乗り物に乗る") && name.contains("チョコボ") && self.s.chocobo.is_some() {
             self.s.ride = 5;
+            // It stands where the scene put it; its rider is there too.
+            if let Some((x, y)) = self.s.chocobo.filter(|_| self.d.game == 6 && self.s.chocobo_map == self.s.at.map) {
+                (self.s.at.x, self.s.at.y) = (x, y);
+                if let Some(e) = self.f.men.first_mut() {
+                    (e.x, e.y) = (x as f32, y as f32);
+                }
+            }
             return None;
         }
         match name {

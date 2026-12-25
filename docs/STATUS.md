@@ -67,9 +67,8 @@ By system. A finding goes here, not into the fix of something else.
   over for ever, because area variables were lost on a map change inside the area.
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
-- VI: boarding and leaving a chocobo (`乗り物に乗る：チョコボ`, `リーダーがチョコボに乗る`,
-  `乗り物から降りる`), the split-party fights' calls (`RTS：…`), `ScreenEffect`
-  and `Water` aren't handled. They are the most used gaps.
+- VI: the split-party fights' calls (`RTS：…`), `ScreenEffect` and `Water` aren't
+  handled. They are the most used gaps.
 - V: `ScreenEffect`, leaving vehicles. IV: `ScreenEffect`, `OnTheVehicle`, the
   Enterprise. III: chocobos, choosing an item, "is a Thief here", guests. II: every
   keyword question (`NbrAsk`, `NbrSelect`: 63 scenes) and paying at inns.
@@ -83,7 +82,14 @@ By system. A finding goes here, not into the fix of something else.
   case `ff6/field-people`).
 
 **4 Maps**
-- VI: the sea of the world map is black.
+- VI: the original shows both worlds from the tilted camera all the time, the
+  hero at twice the size (cases `ff6/world-balance`, `ff6/world-ruin`). Ours shows
+  them flat from above.
+- Fixed 2026-12-25, all games: every world but the first was handled as a town (no
+  world encounters, vehicles, sea or minimap). `Data::is_world` now tells them by
+  name. What a vehicle may cross, where it lands and its tune come from its own row.
+- VI: getting off the chocobo sends it home, as on the SNES (estimated). Esper
+  Terra and the letter bird fly without a figure in the scenes from the air.
 - V: the meteor scene's sky has narrow blue bands at its sides (256 wide, not stretched).
 - I: Cornelia Castle stands off the middle of the town's road on the world map.
 - Some maps name a set-up script, or whole maps, that have no file here. Check
