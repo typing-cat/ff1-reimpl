@@ -181,7 +181,10 @@ impl Robot {
         };
         let many = m.walls.iter().filter(|w| !w.is_empty()).count() > 1;
         let map = g.s.at.map;
-        let things: Vec<(Aim, i32, i32, bool)> = g.f.ents.iter().filter(|e| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.obj.i("action_id") != 9 && e.alpha_to > 0.0).map(|e| (Aim::Act(e.id), e.x.round() as i32, e.y.round() as i32, e.solid)).collect();
+        let mut things: Vec<(Aim, i32, i32, Option<usize>)> = g.f.ents.iter().filter(|e| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.obj.i("action_id") != 9 && e.alpha_to > 0.0).map(|e| (Aim::Act(e.id), e.x.round() as i32, e.y.round() as i32, None)).collect();
+        // Who walks a set route is met wherever it leads (the turtles).
+        let people: HashMap<i32, usize> = g.f.ents.iter().enumerate().filter(|(_, e)| things.iter().any(|t| t.0 == Aim::Act(e.id))).map(|(i, e)| (e.id, i)).collect();
+        things.extend(g.f.routes.iter().flat_map(|r| r.0.stops()).filter_map(|(who, x, y)| Some((Aim::Act(who), x, y, Some(*people.get(&who)?)))));
         let foes: Vec<(i32, i32, i32)> = g.f.ents.iter().filter(|e| e.obj.i("action_id") == 9 && e.alpha_to > 0.0).map(|e| (e.id, e.x.round() as i32, e.y.round() as i32)).collect();
         let mut sides = HashSet::new();
         let veldt = Self::wants_gau(g) && g.s.items.iter().any(|i| i.0 == MEAT);
@@ -189,11 +192,17 @@ impl Robot {
             (g.s.at.x, g.s.at.y, g.f.men[0].layer) = s;
             let d0 = dist[&s];
             // Whom could it act on from here, looking each way?
-            for (aim, x, y, _) in &things {
+            for (aim, x, y, walks) in &things {
                 if (x - s.0).abs() + (y - s.1).abs() > 3 || (x != &s.0 && y != &s.1) {
                     continue;
                 }
                 let old = g.f.men[0].dir;
+                let stood = walks.map(|i| {
+                    let e = &mut g.f.ents[i];
+                    let was = (e.x, e.y, e.mv.take());
+                    (e.x, e.y) = (*x as f32, *y as f32);
+                    (i, was)
+                });
                 for dir in 0..4 {
                     g.f.men[0].dir = dir as u8;
                     // (from each side once: some answer by where one stands)
@@ -204,6 +213,10 @@ impl Robot {
                     }
                 }
                 g.f.men[0].dir = old;
+                if let Some((i, was)) = stood {
+                    let e = &mut g.f.ents[i];
+                    (e.x, e.y, e.mv) = was;
+                }
             }
             // Foes on the map are fought by walking into them (the opera's rats).
             for &(id, x, y) in &foes {
@@ -588,6 +601,8 @@ impl Driver for Robot {
                     self.acted += 1;
                     if g.f.men[0].dir as usize != dir {
                         (g.f.men[0].dir, g.s.at.dir) = (dir as u8, dir as u8);
+                    } else if self.acted > 3 && self.still < 1200 && matches!(goal.aim, Aim::Act(n) if g.f.routes.iter().any(|r| r.0.stops().any(|s| s.0 == n)) && g.ahead().is_none_or(|i| g.f.ents[i].id != n)) {
+                        self.acted = 4;
                     } else if self.acted > 3 {
                         self.acted = 14;
                         Test::press(g, pad::OK);

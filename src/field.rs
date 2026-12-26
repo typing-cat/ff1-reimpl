@@ -3225,7 +3225,7 @@ impl Game {
         // (FFIV's Baron jail: the relay covers the corridor, the prisoners
         // stand a row beyond the bars).
         let relay = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.covers(x, y)) || self.map().objs.iter().any(|o| o.kind() == 16 && o.covers(x, y));
-        let someone = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16);
+        let someone = |x: i32, y: i32| self.f.ents.iter().any(|e| (e.obj.i("action_id") > 3 && e.obj.kind() != 16 || e.obj.i("action_id") >= 2 && matches!(e.obj.kind(), 6 | 17)) && e.alpha_to > 0.0 && e.at(x, y));
         let from_relay = relay(self.s.at.x, self.s.at.y);
         for k in 0..2 {
             if (relay(x, y) || from_relay && k == 0) && !someone(x, y) {

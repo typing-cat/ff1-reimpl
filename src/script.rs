@@ -158,6 +158,13 @@ pub struct Job {
     code: Rc<Code>,
     pups: Vec<Pup>,
 }
+impl Job {
+    /// Who walks this route, and the tiles it leads over.
+    pub fn stops(&self) -> impl Iterator<Item = (i32, i32, i32)> + '_ {
+        let who = self.pups.first().map_or(-1, |p| p.who);
+        self.code.ops.iter().filter(|o| o.name == "Route").map(move |o| (who, o.i[0], o.i[1]))
+    }
+}
 
 fn rgba(i: &[i32; 8]) -> (u32, f32) {
     (0xff000000 | (i[0] as u32 & 255) << 16 | (i[1] as u32 & 255) << 8 | (i[2] as u32 & 255), i[3].clamp(0, 255) as f32 / 255.0)
