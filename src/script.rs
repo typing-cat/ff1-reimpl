@@ -1875,14 +1875,14 @@ impl Game {
             }
             return None;
         }
-        // "Form a party" (FFVI).  Two and three parties (the Narshe defence,
-        // Kefka's Tower) and the opera's are formed as one for now.
+        // "Form a party" (FFVI), one, two or three.
         if name.starts_with("パーティ編成") && self.d.game == 6 {
             let n = if name.contains('３') { 3 } else if name.contains('２') { 2 } else { 1 };
             if n > 1 {
                 self.form_parties(n);
             } else {
-                self.party_select();
+                // (`OrganizeEnterOperaParty`: Celes and Locke go in any case)
+                self.party_select(if name.contains("オペラ") { &[7, 2] } else { &[] });
             }
             self.rebuild_men();
             return None;

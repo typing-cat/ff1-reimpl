@@ -1163,6 +1163,12 @@ Read from FFVI's program (`External.*`), whose engine all six share.
 
 What monsters are born with (`monster.initial_condition`) is one condition in FFI
 and a condition *group* in the others: Haste, Shell, Protect, Float, Reflect …
+- `Lerp`'s third number is the layer one lands on (1 below, 2 ground, 3 above; 0 stays). With no
+  time it holds at once: Zozo's jumps end that way.
+- People marked `all_layers` (`AllLayerTarget`; Terra in Zozo, 14 in VI, one each in III and V) are
+  talked to from any layer.
+- `パーティ編成：オペラ入場`: Celes and Locke are in the party in any case, two more are chosen
+  (`OrganizeEnterOperaParty`).
 
 ## Questions in scenes (`Select`, all games, measured 2026-12-25)
 

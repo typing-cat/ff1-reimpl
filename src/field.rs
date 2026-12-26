@@ -3177,7 +3177,7 @@ impl Game {
         }
         let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
         let bit = [4, 8, 1, 2][dir];
-        let hit = |e: &Ent, x: i32, y: i32| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.alpha_to > 0.0 && e.at(x, y) && (e.layer == layer || !many);
+        let hit = |e: &Ent, x: i32, y: i32| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.alpha_to > 0.0 && e.at(x, y) && (e.layer == layer || !many || e.obj.i("all_layers") != 0);
         let i = self.f.ents.iter().position(|e| hit(e, x, y)).or_else(|| self.f.ents.iter().position(|e| (!e.solid || e.obj.kind() == 5) && hit(e, self.s.at.x, self.s.at.y)));
         let e = &self.f.ents[i?];
         let want = e.obj.i("accept_action_direction");

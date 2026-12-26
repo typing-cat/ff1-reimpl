@@ -66,12 +66,13 @@ pub struct Robot {
     caught: bool,
     /// Frames to let a landing or take-off finish.
     rest: u32,
+    pick: usize,
 }
 impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0 }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0, pick: 0 }
     }
     fn news(&mut self, g: &Game) {
         if g.s.at.map != self.map {
@@ -251,12 +252,14 @@ impl Robot {
         let map = g.s.at.map;
         let aims = Self::look_round(g, &self.lately);
         let count = aims.len();
+        let here: Vec<i32> = g.f.ents.iter().filter(|e| e.obj.kind() == 2 && e.covers(g.s.at.x, g.s.at.y)).map(|e| e.obj.i("script_id")).collect();
         let best = aims.into_iter().min_by_key(|(aim, d, _, look)| {
             let late = self.lately.get(&(map, *aim)).copied().unwrap_or(0);
             let ever = self.ever.get(&(map, *aim)).copied().unwrap_or(0);
             let base = match *aim {
-                // (one that played before may only lead out of town again)
-                Aim::Event(_) => 60 * ever.min(4),
+                // One it stands on mostly leads back where it came from; one
+                // that played before may only lead out of town again.
+                Aim::Event(e) => 60 * ever.min(4) + if here.contains(&e) { 300 } else { 0 },
                 // The ghost train stops with its first and third lever down
                 // and the second up (`sc_e_0214`): right ones stay as they are.
                 Aim::Act(n @ (14 | 10 | 6)) if g.d.game == 6 && map == 371 && match n {
@@ -267,7 +270,7 @@ impl Robot {
                 Aim::Act(_) => 40 + 30 * ever.min(4),
                 // Where it hasn't come in yet first; back where it just came
                 // from last.
-                Aim::Exit(m, p) => 80 + 40 * self.taken.get(&(m, p)).copied().unwrap_or(0) + 10 * self.seen.get(&m).copied().unwrap_or(0).min(6) + if m == self.from { 150 } else { 0 },
+                Aim::Exit(m, p) => 80 + 40 * self.taken.get(&(m, p)).copied().unwrap_or(0) + 10 * self.seen.get(&m).copied().unwrap_or(0).min(6) + if m == self.from { 150 } else { 0 } + if *d <= 2 { 60 } else { 0 },
                 Aim::Board => 60,
                 // There until he is with us.
                 Aim::Veldt => return *d,
@@ -388,9 +391,16 @@ impl Driver for Robot {
             if matches!(g.screen, "command" | "target" | "spells" | "items") && g.probe.contains_key("foe_hp") && g.frame % 900 != 0 {
                 return true;
             }
+            if g.screen != "formation" {
+                self.pick = 0;
+            }
             let k = match g.screen {
                 "shop" | "menu" | "items" | "equip" | "status" | "config" | "worldmap" | "pause" | "help" | "abilities" | "spells" | "magicite" => pad::BACK,
-                "formation" if g.frame % 12 == 0 => pad::MENU,
+                // Takes up to four, then goes.
+                "formation" => {
+                    self.pick += 1;
+                    [pad::OK, pad::RIGHT, pad::OK, pad::DOWN, pad::OK, pad::LEFT, pad::OK, pad::MENU][(self.pick - 1) % 8]
+                }
                 _ if self.rng.range(0, 9) == 0 => pad::DOWN,
                 _ => pad::OK,
             };

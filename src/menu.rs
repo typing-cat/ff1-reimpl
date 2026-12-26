@@ -122,8 +122,9 @@ impl Game {
     /// party or waiting (not those who have gone their own way) is listed;
     /// OK takes or puts back a hero, up to four, and Menu is done once
     /// someone is chosen.  The chosen walk on in the order they were taken.
-    pub fn party_select(&mut self) {
-        self.party_select_in("MSG_SYSTEM_326", &[]);
+    /// `fixed` are in it whatever the player does (Celes and Locke for the opera).
+    pub fn party_select(&mut self, fixed: &[i32]) {
+        self.party_select_in("MSG_SYSTEM_326", &[], fixed);
     }
     /// FFVI's two and three parties ("Please form two parties."): each is
     /// chosen in turn from those not yet in one, and kept in its slot; the
@@ -134,7 +135,7 @@ impl Game {
         let mut slots: Vec<(Vec<i32>, Option<crate::rules::Place>)> = Vec::new();
         let mut taken: Vec<i32> = Vec::new();
         for _ in 0..n {
-            self.party_select_in(&key, &taken);
+            self.party_select_in(&key, &taken, &[]);
             let cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
             taken.extend(&cids);
             slots.push((cids, None));
@@ -145,7 +146,7 @@ impl Game {
         let (s, d) = (&mut self.s, &self.d);
         s.take_party(d, &first);
     }
-    fn party_select_in(&mut self, key: &str, taken: &[i32]) {
+    fn party_select_in(&mut self, key: &str, taken: &[i32], fixed: &[i32]) {
         let keep = self.screen;
         self.screen = "formation";
         let mut away = self.s.away.clone();
@@ -160,7 +161,8 @@ impl Game {
             self.screen = keep;
             return;
         }
-        let mut chosen: Vec<usize> = Vec::new();
+        let mut chosen: Vec<usize> = fixed.iter().filter_map(|f| here.iter().position(|c| c.cid == *f)).collect();
+        let kept = chosen.len();
         let mut sel = 0usize;
         let title = crate::data::strip(self.d.msg(key));
         loop {
@@ -206,14 +208,16 @@ impl Game {
             }
             if self.hit(pad::OK) {
                 if let Some(p) = chosen.iter().position(|&j| j == sel) {
-                    chosen.remove(p);
+                    if p >= kept {
+                        chosen.remove(p);
+                    }
                     self.back_sound();
                 } else if chosen.len() < 4 {
                     chosen.push(sel);
                     self.ok_sound();
                 }
             }
-            if self.hit(pad::BACK) && !chosen.is_empty() {
+            if self.hit(pad::BACK) && chosen.len() > kept {
                 chosen.pop();
                 self.back_sound();
             }
