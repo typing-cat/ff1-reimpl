@@ -24,6 +24,9 @@ Closed = every item runs, every kind has a measured rule, its cases pass.
 | 11 | Sound | open | open | open | open | open | open |
 | 12 | Speed | open | open | open | open | open | open |
 
+**Tidying the code** (`GUIDE.md`): not begun. Its turn comes when FFVI can be played
+from start to end.
+
 No system is called closed yet, FFI's included: none has been through the
 four steps. FFI has been played and compared the most.
 

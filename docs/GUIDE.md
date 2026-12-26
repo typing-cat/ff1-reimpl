@@ -23,6 +23,11 @@ All six games run on one engine, here and in the original. So:
 - A later game's list starts shorter: tick what the shared fix already covers,
   after running its checks, never by assumption.
 
+**The code is tidied once**, as soon as FFVI can be played from start to end
+(system 2 closed) and before FFV is begun: see *Tidying the code*. FFVI's
+remaining systems go on after it. Each later game ends with a short pass, by the
+same rules, over the code that game added.
+
 ## The four steps, for every system
 
 1. **List.** Everything the game's data holds for the system: scripts, maps,
@@ -73,6 +78,41 @@ a frame clearly slower, it isn't finished.
 | **II** | growth by use for weapons, spells and stats; keywords asked and shown; the changing fourth hero; rows |
 | **I** | classes and promotion; spells by level charges; ship, canoe, airship; the later dungeons' floors |
 
+## Tidying the code
+
+**Why:** `script.rs`, `battle.rs` and `field.rs` mix shared commands, one game's
+special cases and single scenes' effects in very long functions.
+
+**Steps**, in this order:
+
+1. **Split by subject.** Each of the three becomes a folder of smaller files. For
+   scripts: loading, interpreter loop, puppets, and the commands for people,
+   screen, sound, party and story.
+2. **Break up the giant functions** (`run_code`, `sys_call` and the like): one
+   small function per command; the main loop only chooses between them.
+3. **Separate the games.** Shared code stays common; each game's special cases go
+   into its own file.
+4. **Replace bare numbers and `game == N` checks** with the game's data (condition
+   types, for example) or named settings per game. The riskiest, so it is last.
+
+**Rules:**
+
+- Tidying changes no behaviour. A bug found on the way is noted in `STATUS.md`
+  and fixed in its own commit, never in the same one.
+- One small step per commit, pushed when checked.
+- Before starting, record a baseline for all six games: self-tests, scene
+  replays, fights, and fixed-seed runs with screenshots (kept in `../reference/`,
+  never in git). Compare after every step. Steps 1 to 3 must match it exactly; in
+  step 4 every difference must be explained. A bug's own commit renews the
+  baseline where it changes it.
+- Speed must not get worse.
+
+**Done when** no function is longer than about 150 lines without a stated reason,
+no shared file holds code for a single scene, and the baseline still matches.
+
+**Until then:** new code goes into the right file from the start, as
+`six_moves.rs` does, and no new bare condition numbers go into shared code.
+
 ## Finding out how the original does it
 
 Take the first of these that answers the question:
@@ -118,7 +158,8 @@ All tools and the words a case can use: `../tools/README.md`.
 
 ## A session
 
-1. Read `STATUS.md`. Take the first system not closed of the first game not closed.
+1. Read `STATUS.md`. Take the first system not closed of the first game not closed,
+   or the tidying if its turn has come (*Order*); it has its own steps and rules.
 2. Do its next step. Write counts, not impressions.
 3. After each fix: `sidebyside.py ours`, the self-tests of all six games
    (`ff1 --play N --self-test FILE`), and the step 2 run of this system.
