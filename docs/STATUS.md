@@ -25,7 +25,7 @@ Closed = every item runs, every kind has a measured rule, its cases pass.
 | 12 | Speed | open | open | open | open | open | open |
 
 **Tidying the code** (`GUIDE.md`): not begun. Its turn comes when FFVI can be played
-from start to end.
+from start to end (system 2 closed; see there for what is left).
 
 No system is called closed yet, FFI's included: none has been through the
 four steps. FFI has been played and compared the most.
@@ -138,6 +138,14 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - Fixed there: Zozo's clock couldn't be solved (scripts could set a variable, not add to it);
   scenes healed and changed only the party, never one person or the reserve; scripted fights always
   took the first line-up; monsters from FFII on had none of the conditions they are born with.
+- 2026-12-26: the main story has been played to its end by the robot, in stretches that each start from a
+  set state (not yet in one go from the opening): Floating Continent, Solitary Island, Tzen, Figaro,
+  the tomb and the Falcon; Kefka's Tower with its three parties (from flag 215, `FF1_SEED=1`), the last
+  battle (parties at level 80, automatic fights) and the ending up to the title. Many of the World of
+  Ruin's side stories play too; not yet seen through: flags 143 to 154, 161 to 163, 179 to 188, 192 to 208, 213, 214, 216.
+- Fixed there, 2026-12-26: floor switches (object kind 30, 17 of them: Phoenix Cave, Kefka's Tower) did
+  nothing, so neither place could be finished. Relm's and others' walking routes set the wrong flags;
+  Cid's health ran on a guessed clock; the airship's wheel; the party was moved after a boss's scene.
 - Fixed there, 2026-12-25: Zozo couldn't be finished. After a jump between its houses the party stood
   on the wrong layer and found the way shut, and Terra couldn't be spoken to. The opera's party now
   always has Celes and Locke in it. In the opera a stand-in of Celes barred Locke's way: only parties

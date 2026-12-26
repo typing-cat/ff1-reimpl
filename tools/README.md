@@ -36,6 +36,7 @@ towards maps with such scenes.
 - `FF1_PATIENCE=n` how many tries without a new flag before it gives up (400).
 - to start it later in the story, let a tour hand over to it (`FF1_TOUR=file`): `upto 90` (FFVI's
   story flags 0 to 90), `setflag`, `party`, `ship KIND MAP X Y`, `goto`, then `story FRAMES`;
+- `reach` in a tour lists every event, door and person the party can walk to from where it stands, with the steps;
 - in a fight a tour can say `cast MOVE` (the next hero to act does that move to the first foe;
   `cast MOVE 1`: to themselves);
 - `trance N`: Terra knows Trance and has N points for it;
