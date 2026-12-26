@@ -58,22 +58,59 @@ impl Battle {
         let foe = if u.hero.is_none() { 1.2 } else { 1.0 };
         0.054545 * ((u.agi - load).max(0) as f32 / 21.0 + 1.0) * self.haste(&g.d, i) / 100.0 / foe
     }
-    /// How full the gauges are at the start (`SetPreeMptive`).
-    pub(super) fn six_start(g: &mut Game, hero: bool, first: bool, ambushed: bool) -> f32 {
+    /// How full the gauges are at the start (`SetPreeMptive`), by the opening
+    /// (`battle_pattern`: 2 back attack, 3 pincer, 4 side attack, 5 first strike).
+    pub(super) fn six_start(&self, g: &mut Game, hero: bool, first: bool, ambushed: bool) -> f32 {
         match (first, ambushed) {
+            _ if self.opening == 3 => g.rng.range(if hero { 20 } else { 50 }, if hero { 50 } else { 80 }) as f32 / 100.0,
             (true, _) => if hero { 1.0 } else { 0.0 },
             (_, true) => if hero { 0.0 } else { 1.0 },
             _ => g.rng.range(50, 80) as f32 / 100.0,
         }
     }
-    /// The gauges fill while anything is on the screen but a hero's orders.
+    /// How the fight opens (`BattlePopPlug.GetWeight`): 1 as usual to 5.
+    pub(super) fn six_opening(&self, g: &mut Game, allowed: &[bool]) -> usize {
+        // Fights that surround or surprise whatever is worn; and one that
+        // comes from the side at a single hero.
+        const SURE: [i32; 6] = [176, 177, 438, 441, 3129, 3130];
+        const ALONE: i32 = 470;
+        use crate::rules::relic;
+        let wears = |r: i32| g.s.party.iter().any(|c| c.wears(&g.d, r) > 0);
+        let open = |k: usize| allowed.get(k - 1).copied().unwrap_or(false);
+        let alert = wears(relic::ALARM_EARRING) && !SURE.contains(&self.formation);
+        let hairpin = if open(5) && wears(relic::GALE_HAIRPIN) { 13 } else { 0 };
+        let w = [
+            if open(1) { 68 - hairpin } else { 0 },
+            if open(2) && !alert { 13 } else { 0 },
+            if open(3) && !alert && self.foes().count() > 1 { 3 } else { 0 },
+            if open(4) && (self.heroes().count() > 1 || self.formation == ALONE) { 3 } else { 0 },
+            if open(5) { 13 + hairpin } else { 0 },
+        ];
+        if w.iter().sum::<i32>() == 0 { 1 } else { g.rng.weighted(&w) + 1 }
+    }
+    /// Whether someone's gauge is full who may act.
+    pub(super) fn six_full(&self, i: usize) -> bool {
+        let u = &self.units[i];
+        self.atb.get(i).is_some_and(|&a| a >= 1.0) && u.can_act() && !u.away
+    }
+    /// The order list is left for a moment: a foe acts, an order given
+    /// earlier is due, or time does its work.
+    pub(super) fn six_breaks_in(&self) -> bool {
+        self.six_game && (self.clock >= self.due_at || self.passed > 0.5 || self.foes_up().iter().any(|&k| self.six_full(k)))
+    }
+    /// The gauges fill while a move is shown and while the list of orders is
+    /// open; not while a target, a spell or an item is chosen, unless the
+    /// setting says so (`BattleProgressATBFF6.Update`).
     pub(super) fn six_fill(&mut self, g: &Game) {
-        if !self.six_game || self.active.is_some() || self.atb.len() < self.units.len() || self.story.forced > 0 {
+        if !self.six_game || self.active.is_some() && !self.flowing || self.atb.len() < self.units.len() || self.story.forced > 0 {
             return;
         }
-        let dt = g.dt * pace(g);
+        let dt = g.dt * gauge_pace(g);
         self.passed += dt;
         self.clock += dt;
+        if self.active.is_none() && !g.auto_battle {
+            self.owed = if self.heroes_up().iter().any(|&k| self.six_full(k) && !self.busy.contains(&k)) { self.owed + g.dt } else { 0.0 };
+        }
         for i in 0..self.units.len() {
             if self.units[i].up() && !self.units[i].hidden && !self.units[i].away {
                 self.atb[i] = (self.atb[i] + dt * self.six_rate(g, i)).min(1.0);
@@ -196,7 +233,20 @@ impl Battle {
         }
     }
 }
-/// How fast time goes in fights: the setting, or twice by itself.
+/// How fast moves are shown: the setting, or twice by itself. FFV and FFVI
+/// show them at one pace; their setting is for the gauges.
 pub(super) fn pace(g: &Game) -> f32 {
-    if g.auto_battle { 2.0 } else { [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize] }
+    if g.auto_battle {
+        2.0
+    } else if matches!(g.d.game, 5 | 6) {
+        1.5
+    } else {
+        [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize]
+    }
+}
+/// How fast the gauges fill (`GetBattleSpeedByConfigValue`), twice by itself.
+/// FFV's own rates are measured for half more (estimated).
+pub(super) fn gauge_pace(g: &Game) -> f32 {
+    let own = if g.d.game == 6 { 1.0 } else { 1.5 };
+    own * [0.5, 0.75, 1.0, 1.5, 2.0][g.settings.atb_speed.clamp(0, 4) as usize] * if g.auto_battle { 2.0 } else { 1.0 }
 }

@@ -135,11 +135,11 @@ impl Battle {
         let k = if up.is_empty() { i } else { up[g.rng.range(0, up.len() as i32 - 1) as usize] };
         let at = |b: &Battle, k: usize| (b.units[k].x as f32 + b.units[k].shift, b.units[k].y as f32);
         let (home, seat) = (at(self, i), at(self, k));
-        let beside = (seat.0 + 8.0, seat.1);
+        let beside = (seat.0 + 8.0 * self.units[k].way(), seat.1);
         if k != i {
             self.six_hop(g, &[(i, home, beside, 16.0)], 0.3);
         }
-        let foe = (self.units[t].x as f32 + self.units[t].w as f32 + 5.0, self.units[t].y as f32);
+        let foe = (self.units[t].x as f32 + (self.units[t].w as f32 + 5.0) * self.units[k].way(), self.units[t].y as f32);
         self.six_hop(g, &[(k, seat, foe, 0.0)], 0.4);
         self.apply(g, i, t, 200, fg, power);
         self.wait(g, 0.2);
@@ -418,11 +418,7 @@ impl Battle {
             13 => true,
             // The two rows change places.
             17 => {
-                let u = &mut self.units[t];
-                u.six.back = !u.six.back;
-                if let Some(p) = u.hero {
-                    g.s.party[p].back = u.six.back;
-                }
+                self.six_row(g, t);
                 true
             }
             32 => {

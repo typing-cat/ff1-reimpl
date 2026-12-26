@@ -109,6 +109,7 @@ impl Battle {
     pub(super) fn blitz_buttons(&mut self, g: &mut Game, ab: i32) -> Option<i32> {
         const ALL_KEYS: u32 = N | E | S | W | L | R;
         let Some(want) = BLITZES.get((ab - 132) as usize) else { return Some(ab) };
+        self.flowing = false;
         let name = g.d.ability_name(ab);
         let (mut done, mut since) = (0usize, 0.0f32);
         loop {
@@ -147,6 +148,7 @@ impl Battle {
     /// Setzer's reels, each stopped with OK from left to right; OK once more
     /// takes what they show.
     pub(super) fn slot_reels(&mut self, g: &mut Game) -> Option<i32> {
+        self.flowing = false;
         let mut at = [0usize; 3].map(|_| g.rng.range(0, 15) as usize);
         // Where the reels stopped so far will rest, and how far each has turned.
         let mut rest: [Option<usize>; 3] = [None; 3];
@@ -357,9 +359,30 @@ impl Battle {
                 self.drew_blow = true;
                 self.act(g, i, Act::Attack(t & !ALL), false);
             }
-            _ => self.cast(g, i, pick, t, None),
+            _ => {
+                if let Some(pick) = self.foe_pays(g, i, pick) {
+                    self.cast(g, i, pick, t, None);
+                }
+            }
         }
         true
+    }
+    /// A monster pays for its spells.  Without the MP it makes a gesture
+    /// (`change_ability_for_mp_shortage_list`) or nothing at all.
+    pub(super) fn foe_pays(&mut self, g: &Game, i: usize, ab: i32) -> Option<i32> {
+        let cost = g.d.i("ability", ab, "use_value");
+        if !self.six_game || self.units[i].hero.is_some() || cost <= 0 {
+            return Some(ab);
+        }
+        if self.units[i].mp >= cost {
+            self.units[i].mp -= cost;
+            return Some(ab);
+        }
+        if std::env::var_os("FF1_TRACE").is_some() {
+            eprintln!("  {} has {} MP, not the {cost} for {ab}", self.units[i].name, self.units[i].mp);
+        }
+        let row = g.d.extra_rows("change_ability_for_mp_shortage_list").find(|r| r["before_ability_id"].as_i64() == Some(ab as i64))?;
+        row["after_ability_id"].as_i64().map(|a| a as i32)
     }
     /// The Coliseum's hero picks an order alone: even odds among the orders
     /// this hero has, then among what may be used with it.

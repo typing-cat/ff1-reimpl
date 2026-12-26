@@ -303,13 +303,30 @@ pub struct Stage {
     dir: std::path::PathBuf,
     rows: Value,
     pics: HashMap<String, Option<Rc<Pic>>>,
-    cuts: HashMap<Cut, (Rc<Img>, Option<Rc<Img>>)>,
+    /// The pictures cut to size, with the draw they were last used in and how often.
+    cuts: HashMap<Cut, (Rc<Img>, Option<Rc<Img>>, u32, u32)>,
+    drawn: u32,
     reliefs: HashMap<String, Option<Rc<Img>>>,
 }
+/// Dots of cut pictures kept at most (4 bytes each).
+const KEPT: usize = 12_000_000;
 impl Stage {
+    /// Slow zooms cut a picture anew every frame: those not needed twice go
+    /// first, then whatever the last picture didn't show.
+    fn tidy(&mut self) {
+        self.drawn += 1;
+        let dots = |c: &HashMap<Cut, (Rc<Img>, Option<Rc<Img>>, u32, u32)>| c.values().map(|e| e.0.px.len() * (1 + usize::from(e.1.is_some()))).sum::<usize>();
+        let last = self.drawn - 1;
+        if dots(&self.cuts) > KEPT {
+            self.cuts.retain(|_, e| e.2 >= last || e.3 > 1);
+        }
+        if dots(&self.cuts) > KEPT {
+            self.cuts.retain(|_, e| e.2 >= last);
+        }
+    }
     fn new(dir: std::path::PathBuf) -> Stage {
         let rows = std::fs::read(dir.join("pictures.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Stage { dir, rows, pics: HashMap::new(), cuts: HashMap::new(), reliefs: HashMap::new() }
+        Stage { dir, rows, pics: HashMap::new(), cuts: HashMap::new(), drawn: 0, reliefs: HashMap::new() }
     }
     fn pic(&mut self, name: &str) -> Option<Rc<Pic>> {
         if let Some(p) = self.pics.get(name) {
@@ -323,6 +340,7 @@ impl Stage {
     /// Draws a part as it stands at that second into `dst`, a picture of the
     /// original's 16:9.
     fn draw(&mut self, part: &Part, id: i32, t: f32, dst: &mut Img) {
+        self.tidy();
         dst.px.fill(0xff00_0000);
         let nodes = part.at(t);
         let mut on = vec![false; nodes.len()];
@@ -439,11 +457,12 @@ impl Stage {
     }
     /// A picture at its size on the screen; its marked dots apart, if it has any.
     fn cut(&mut self, name: &str, p: &Pic, w: i32, h: i32, turned: [bool; 2], rim: bool) -> (Rc<Img>, Option<Rc<Img>>) {
-        self.cuts
+        let now = self.drawn;
+        let had = self.cuts
             .entry((name.to_string(), w, h, turned))
             .or_insert_with(|| {
                 if !rim {
-                    return (Rc::new(resized(&p.img, w, h, turned)), None);
+                    return (Rc::new(resized(&p.img, w, h, turned)), None, now, 0);
                 }
                 let (mut own, mut marks) = (Img::new(p.img.w, p.img.h), Img::new(p.img.w, p.img.h));
                 for (k, &c) in p.img.px.iter().enumerate() {
@@ -451,9 +470,10 @@ impl Stage {
                     own.px[k] = if mark { 0x8000_0000 } else { c };
                     marks.px[k] = if mark { 0x80ff_ffff } else { c & 0xff00_0000 };
                 }
-                (Rc::new(resized(&own, w, h, turned)), Some(Rc::new(resized(&marks, w, h, turned))))
-            })
-            .clone()
+                (Rc::new(resized(&own, w, h, turned)), Some(Rc::new(resized(&marks, w, h, turned))), now, 0)
+            });
+        (had.2, had.3) = (now, had.3 + 1);
+        (had.0.clone(), had.1.clone())
     }
 }
 /// A black sheet or a round shadow over what stands farther away.

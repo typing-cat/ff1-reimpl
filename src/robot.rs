@@ -616,7 +616,7 @@ impl Driver for Robot {
             if now == self.waiting.1 {
                 self.waiting.0 += 1;
                 // (a fight with talk in it may take longer)
-                if self.waiting.0 > if g.at_op.contains("Encount") || g.at_op.contains("スタッフロール") { 60_000 } else { 10_800 } {
+                if self.waiting.0 > if g.at_op.contains("Encount") || g.at_op.contains("スタッフロール") || g.screen == "opera" { 60_000 } else { 10_800 } {
                     self.stand(g, "this scene doesn't go on");
                     return false;
                 }

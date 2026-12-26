@@ -1526,6 +1526,8 @@ impl Game {
             let on = |g: &Game, b: bool| cf(g, if b { 43 } else { 44 });
             let boost = |g: &Game, k: i32| cs(g, 10 + k.clamp(0, 4));
             let speed = format!("{} Speed", self.t(379));
+            // FFV and FFVI set their gauges, and whether time waits.
+            let gauges = matches!(self.d.game, 5 | 6);
             // Name, value, slider position, what it does.
             let mut rows: Vec<(String, String, Option<i32>, String)> = vec![
                 (cf(self, 14), o.bgm.to_string(), Some(o.bgm), cf(self, 101)),
@@ -1536,8 +1538,16 @@ impl Game {
                 (cs(self, 8), boost(self, o.exp), None, cs(self, 16)),
                 (cs(self, 9), boost(self, o.gil), None, cs(self, 17)),
                 (cf(self, 115).split(" On").next().unwrap_or("").to_string(), on(self, o.minimap), None, String::new()),
-                (speed, cf(self, [49, 50, 51][o.battle_speed.clamp(0, 2) as usize]), None, String::new()),
+                if gauges {
+                    (cf(self, 136), cf(self, 48 + o.atb_speed.clamp(0, 4)), None, String::new())
+                } else {
+                    (speed, cf(self, [49, 50, 51][o.battle_speed.clamp(0, 2) as usize]), None, String::new())
+                },
             ];
+            if gauges {
+                let active = o.atb_active;
+                rows.push((cf(self, 135), cf(self, if active { 139 } else { 138 }), None, format!("{} {}", cf(self, 140), cf(self, if active { 142 } else { 141 }))));
+            }
             let disp = self.p.display;
             let shape = ["4:3", "3:2", "16:9"][(disp.size as usize).min(2)];
             let size = format!("{}x480", disp.width());
@@ -1584,7 +1594,13 @@ impl Game {
                 sel = (sel + 1) % n;
                 self.move_sound();
             }
-            if sel == 11 {
+            // The rows by number: 12 is the battle mode only FFV and FFVI have.
+            let row = match sel {
+                9 if gauges => 12,
+                k if gauges && k > 9 => k - 1,
+                k => k,
+            };
+            if row == 11 {
                 if self.hit(pad::OK) {
                     self.ok_sound();
                     if self.ask_title() {
@@ -1596,9 +1612,9 @@ impl Game {
                 let step = if nav & pad::RIGHT != 0 { 1 } else if nav & pad::LEFT != 0 { -1 } else { 0 };
                 if step != 0 || self.hit(pad::OK) && sel > 1 {
                     let step = if step == 0 { 1 } else { step };
-                    if sel >= 9 {
+                    if matches!(row, 9 | 10) {
                         let mut d = self.p.display;
-                        if sel == 9 {
+                        if row == 9 {
                             d.size = (d.size as i32 + step).rem_euclid(3) as u8;
                         } else {
                             d.window = (d.window as i32 + step).rem_euclid(3) as u8;
@@ -1608,7 +1624,8 @@ impl Game {
                         continue;
                     }
                     let o = &mut self.settings;
-                    match sel {
+                    match row {
+                        12 => o.atb_active = !o.atb_active,
                         0 => o.bgm = (o.bgm + step).clamp(0, 10),
                         1 => o.se = (o.se + step).clamp(0, 10),
                         2 => o.run = !o.run,
@@ -1617,6 +1634,7 @@ impl Game {
                         5 => o.exp = (o.exp + step).rem_euclid(5),
                         6 => o.gil = (o.gil + step).rem_euclid(5),
                         7 => o.minimap = !o.minimap,
+                        _ if gauges => o.atb_speed = (o.atb_speed + step).rem_euclid(5),
                         _ => o.battle_speed = (o.battle_speed + step).rem_euclid(3),
                     }
                     self.volumes();

@@ -756,6 +756,10 @@ pub struct Options {
     pub exp: i32,
     pub gil: i32,
     pub battle_speed: i32,
+    /// How fast the gauges fill in FFV and FFVI (0 to 4, 2 the usual), and
+    /// whether time goes on while a target, a spell or an item is chosen.
+    pub atb_speed: i32,
+    pub atb_active: bool,
     /// The small map in the corner while walking.
     pub minimap: bool,
     /// Which scale the volumes are on: 1 is the original's (5 and 5 by
@@ -764,7 +768,7 @@ pub struct Options {
 }
 impl Default for Options {
     fn default() -> Self {
-        Options { bgm: 5, se: 5, run: false, fast: false, encounters: true, exp: 2, gil: 2, battle_speed: 1, minimap: true, levels: 1 }
+        Options { bgm: 5, se: 5, run: false, fast: false, encounters: true, exp: 2, gil: 2, battle_speed: 1, atb_speed: 2, atb_active: false, minimap: true, levels: 1 }
     }
 }
 

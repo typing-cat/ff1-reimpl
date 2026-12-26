@@ -56,6 +56,7 @@ words of a case mean the same in both games:
 | `party 2:7 1:5` · `item CONTENT N` · `gil N` · `strong` | who, at which level; the bag; 9999 HP |
 | `foehp N` | in a fight: the foes at N HP at most, for a boss's next stage |
 | `frail` | ours only: one blow kills a foe |
+| `opening N` | ours only, FFVI: the next fights open so (2 back, 3 pincer, 4 side, 5 first strike; 0 by the dice) |
 | `undying [2]` · `auto 0\|1` · `fell PLACE` | ours only: the party's HP come back at once (2: the foes' too); fights by itself; that foe falls |
 | `notunes` · `autosave` | ours only: scenes don't wait for a moment of the music (the ending); saves as a door does, in the test's own folder |
 | `join CID` · `leave CID` | ours only: someone joins or leaves the party |

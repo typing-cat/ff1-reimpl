@@ -27,6 +27,8 @@ const RIDER_UP: f32 = 24.0;
 mod six_moves;
 #[path = "six_orders.rs"]
 mod six_orders;
+#[path = "six_places.rs"]
+mod six_places;
 #[path = "six_states.rs"]
 mod six_states;
 #[path = "six_time.rs"]
@@ -138,6 +140,8 @@ pub struct Unit {
     pub hidden: bool,
     /// Drawn the other way round (a scene's `isSpriteReverse`).
     pub flip: bool,
+    /// Faces the other way than usual (FFVI's back, pincer and side attacks).
+    pub turn: bool,
 }
 
 #[derive(Clone, Copy, Default)]
@@ -846,6 +850,20 @@ pub struct Battle {
     danced: Vec<(usize, i32)>,
     /// FFVI: the move just made drew a plain blow.
     drew_blow: bool,
+    /// FFVI: time goes on although a hero is being asked; the list was left
+    /// for a moment, whose it was with the place on it, its page and how long
+    /// both shoulder buttons were held; when the next order given is due.
+    flowing: bool,
+    paused: bool,
+    resume: Option<(usize, usize, usize, f32)>,
+    due_at: f32,
+    /// Seconds a hero has been waiting for orders while moves were shown. The
+    /// original takes orders meanwhile; here time stands still as long.
+    owed: f32,
+    /// Seconds that ran by on the open list since it was last left.
+    listed: f32,
+    /// Who has an order waiting or is acting.
+    busy: Vec<usize>,
     pics: Vec<Img>,
     /// Each monster picture's shadow on the ground, and the row of the picture
     /// it starts under.
@@ -1205,6 +1223,10 @@ impl Game {
         if self.d.game == 6 {
             b.side_start(self);
         }
+        if self.d.game == 6 {
+            b.six_line_up(self, scripted);
+            b.story.home = b.units.iter().map(|u| (u.x, u.y)).collect();
+        }
         b.open(self, bgm, boss);
         let no_escape = self.d.i("monster_party", party, "not_escape") != 0;
         let out = match (b.flags.contains(&AUTO) && self.d.game != 6).then(|| b.event_code(self, party)).flatten() {
@@ -1463,7 +1485,7 @@ impl Battle {
                 // The original's places (anim logs at Narshe: feet at 82,16,
                 // 92,-3, 102,-22 and on, 10 right and 19 down each); the back
                 // row a step further from the foes.
-                u.x = 242 + i as i32 * 10 + if c.back { 12 } else { 0 };
+                u.x = 242 + i as i32 * 10 + if c.back { 11 } else { 0 };
                 u.y = 100 + i as i32 * 19;
             } else {
                 u.x = 246 + i as i32 * 8;
@@ -1495,6 +1517,13 @@ impl Battle {
             ground: (bg, bg),
             danced: vec![],
             drew_blow: false,
+            flowing: false,
+            paused: false,
+            resume: None,
+            due_at: f32::MAX,
+            owed: 0.0,
+            listed: 0.0,
+            busy: vec![],
             shadows,
             pics,
             sheets,
@@ -1666,7 +1695,7 @@ impl Battle {
                 // Nothing under one that hangs in the air (Kefka at the last).
                 if u.rises.is_none() && !u.ends && !(g.d.game == 6 && u.monster == KEFKA) {
                     let (sh, foot) = &self.shadows[u.sprite];
-                    lo.part(sh, 0, 0, sh.w, sh.h, x + SHADOW_SHIFT, u.y - p.h + foot, Opt { alpha: (u.fade.clamp(0.0, 1.0) * 256.0) as u32, ..O });
+                    lo.part(sh, 0, 0, sh.w, sh.h, x + SHADOW_SHIFT, u.y - p.h + foot, Opt { flip: u.turn, alpha: (u.fade.clamp(0.0, 1.0) * 256.0) as u32, ..O });
                 }
                 if u.glow > 0.0 {
                     u.glow -= g.dt * self.speed / 1.5;
@@ -1683,7 +1712,7 @@ impl Battle {
                     // Out of the dark, the taller the slower.
                     let k = (0.15 + 0.85 * t * 128.0 / p.h.max(1) as f32).min(1.0);
                     let dark = p.dyed(0, 0, p.w, p.h, &fx::Dye { mul: [k, k, k, 1.0], ..fx::PLAIN });
-                    lo.part(&dark, 0, 0, p.w, p.h, x, u.y - p.h, Opt { alpha: (t.min(1.0) * 256.0) as u32, ..O });
+                    lo.part(&dark, 0, 0, p.w, p.h, x, u.y - p.h, Opt { flip: u.turn, alpha: (t.min(1.0) * 256.0) as u32, ..O });
                     continue;
                 }
                 let mut dyed = dye.or(melt.as_ref().map(|_| fx::PLAIN)).map(|d| p.dyed(0, 0, p.w, p.h, &d));
@@ -1693,7 +1722,7 @@ impl Battle {
                     fx_paint::crumble(im, u.fade * 1.15);
                 }
                 let hollow = u.ghost.then(|| six_states::outline(dyed.as_ref().unwrap_or(p)));
-                lo.blit(hollow.as_ref().or(dyed.as_ref()).unwrap_or(p), x + sway.0.round() as i32, u.y - p.h - above - sway.1.round() as i32);
+                lo.part(hollow.as_ref().or(dyed.as_ref()).unwrap_or(p), 0, 0, p.w, p.h, x + sway.0.round() as i32, u.y - p.h - above - sway.1.round() as i32, Opt { flip: u.turn, ..O });
                 crate::trace::body("foe", i, &u.name, (x, u.y - p.h, p.w, p.h), u.fade, false);
             } else if let Some(s) = form(&self.forms, u).or(self.sheets.get(u.hero.unwrap()).and_then(|s| s.as_ref())) {
                 let pose = if self.story.staged {
@@ -1729,7 +1758,7 @@ impl Battle {
                 };
                 if let Some(&(sx, sy, w, h)) = s.rects.get(pose).or_else(|| s.rects.get("Default_00")) {
                     let x = u.x - w / 2 + u.shift as i32;
-                    let o = Opt { flip: u.flip || self.story.turned && pose == "Default_00", alpha: (clear * if u.ghost { 90.0 } else { 256.0 }) as u32, ..O };
+                    let o = Opt { flip: self.story.turned && pose == "Default_00" || u.flip != u.turn, alpha: (clear * if u.ghost { 90.0 } else { 256.0 }) as u32, ..O };
                     if let Some(m) = &self.mech {
                         let k = if walking && m.rects.contains_key(pose) { pose } else { "WalkL_01" };
                         if let Some(&(mx, my, mw, mh)) = m.rects.get(k) {
@@ -1766,8 +1795,9 @@ impl Battle {
                                 let solid = |px: i32, py: i32| ws.img.px[((wy + py) * ws.img.w + wx + px) as usize] >> 24 > 127;
                                 let foot = (0..wh).rev().find(|&py| (0..ww).any(|px| solid(px, py))).unwrap_or(wh - 1);
                                 let grip = (0..ww).find(|&px| solid(px, foot)).unwrap_or(0);
-                                let hand = (u.x + u.shift as i32 - 8, u.y - 11);
-                                lo.part(&ws.img, wx, wy, ww, wh, hand.0 - grip, hand.1 - foot, O);
+                                let (hand, y) = (u.x + u.shift as i32 - 8 * u.way() as i32, u.y - 11 - foot);
+                                let x = if u.turn { hand - (ww - 1 - grip) } else { hand - grip };
+                                lo.part(&ws.img, wx, wy, ww, wh, x, y, Opt { flip: u.turn, ..O });
                             }
                         }
                     }
@@ -1966,7 +1996,7 @@ impl Battle {
         if u.hero.is_none() {
             let a = d.i("monster", u.monster, "monster_asset_id");
             let f = |k: &str| d.i("monster_asset", a, k) as f32;
-            (face, mouth) = ([f("face_x_position"), f("face_y_position")], [f("mouth_x_position"), f("mouth_y_position")]);
+            (face, mouth) = ([f("face_x_position") * u.way(), f("face_y_position")], [f("mouth_x_position") * u.way(), f("mouth_y_position")]);
         }
         // In Magitek armor the figure stands where its rider sits, 24 above
         // the machine's foot (the original's Slime at Ymir: its root, 6 up
@@ -2076,7 +2106,7 @@ impl Battle {
         g.se(g.d.i("battle_effect_asset", fx_id, "se_asset_id"));
         let Some(e) = g.effect(fx_id) else { return };
         let spots: Vec<(usize, fx::Spot)> = at.iter().map(|&i| (i, self.spot(&g.d, i))).collect();
-        let reverse = self.units[by].hero.is_none();
+        let reverse = self.units[by].hero.is_none() != self.units[by].turn;
         let show = fx::Show::new(e, (by, self.caster_spot(&g.d, by)), &spots, reverse, g.frame as u32 + 1);
         // Some go on with a second sound once they arrive.
         let mut second = Some(g.d.i("battle_effect_asset", fx_id, "se_asset_id_2")).filter(|s| *s > 0);
@@ -2147,13 +2177,16 @@ impl Battle {
             for u in &mut self.units {
                 if u.hero.is_some() {
                     // Those who have fallen lie where they are.
-                    u.shift = if u.up() { (1.0 - party) * (160.0 + u.w as f32 * 0.5 - 92.0 + 24.0) } else { 0.0 };
+                    // (surrounded, the party stands in the middle already)
+                    let from = if self.opening == six_places::PINCER { 0.0 } else { 160.0 + u.w as f32 * 0.5 - 92.0 + 24.0 };
+                    u.shift = if u.up() { (1.0 - party) * from * u.way() } else { 0.0 };
                 } else if rises(&g.d, u) {
                     let s = risen + t;
                     u.rises = (s < (u.h as f32 / 128.0).max(1.0)).then_some(s);
                     busy |= u.rises.is_some();
                 } else {
-                    u.shift = -(1.0 - foes) * 160.0;
+                    // (from the side, the foes are the ones in the middle)
+                    u.shift = if self.opening == six_places::SIDE { 0.0 } else { -(1.0 - foes) * 160.0 * u.way() };
                 }
                 u.away = false;
             }
@@ -2206,27 +2239,28 @@ impl Battle {
         // allows (1 normal, 2 back attack, 3 surrounded, 4 side attack, 5 a
         // first strike); a formation that allows only one always opens so.
         let mut said = None;
-        if matches!(g.d.game, 5 | 6) && !scripted {
+        if g.d.game == 6 || g.d.game == 5 && !scripted {
             let allowed: Vec<bool> = (1..=6).map(|k| g.d.i("monster_party", self.formation, &format!("battle_pattern{k}")) == 1).collect();
-            let wears = |r: i32| g.s.party.iter().any(|c| c.wears(&g.d, r) > 0);
             let only = allowed.iter().filter(|&&a| a).count() == 1;
-            let pick = if only {
+            let pick = if g.d.game == 6 {
+                self.opening as usize
+            } else if only {
                 allowed.iter().position(|&a| a).unwrap_or(0) + 1
             } else {
                 // Rates as the SNES game's, estimated: back and surrounded
                 // 1 in 16 between them, side 1 in 32, first strike 1 in 16.
                 let w = [
                     240,
-                    if allowed[1] && !wears(crate::rules::relic::ALARM_EARRING) { 8 } else { 0 },
-                    if allowed[2] && !wears(crate::rules::relic::ALARM_EARRING) { 8 } else { 0 },
+                    if allowed[1] { 8 } else { 0 },
+                    if allowed[2] { 8 } else { 0 },
                     if allowed[3] { 8 } else { 0 },
-                    if allowed[4] { if wears(crate::rules::relic::GALE_HAIRPIN) { 32 } else { 16 } } else { 0 },
+                    if allowed[4] { 16 } else { 0 },
                 ];
                 g.rng.weighted(&w) + 1
             };
             (first, ambushed) = (matches!(pick, 4 | 5), matches!(pick, 2 | 3));
             self.opening = pick as u8;
-            if std::env::var_os("FF1_TOUR").is_some() {
+            if g.d.game == 5 && std::env::var_os("FF1_TOUR").is_some() {
                 eprintln!("tour: opening {pick} (allowed {allowed:?})");
             }
             // "Back attack!", "Surrounded!", "Side attack!", "Preemptive strike!".
@@ -2241,13 +2275,13 @@ impl Battle {
                 _ => None,
             };
             // A back attack turns the rows about.
-            if pick == 2 {
+            if pick == 2 && g.d.game == 5 {
                 for u in self.units.iter_mut().filter(|u| u.hero.is_some()) {
                     u.six.back = !u.six.back;
                 }
             }
             // Surrounded or from the side, rows don't count.
-            if matches!(pick, 3 | 4) {
+            if matches!(pick, 3 | 4) && g.d.game == 5 {
                 for u in self.units.iter_mut() {
                     u.six.back = false;
                 }
@@ -2325,11 +2359,49 @@ impl Battle {
     /// stops it only in the lists and the pointing, not on the first
     /// command list: see docs/ff6/AUDIT.md).  Holding both shoulder buttons
     /// runs away, as in the original.
+    /// What passing time does besides `six_pass`: those raised again wear
+    /// their things, the fallen lose Rage and dances, Trance runs down, and a
+    /// scene's countdown goes on (`secs`). True when that ran out.
+    fn time_did(&mut self, g: &mut Game, gone: f32, secs: f32) -> bool {
+        // Raised again: what is worn works again.
+        for u in self.units.iter_mut().filter(|u| u.up() && !u.worn.is_empty() && u.fell) {
+            u.fell = false;
+            for k in u.worn.clone() {
+                if !u.has(k) {
+                    u.cond.push((k, 0));
+                }
+            }
+        }
+        for i in 0..self.units.len() {
+            if self.units[i].has(KO()) {
+                self.units[i].fell = true;
+                // Rage and dances end there.
+                self.auto.retain(|a| a.0 != i);
+                if let Some(t) = self.units[i].tame.take() {
+                    let u = &mut self.units[i];
+                    [u.absorb, u.null, u.weak, u.resist, u.safe, u.species] = t;
+                }
+            }
+        }
+        self.six_trance_tick(g, gone);
+        // FFVI: a scene's countdown keeps running through the fight; at
+        // zero the fight ends and the field plays the countdown's script.
+        if matches!(g.d.game, 5 | 6) && !g.s.timer_held && !g.s.timer_ways.0 {
+            if let Some((t, _)) = g.s.timer.as_mut() {
+                // (one that ran out before the fight waits for its end)
+                if *t > 0.0 {
+                    *t = (*t - secs).max(0.0);
+                    return *t <= 0.0;
+                }
+            }
+        }
+        false
+    }
     fn run_atb(&mut self, g: &mut Game, no_escape: bool, first: bool, ambushed: bool) -> Outcome {
         let mut n = self.units.len();
         self.atb = (0..n)
             .map(|i| match (self.units[i].hero.is_some(), first, ambushed) {
-                (hero, ..) if self.six_game => Battle::six_start(g, hero, first, ambushed),
+                (hero, ..) if self.six_game => self.six_start(g, hero, first, ambushed),
                 (true, true, _) | (false, _, true) => 1.0,
                 (true, _, true) | (false, true, _) => 0.0,
                 _ => g.rng.range(0, 60) as f32 / 100.0,
@@ -2344,6 +2416,7 @@ impl Battle {
         let mut since_tick = 0.0f32;
         let mut held = 0.0f32;
         let mut idle = 0.0f32;
+        let mut looked = 0.0f32;
         loop {
             if self.story.forced > 0 {
                 return Outcome::Won;
@@ -2357,6 +2430,7 @@ impl Battle {
             }
             // The first order given whose casting time is over is carried out.
             let due = queue.iter().position(|q| self.clock >= self.cast_at.get(q.0).copied().unwrap_or(0.0));
+            self.busy = queue.iter().map(|q| q.0).collect();
             if let Some((i, act)) = due.and_then(|k| queue.remove(k)) {
                 if self.units[i].can_act() {
                     let act = if self.units[i].hero.is_none() { self.foe_choice(g, i) } else { act };
@@ -2442,6 +2516,13 @@ impl Battle {
             }
             // A hero with a full gauge is asked what to do.
             ready.retain(|&i| self.units[i].can_act() && !queue.iter().any(|q| q.0 == i));
+            if let Some(was) = self.resume.filter(|w| ready.first() != Some(&w.0)) {
+                if let Some(u) = self.units.get_mut(was.0) {
+                    u.shift = 0.0;
+                }
+                self.resume = None;
+            }
+            self.due_at = queue.iter().map(|q| self.cast_at.get(q.0).copied().unwrap_or(0.0)).fold(f32::MAX, f32::min);
             if let Some(&i) = ready.first() {
                 let k = self.units[i].hero.unwrap();
                 let auto = self.auto.iter().find(|a| a.0 == i).map(|a| a.1);
@@ -2465,6 +2546,36 @@ impl Battle {
                     self.ask(g, k, false)
                 };
                 self.active = None;
+                if std::mem::take(&mut self.paused) {
+                    // Time's own work, and whoever is ready by now; then the
+                    // list opens where it was.
+                    let (gone, secs) = (self.passed, std::mem::take(&mut self.listed));
+                    let harm = self.six_pass(g);
+                    if self.time_did(g, gone, secs) {
+                        return Outcome::Fled;
+                    }
+                    if harm {
+                        self.pause(g, 0.4);
+                        if let Some(o) = self.over(g) {
+                            return o;
+                        }
+                    }
+                    for i in 0..self.units.len().min(n) {
+                        if self.six_full(i) && !ready.contains(&i) && !queue.iter().any(|q| q.0 == i) {
+                            if self.units[i].hero.is_some() { ready.push(i) } else { queue.push_back((i, Act::Nothing)) }
+                        }
+                    }
+                    if self.clock - looked > 0.5 {
+                        looked = self.clock;
+                        self.side_pass(g);
+                        if self.story.forced > 0 || self.heroes_up().is_empty() || self.foes_up().is_empty() {
+                            if let Some(o) = self.over(g) {
+                                return o;
+                            }
+                        }
+                    }
+                    continue;
+                }
                 match act {
                     Some(a) => {
                         ready.remove(0);
@@ -2504,7 +2615,7 @@ impl Battle {
             // Time passes.
             self.draw(g);
             g.end_frame();
-            let dt = g.dt * six_time::pace(g);
+            let dt = g.dt * six_time::gauge_pace(g) + std::mem::take(&mut self.listed);
             let gone = self.passed;
             if self.six_pass(g) {
                 self.pause(g, 0.4);
@@ -2540,40 +2651,8 @@ impl Battle {
             if !self.six_game {
                 self.clock += dt;
             }
-            // Raised again: what is worn works again.
-            for u in self.units.iter_mut().filter(|u| u.up() && !u.worn.is_empty() && u.fell) {
-                u.fell = false;
-                for k in u.worn.clone() {
-                    if !u.has(k) {
-                        u.cond.push((k, 0));
-                    }
-                }
-            }
-            for i in 0..n {
-                if self.units[i].has(KO()) {
-                    self.units[i].fell = true;
-                    // Rage and dances end there.
-                    self.auto.retain(|a| a.0 != i);
-                    if let Some(t) = self.units[i].tame.take() {
-                        let u = &mut self.units[i];
-                        [u.absorb, u.null, u.weak, u.resist, u.safe, u.species] = t;
-                    }
-                }
-            }
-            self.six_trance_tick(g, gone);
-            // FFVI: a scene's countdown keeps running through the fight; at
-            // zero the fight ends and the field plays the countdown's script.
-            if matches!(g.d.game, 5 | 6) && !g.s.timer_held && !g.s.timer_ways.0 {
-                if let Some((t, _)) = g.s.timer.as_mut() {
-                    // (one that ran out before the fight waits for its end)
-                    if *t > 0.0 {
-                        *t -= dt;
-                        if *t <= 0.0 {
-                            *t = 0.0;
-                            return Outcome::Fled;
-                        }
-                    }
-                }
+            if self.time_did(g, gone, dt) {
+                return Outcome::Fled;
             }
             if since_tick >= 6.0 {
                 since_tick = 0.0;
@@ -2740,10 +2819,7 @@ impl Battle {
             3 => self.pick_item(g, k),
             // Row: as FFVI's (half harm from the back).
             5 => {
-                let u = &mut self.units[me];
-                u.six.back = !u.six.back;
-                u.x += if u.six.back { 12 } else { -12 };
-                g.s.party[k].back = u.six.back;
+                self.six_row(g, me);
                 Some(Act::Nothing)
             }
             12 | 13 => self.pick_target(g, 3, None).map(|t| Act::Steal { target: t, mug: id == 13 }),
@@ -2935,10 +3011,7 @@ impl Battle {
         match id {
             // Row: the hero steps to the other row at once; Defend guards.
             5 => {
-                let u = &mut self.units[me];
-                u.six.back = !u.six.back;
-                u.x += if u.six.back { 12 } else { -12 };
-                g.s.party[k].back = u.six.back;
+                self.six_row(g, me);
                 Some(Act::Nothing)
             }
             2 => Some(Act::Defend),
@@ -3452,7 +3525,6 @@ impl Battle {
                 // Reflect.
                 "IsCheckEnemyConditionAllReflex" => Some((self.heroes_up().iter().all(|&k| self.has_type(&g.d, k, 413)), a(0))),
                 "IsCheckPlayerConditionAll" => Some((self.heroes_up().iter().all(|&k| self.units[k].has(a(0))), a(1))),
-                // Monsters' MP isn't spent in ours: the table's amount.
                 "IsCheckMp" => Some((compare(self.units[i].mp, &op, a(0)), a(1))),
                 // [side, slot, line, 2]: the monster in that place (counted
                 // from 1) has fallen (estimated reading).
@@ -3876,6 +3948,9 @@ impl Battle {
             }
             _ => act,
         };
+        if self.six_game {
+            self.six_turn_to(i, act);
+        }
         if self.six_game && self.dance_step(g, i, act) {
             return None;
         }
@@ -4023,7 +4098,7 @@ impl Battle {
                     g.se(17);
                     for k in 0..30 {
                         for h in self.heroes_up() {
-                            self.units[h].shift = k as f32 * 3.0;
+                            self.units[h].shift = k as f32 * 3.0 * self.units[h].way();
                         }
                         self.pause(g, 0.016);
                     }
@@ -4036,6 +4111,7 @@ impl Battle {
             Act::Attack(t) => self.attack(g, i, t),
             Act::Steal { target, mug } => self.steal(g, i, target, mug),
             Act::Cast { ab, target, level } => {
+                let Some(ab) = self.foe_pays(g, i, ab) else { return None };
                 // The later games pay with MP (`ability.use_value`).
                 if let (Some(h), true) = (hero, level == MP_CAST) {
                     if self.units[i].has(SILENCE()) {
@@ -4212,7 +4288,7 @@ impl Battle {
         let to = if !out {
             0.0
         } else if self.units[i].hero.is_some() {
-            -18.0
+            -18.0 * self.units[i].way()
         } else {
             // Foes never leave their places.
             0.0
@@ -5012,7 +5088,8 @@ impl Battle {
         self.active = Some(i);
         // The hero steps forward to take orders and back once given them
         // (owner, 2026-12-23), at the pace of the step before a swing.
-        self.slide_to(g, i, -10.0);
+        let resumed = self.resume.take().filter(|r| r.0 == i);
+        self.slide_to(g, i, -10.0 * self.units[i].way());
         // The first page holds the usual orders, the second defending and flight.
         let atb = matches!(g.d.game, 5 | 6);
         let mut sel = if atb { self.mem[k].min(self.six_commands(g, k).len().saturating_sub(1)) } else { self.mem[k].min(2) };
@@ -5022,7 +5099,21 @@ impl Battle {
         // 53 dots of this screen in 0.26 s at every hero's turn).
         let mut slid = 0.0f32;
         let mut run_held = 0.0f32;
+        if let Some(was) = resumed {
+            (sel, page, run_held) = (was.1, was.2, was.3);
+            slid = SLIDE_SECS;
+        }
         let r = loop {
+            self.flowing = self.six_game && self.owed <= 0.0;
+            self.owed = (self.owed - g.dt).max(0.0);
+            if self.flowing {
+                self.listed += g.dt * six_time::gauge_pace(g);
+            }
+            if self.flowing && self.six_breaks_in() {
+                (self.paused, self.flowing) = (true, false);
+                self.resume = Some((i, sel, page, run_held));
+                return None;
+            }
             self.draw(g);
             let u = (slid / SLIDE_SECS).min(1.0);
             let dx = -(SLIDE_DOTS * (1.0 - u * u * (3.0 - 2.0 * u))).round() as i32;
@@ -5100,6 +5191,7 @@ impl Battle {
                 }
                 self.mem[k] = sel;
                 if atb {
+                    self.flowing = self.six_game && g.settings.atb_active;
                     if let Some(a) = self.six_order(g, k, six[sel].0) {
                         break Some(a);
                     }
@@ -5117,6 +5209,7 @@ impl Battle {
                 }
             }
         };
+        self.flowing = false;
         self.slide_to(g, i, 0.0);
         r
     }

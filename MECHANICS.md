@@ -752,7 +752,7 @@ start-at offset (r[1], 72.8 s in the advertising demo).
 ## FFVI's active-time battle, commands and Steal (2026-12-24)
 
 - **Gauges, start, conditions over time:** "Time in FFVI's fights" below. FFV still fills at (speed + 20)/411 of a gauge per second, × 1, 1.5 or 2 by battle speed; starts 0 to 60 % full.
-- **Wait mode.** Time stops in submenus and target choice, and flows on the main command list. (Ours stops it on the command list too.)
+- **Wait mode.** Time stops in submenus and target choice, and flows on the main command list. (FFVI's is done; in FFV ours still stops it on the command list.)
 - **Gauge art.** `ui_common_atbgauge01` (frame), `02` (fill), `03` (full).
 - **End of round.** FFV: poison and other end-of-round rules come every 6 s.
 - **Commands.** Each hero's come from `character_status.command_id1-6`. `release_type` 3 means only in Magitek armor or Trance; 5 means hidden there. Unfinished commands are greyed out (issue #32).
@@ -1107,13 +1107,43 @@ Neither minds Protect, defence, the target's row or Defend.
 Blows from behind (× 1.5) are written in the original but nothing found there switches them on
 (estimated: never). Bare hands hit with 100 (estimated).
 
+## How FFVI's fights open (`BattlePopPlug.GetWeight`, `BattleController.InitBattleFormation`, 2026-12-26; `six_places.rs`)
+
+- `battle_pattern1-6` allow: normal 68, back attack 13, pincer 3, side attack 3, first strike
+  13 (weights among those allowed; the sixth is never drawn). Levels don't matter.
+  A single foe: no pincer. A single hero: no side attack (but party 470).
+  Alarm Earring: no back attack or pincer (but parties 176, 177, 438, 441, 3129, 3130).
+  Gale Hairpin: 13 from normal to first strike (`estimated`). A scene's fight opens as usual
+  if it may (`estimated`).
+- Places, from the middle, y up, hero i from 0; the back row stands 11 further out:
+  normal (82 + 10i, 16 − 19i); back attack the same mirrored, rows swapped; pincer x 0, the
+  first and third facing right, everyone in front; side attack (102, 6), (112, −32) and the
+  same on the left (of two heroes one each side). Rows count in a side attack.
+- Foes: back attack mirrored. Pincer: `monsterN_group` 2 on the left as usual, 1 mirrored
+  and 20 to the right (`estimated`); 18 parties have places of their own
+  (`misc.json`, `enemy_side_attack_monster_positions`, instead of the party's x and y).
+  Side attack: 75 to the right, and `side_attack_offset`; group 2 faces left.
+- Who stands in the middle turns to the one they aim at (`ChangeAttackUnitDirection`).
+- The second Behemoth King (`KingBehemahInBattle`): the party slides across and turns, he
+  stands at (68, −25) facing left; the rows stay.
+- Foes pay MP for their moves. Without enough the move becomes the gesture of
+  `change_ability_for_mp_shortage_list`, or nothing.
+
 ## Time in FFVI's fights, read from the original (`BattleProgressATBFF6`, 2026-12-25; `six_time.rs`)
 
 - A gauge gains 5.4545 × ((agility − weight of the gear)/21 + 1) × speed % a second,
   half more with Haste, half less with Slow, nothing while stopped, asleep or
   frozen. Monsters: divided by 1.2. Locke at 40 with 6 of gear: 7.0 s (measured: 6.85 s).
 - Start: 50 to 80 % for both sides; a first strike 100/0, an ambush 0/100.
-  Pincers (20 to 50 / 50 to 80) aren't done.
+  Pincers 20 to 50 / 50 to 80; a side attack as a first strike.
+- The setting: × 0.5, 0.75, 1 (usual), 1.5, 2, for both sides' gauges and for the
+  conditions' clock; moves are shown at one pace (`GetBattleSpeedByConfigValue`).
+- Wait (usual): time stops while a target, an item, a spell or gear is chosen, and runs on
+  the first list of orders. Active: it runs there too (in ours the
+  gauges and conditions do, but foes and orders already given wait for that window to close). Slots and the Blitz input stop it
+  either way (`estimated`). While a hero is asked, a foe whose gauge is full acts, and the
+  list opens again where it was. The original also takes orders while a move is shown; ours
+  can't, so time stands still on the list as long as the hero had to wait (own rule).
 - Time goes on while moves are shown (seen in the original too, case `gauges-fill`:
   Locke's gauge fills while Number 024 strikes). It is real time × the battle speed.
 - How long a condition lasts (`condition.until_type`, `until_value`): 7 seconds

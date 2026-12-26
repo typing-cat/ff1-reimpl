@@ -210,14 +210,14 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - VI, new 2026-12-25 (system 9; MECHANICS.md, "FFVI's heroes with ways of their own"): Umaro fights
   by himself and throws people, Trance can be chosen, runs out and looks right, Interceptor, the
   Black Belt, the rings that cast Shell and Protect, imps, Ultima Weapon and Valiant Knife. Open:
-  Rage lends the monster's resistances, imps on the field, Interceptor's own pictures.
+  imps on the field, Interceptor's own pictures.
 - Fixed there: the fight crashed when Gau turned up on the Veldt with auto-battle on.
 - VI, new 2026-12-25 (system 8; MECHANICS.md, "Time in FFVI's fights" and "FFVI's conditions"):
   gauges at the original's pace, running on while moves are shown; Haste, Slow, Stop, Sleep, Regen,
   Sap, poison, Doom, Reflect, Image, Invisible, Berserk, Zombie and Confuse do what they should, last
   as long as they should and undo each other. Each was tried in a fight of ours; of the original
-  only the running gauges were watched. Reraise is in. Open: pincer starts, the five battle speeds (ours: three),
-  time running on the first command list, an imp monster's sure critical, foes using Rippler, and the
+  only the running gauges were watched. Reraise is in. Since 2026-12-26 also the five speeds, Active and
+  Wait, the odds and places of back, pincer and side attacks, and foes' MP. Open: an imp monster's sure critical, foes using Rippler, and the
   same rules for V.
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
   whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,
@@ -231,6 +231,8 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - Fixed 2026-12-25, II, IV, V, VI: a spell of an element that monster or armour takes in heals,
   and one it is immune to does nothing. Blows with an element (weapons) don't ask yet.
 - 79 values in `mechanics.json` are `estimated`. Most are VI's and V's.
+- Fixed 2026-12-26, VI: the opera kept every picture it had cut to size, up to 12 GB; now it stays near 200 MB. Its slow zooms still cut
+  every picture anew each frame (about 10 ms a frame on the laptop): too slow for the H700.
 - Fixed 2026-12-26, VI: hats, belts and orbs raise maximum HP or MP, in the menu too (until then only the Muscle Belt, in fights).
 - VI: random start of the time gauges, Steal's chances, casting time and
   Control's odds aren't measured.

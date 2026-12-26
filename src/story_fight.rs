@@ -70,7 +70,7 @@ impl Play {
 pub struct Story {
     pub plays: Vec<Play>,
     /// Where everyone stood when the fight began.
-    home: Vec<(i32, i32)>,
+    pub(super) home: Vec<(i32, i32)>,
     /// The scene has the heroes: they look as told, whatever ails them.
     pub staged: bool,
     /// Standing the other way round.
@@ -359,11 +359,12 @@ impl Battle {
         };
         let i = g.s.party.len();
         let mut u = hero_unit(&g.d, &c, i);
-        (u.x, u.y) = (242 + i as i32 * 10, 100 + i as i32 * 19);
         (u.w, u.h) = (24, 30);
         u.away = hidden;
-        self.story.home.push((u.x, u.y));
         self.units.push(u);
+        let last = self.units.len() - 1;
+        self.six_stand(i, i + 1, last);
+        self.story.home.push((self.units[last].x, self.units[last].y));
         let n = g.d.char_asset(c.cid, c.job).map_or(String::new(), |i| g.d.s("character_asset", i, "asset_name").to_string());
         self.sheets.push(g.sheets.get(&n));
         self.last.push(Act::Nothing);
@@ -380,13 +381,14 @@ impl Battle {
         u.sprite = self.pics.len();
         u.place = place - 1;
         (u.w, u.h) = (pic.w, pic.h);
-        (u.x, u.y) = foe_spot(d, self.formation, place);
         // It comes up as the fallen ones went (`estimated`).
         u.fade = 0.0;
         self.shadows.push(ground_shadow(&pic));
         self.pics.push(pic);
-        self.story.home.push((u.x, u.y));
         self.units.push(u);
+        let last = self.units.len() - 1;
+        self.six_foe_stands(&g.d, last);
+        self.story.home.push((self.units[last].x, self.units[last].y));
         self.atb.push(0.0);
         self.cast_at.push(0.0);
         g.expect_effects(&self.units);
@@ -1007,12 +1009,11 @@ impl Battle {
                     self.cast(g, k, 1189, k, None);
                     self.story.turned = false;
                     self.units[k].gone = true;
-                    self.add_foe(g, 128, 1);
-                    // A back attack: the rows are turned about.
-                    self.opening = 2;
-                    for u in self.units.iter_mut().filter(|u| u.hero.is_some()) {
-                        u.six.back = !u.six.back;
-                    }
+                    // It becomes a back attack (`KingBehemahInBattle`): they
+                    // slide across, turn, and it stands behind them. The
+                    // rows stay as they were.
+                    self.six_cross(g);
+                    self.add_foe(g, 128, 6);
                     self.story.goes_on = false;
                 }
             }
@@ -1210,7 +1211,7 @@ impl Battle {
             "オピニンクス敵チェック" => {
                 self.side_vars[3] = 0;
                 if self.side_vars[4] != 1 && self.side_vars[0] != 0 && !self.heroes_up().is_empty() {
-                    let rate = [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize];
+                    let rate = super::six_time::gauge_pace(g) as f64;
                     if (g.time as f64 - self.story.since) * rate < 70.0 {
                         let last = if self.side_vars[5] == 0 { 1 } else { self.side_vars[5] };
                         let left: Vec<i32> = [1, 2, 4, 7, 8].into_iter().filter(|&n| n != last).collect();

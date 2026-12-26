@@ -433,6 +433,10 @@ impl Driver for Tour {
                 g.probe.insert("frail", 1);
             }
             // The party can't be worn down; the fight goes by itself.
+            // How the fights to come open (FFVI: 1 to 5; 0 by the dice).
+            "opening" => {
+                g.probe.insert("opening", n(1));
+            }
             "undying" => {
                 g.probe.insert("undying", n(1).max(1));
             }
