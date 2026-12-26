@@ -1,0 +1,10 @@
+system = "scene scripts"
+about  = "Six answers: the clock in Zozo"
+at     = [386, 1]
+checks = []
+open   = ["picture"]
+steps  = """
+script sc_e_0299
+wait 5
+shot asked
+"""

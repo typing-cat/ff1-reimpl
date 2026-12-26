@@ -569,6 +569,8 @@ impl Driver for Tour {
                 s.events.clear();
                 g.loading = Some(Box::new(s));
             }
+            // Terra knows Trance and has N points for it: `trance N`.
+            "trance" => (g.s.trance, g.s.trance_ap) = (true, n(1)),
             // Sets a story flag: `setflag CAT N V` (CAT 1-4 ScenarioFlag, 5 treasure).
             "setflag" => {
                 if n(3) != 0 {

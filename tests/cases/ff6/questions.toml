@@ -1,0 +1,11 @@
+system = "scene scripts"
+about  = "A question with answers of its own: two in Nikeah's harbour"
+at     = [96, 1]
+party  = "5:12 2:12"
+checks = []
+open   = ["picture"]
+steps  = """
+script sc_e_0248
+wait 4
+shot two
+"""

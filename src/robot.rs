@@ -52,6 +52,9 @@ pub struct Robot {
     still: u32,
     at: (i32, i32, i32),
     waiting: (u64, String),
+    /// How often each question was answered, and the answer in mind.
+    asked: HashMap<String, usize>,
+    reply: Option<(String, usize)>,
     dull: u32,
     patience: u32,
     map: i32,
@@ -66,7 +69,7 @@ impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0 }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0 }
     }
     fn news(&mut self, g: &Game) {
         if g.s.at.map != self.map {
@@ -356,6 +359,22 @@ impl Driver for Robot {
             if lights || Test::naming(g, g.frame as u64) || g.frame % 6 != 0 {
                 return true;
             }
+            // Asked again, it gives the next answer, later on any.
+            if let Some((q, n, at)) = g.question.clone() {
+                let mind = match &self.reply {
+                    Some((k, a)) if *k == q => *a,
+                    _ => {
+                        let times = *self.asked.entry(q.clone()).and_modify(|c| *c += 1).or_insert(0);
+                        let a = if times < n { times } else { self.rng.range(0, n as i32 - 1) as usize };
+                        println!("[{}]     answers {} of {n} at {q}", g.frame, a + 1);
+                        self.reply = Some((q, a));
+                        a
+                    }
+                };
+                Test::press(g, if at == mind { pad::OK } else { pad::DOWN });
+                return true;
+            }
+            self.reply = None;
             // A fight goes by itself; a nudge only if it seems to wait.
             if matches!(g.screen, "command" | "target" | "spells" | "items") && g.probe.contains_key("foe_hp") && g.frame % 900 != 0 {
                 return true;

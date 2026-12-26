@@ -1027,7 +1027,9 @@ impl Game {
                             }
                             self.f.open_msg = None;
                         } else {
+                            self.answers_next = next;
                             self.say_as(&t, w.as_deref(), bare);
+                            self.answers_next = false;
                         }
                         if !next {
                             self.f.last_page = None;
@@ -1035,7 +1037,14 @@ impl Game {
                     }
                 }
                 "MsgClose" => self.f.open_msg = None,
-                "Select" => answer = if self.yes_no() { 0 } else { 1 },
+                "Select" => {
+                    // FFVI's questions bring their own answers, two to six.
+                    let words: Vec<String> = op.s.iter().filter(|s| self.d.has_msg(s)).map(|s| self.fill_text(self.d.msg(s))).collect();
+                    self.question = Some((format!("{} {pc}", self.trace_script), words.len().max(2), 0));
+                    // (the third number: the answer first pointed at)
+                    answer = self.pick_answer(&words, i[2].max(0) as usize) as i32;
+                    self.question = None;
+                }
                 "FadeOut" => {
                     let (c, a) = rgba(i);
                     self.f.fade.0 = c;

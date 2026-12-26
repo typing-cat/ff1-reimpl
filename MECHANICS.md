@@ -1069,7 +1069,43 @@ Whole numbers after each step, each hand by itself:
 
 Dice: 2 × level × the pips multiplied (two dice, the Fixed Dice three), once more times the pip when
 all are alike. They never miss, and only Berserk changes them.
-Open: Ultima Weapon, Valiant Knife, blows from behind.
+Ultima Weapon (30): f = ((HP / 256 + 1) × level / (max HP / 256 + 1)) mod 256, then blow × f / 64 + 1;
+Trance and Berserk don't count. Valiant Knife (11): the HP lost × 1.2 on top, after a critical.
+Neither minds Protect, defence, the target's row or Defend.
+Blows from behind (× 1.5) are written in the original but nothing found there switches them on
+(estimated: never). Bare hands hit with 100 (estimated).
+
+## FFVI's heroes with ways of their own, read from the original (2026-12-25)
+
+- **Umaro** (condition 59, `ActSelectUmalo`) takes no orders. Attack 1 and charge 201, half each;
+  with the Berserker Ring 25 / 37.5 and throw 200 at 37.5; with the Blizzard Orb the snowstorm 199
+  instead; with both 13 / 29 / 29 / 29. In the armour one of its three beams. Charge and throw always
+  hit, with the move's own power and past any defence.
+- **The throw** (`ThrowAtActFunction`): he hops to a comrade (0.3 s, 16 high; it may be himself), who
+  flies straight to the foe (0.4 s), and after 0.2 s comes back in a bow 32 high (0.4 s), awake and
+  clear of mind.
+- **Trance** (condition 56): won fights save up the formation's Magic AP, to 128 at most; the command
+  needs 8. It lasts half a second for a point, a whole one after flag 1:41, and what Revert or a fall
+  leaves is kept. Blows and magic twice as strong, half the harm from magic. Drawn from
+  `bc_ff6_p001_tr`.
+- **Interceptor** (condition 52, Shadow): keeps off half of all blows, and after half of those strikes
+  back with Takedown 226 or Wild Fang 227. Not on maps 431, 432, 601, 607, 608, 631, 641.
+- **Black Belt** (48): strikes back at 75 blows in 100. **Barrier Ring** (46) and **Mythril Glove**
+  (47): Shell and Protect once, at an eighth of the HP or less.
+- **Imp** (13): weapons and armour are worth 1, only the Impartisan (weapon 38), Tortoise Shield,
+  Saucer and Reed Cloak keep their worth (1 for everyone else). Only Attack, Defend, Items, Row and
+  Magic, and of the spells only Imp. Drawn from `bc_ff6_p016`.
+- What one is or wears works again after a fall (estimated). Darkness, Imp, Zombie and Float last
+  beyond the fight (`condition.until_type` 3).
+- The Fanatics' Tower forbids by condition 78 (type 670).
+
+## Questions in scenes (`Select`, all games, measured 2026-12-25)
+
+- The answers open by themselves once the message's last words stand; no button first.
+- Without words of its own `Select` asks Yes or No, in a window 170 × 78 (of 640 × 480) under the
+  message's right corner. Back means No. With words (FFVI only, two to six) the window is as wide as
+  the message, 26 above the foot of the screen, 28 a line, and Back does nothing.
+- Its third number is the answer first pointed at (0 or 1), the first the window's place.
 
 ## The bosses' own scripts (FFVI), read from the original (2026-12-25)
 

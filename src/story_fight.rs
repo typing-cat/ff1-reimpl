@@ -405,6 +405,10 @@ impl Battle {
         self.formation = formation;
         self.story.home = self.units.iter().map(|u| (u.x, u.y)).collect();
         self.story.plays.clear();
+        // Orders given to the old line-up (auto battle, Mimic) point at
+        // places that may be gone.
+        self.last.fill(Act::Nothing);
+        (self.last_hero, self.aim, self.struck, self.dog) = (None, None, None, None);
         self.story.drop_acts = true;
         self.story.told = false;
         (self.show, self.active) = (None, None);
@@ -445,6 +449,10 @@ impl Battle {
         }
         self.story.home = self.units.iter().map(|u| (u.x, u.y)).collect();
         self.story.plays.clear();
+        // Orders given to the old line-up (auto battle, Mimic) point at
+        // places that may be gone.
+        self.last.fill(Act::Nothing);
+        (self.last_hero, self.aim, self.struck, self.dog) = (None, None, None, None);
         self.story.drop_acts = true;
         (self.show, self.active) = (None, None);
         (self.marks, self.pops, self.extra, self.twin, self.auto) = Default::default();
@@ -950,8 +958,8 @@ impl Battle {
             // Nothing but magic and items in the Fanatics' Tower.
             "狂信者の塔状態異常付与" => {
                 for k in self.heroes().collect::<Vec<_>>() {
-                    if !self.units[k].has(56) {
-                        self.units[k].cond.push((56, 0));
+                    if !self.units[k].has(78) {
+                        self.units[k].cond.push((78, 0));
                     }
                 }
             }

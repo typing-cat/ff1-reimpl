@@ -117,6 +117,10 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   through the light mine, Locke's through South Figaro, and into Sabin's. Started at the Imperial
   camp (`upto 90`) it plays on through Doma, the Phantom Train, the Falls, Mobliz, Gau on the Veldt
   and the Serpent Trench to Nikeah.
+- Fixed there, 2026-12-25: FFVI's questions with answers of their own (110 of them: Zozo's clock,
+  the Emperor's banquet, the ferries, the auction …) only offered Yes and No, so a third answer could
+  never be given. All games: the box, the answer first pointed at, no button before it
+  (`tests/cases/ff*/question*.toml`).
 - Fixed there: walls, locks, triggers and exits a scene hides or moves now go with it (all six
   games). Before, Narshe's secret entrance opened but let nobody in (the story ended there),
   Figaro Castle couldn't be entered where it resurfaces, and an unlocked door kept its lock.
@@ -159,8 +163,13 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   Rasp's MP, Takedown, Stone. So do blows (each hand, Protect, Berserk, elements, species, dice,
   MP blades), the odds of Steal, Sketch and Control, the weapons' added spells and felling blows,
   Ragnarok and Tapir. Until then no weapon cast its spell, and Steal's common and rare things were
-  swapped. Libra tells what the original does (III to VI). Neither is compared with
-  the original on screen yet; the Trance condition itself (56) isn't given by the command yet.
+  swapped. Libra tells what the original does (III to VI). None of
+  it is compared with the original on screen yet.
+- VI, new 2026-12-25 (system 9; MECHANICS.md, "FFVI's heroes with ways of their own"): Umaro fights
+  by himself and throws people, Trance can be chosen, runs out and looks right, Interceptor, the
+  Black Belt, the rings that cast Shell and Protect, imps, Ultima Weapon and Valiant Knife. Open:
+  Rage lends the monster's resistances, imps on the field, Interceptor's own pictures.
+- Fixed there: the fight crashed when Gau turned up on the Veldt with auto-battle on.
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
   whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,
   and in II to V range 6 spells (Cure among them) only offered foes. Healing harms the

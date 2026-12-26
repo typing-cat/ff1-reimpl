@@ -102,6 +102,150 @@ impl Battle {
         }
         None
     }
+    /// Umaro's turn (`ActSelectUmalo`): a blow, the charge (201), a comrade
+    /// thrown (200, with the Berserker Ring) or the snowstorm (199, with the
+    /// Blizzard Orb), at the original's odds. In the armour its three beams.
+    pub(super) fn six_umaro(&mut self, g: &mut Game, i: usize) -> Act {
+        let foes = self.foes_open();
+        let foe = if foes.is_empty() { i } else { foes[g.rng.range(0, foes.len() as i32 - 1) as usize] };
+        let gear = self.units[i].hero.map_or([0; 6], |h| g.s.party[h].gear);
+        let odds = match (self.mech.is_some(), gear.contains(&297), gear.contains(&296)) {
+            (true, ..) => vec![(218, 1), (219, 1), (220, 1)],
+            (_, false, false) => vec![(1, 50), (201, 50)],
+            (_, true, false) => vec![(1, 50), (201, 75), (200, 75)],
+            (_, false, true) => vec![(1, 50), (201, 75), (199, 75)],
+            _ => vec![(1, 13), (201, 29), (200, 29), (199, 29)],
+        };
+        let w: Vec<i32> = odds.iter().map(|o| o.1).collect();
+        let ab = odds[g.rng.weighted(&w)].0;
+        if std::env::var_os("FF1_TRACE").is_some() {
+            eprintln!("  Umaro's own way: {ab}");
+        }
+        if ab == 1 {
+            return Act::Attack(foe);
+        }
+        Act::Cast { ab, target: foe, level: CMD_CAST }
+    }
+    /// Umaro throws a comrade, or himself (`ThrowAtActFunction`): he hops up
+    /// to them (0.3 s, 16 high), they fly straight to the foe (0.4 s), the
+    /// harm shows, he hops home, they come back in a bow 32 high, awake.
+    pub(super) fn six_throw(&mut self, g: &mut Game, i: usize, t: usize, fg: i32, power: i32) {
+        let t = if self.units[t].up() && !self.units[t].hidden { t } else if let Some(&k) = self.foes_open().first() { k } else { return };
+        let up: Vec<usize> = self.heroes_up().into_iter().filter(|&k| !self.units[k].away && !self.units[k].hidden).collect();
+        let k = if up.is_empty() { i } else { up[g.rng.range(0, up.len() as i32 - 1) as usize] };
+        let at = |b: &Battle, k: usize| (b.units[k].x as f32 + b.units[k].shift, b.units[k].y as f32);
+        let (home, seat) = (at(self, i), at(self, k));
+        let beside = (seat.0 + 8.0, seat.1);
+        if k != i {
+            self.six_hop(g, &[(i, home, beside, 16.0)], 0.3);
+        }
+        let foe = (self.units[t].x as f32 + self.units[t].w as f32 + 5.0, self.units[t].y as f32);
+        self.six_hop(g, &[(k, seat, foe, 0.0)], 0.4);
+        self.apply(g, i, t, 200, fg, power);
+        self.wait(g, 0.2);
+        if k != i {
+            self.six_hop(g, &[(i, beside, home, 16.0)], 0.3);
+        }
+        self.six_hop(g, &[(k, foe, seat, 32.0)], 0.4);
+        self.units[k].cond.retain(|c| c.0 != SLEEP() && c.0 != CONFUSE());
+        self.wait(g, POP_SECS);
+    }
+    /// Moves fighters from one place to another in a bow this high.
+    fn six_hop(&mut self, g: &mut Game, ways: &[(usize, (f32, f32), (f32, f32), f32)], secs: f32) {
+        let n = (secs * 60.0).round() as i32;
+        for s in 1..=n {
+            let f = s as f32 / n as f32;
+            for &(k, a, b, high) in ways {
+                let u = &mut self.units[k];
+                u.shift = a.0 + (b.0 - a.0) * f - u.x as f32;
+                u.y = (a.1 + (b.1 - a.1) * f - high * 4.0 * f * (1.0 - f)).round() as i32;
+            }
+            self.wait(g, secs / n as f32);
+        }
+    }
+    /// Interceptor steps in front of half the blows meant for Shadow; not in
+    /// a few of the story's places.
+    pub(super) fn dog_blocks(&mut self, g: &mut Game, i: usize, t: usize) -> bool {
+        let out = matches!(g.s.at.map, 431 | 432 | 601 | 607 | 608 | 631 | 641);
+        if out || !self.units[t].has(DOG) || !self.units[t].up() || g.rng.range(0, 99) >= 50 {
+            return false;
+        }
+        if std::env::var_os("FF1_TRACE").is_some() {
+            eprintln!("  the dog keeps off {}", self.units[i].name);
+        }
+        if self.units[i].hero.is_none() {
+            self.dog = Some((t, i));
+        }
+        true
+    }
+    /// The Black Belt strikes back at 75 of 100 blows from the other side
+    /// (`ActUtility.GetBlackBeltCounterAct`).
+    pub(super) fn six_answer(&mut self, g: &mut Game, i: usize, act: Act, before: &[(i32, Vec<(i32, i32)>, bool)]) {
+        let dog = self.dog.take();
+        if i >= self.units.len() || self.units[i].hero.is_some() {
+            return;
+        }
+        // Having kept a blow off, the dog strikes back every other time:
+        // Takedown or Wild Fang, and then no Black Belt.
+        if let Some((k, foe)) = dog.filter(|d| d.0 < self.units.len()) {
+            if foe == i && self.units[k].up() && self.units[i].up() && !self.units[i].hidden && g.rng.range(0, 99) < 50 {
+                let ab = if g.rng.range(0, 1) == 0 { 226 } else { 227 };
+                return self.cast(g, k, ab, i, None);
+            }
+        }
+        let blow = match act {
+            Act::Attack(_) => true,
+            Act::Cast { ab, .. } => g.d.functions(g.d.i("ability", ab, "battle_function_group_id")).iter().any(|f| f[0] == 2),
+            _ => false,
+        };
+        for k in self.heroes_up() {
+            let hit = before.get(k).is_some_and(|b| self.units[k].hp < b.0) || self.landed && act == Act::Attack(k);
+            if blow && hit && self.units[k].has(48) && self.units[k].can_act() && self.units[i].up() && !self.units[i].hidden && g.rng.range(0, 99) < 75 {
+                if std::env::var_os("FF1_TRACE").is_some() {
+                    eprintln!("  {} strikes back", self.units[k].name);
+                }
+                self.six_attack(g, k, i);
+            }
+        }
+    }
+    /// After each move: the rings that guard who is nearly fallen (conditions
+    /// 46 Shell and 47 Protect, once a fight), and Trance's start and end.
+    pub(super) fn six_watch(&mut self, g: &mut Game) {
+        for k in self.heroes_up() {
+            for (ring, ab) in [(46, 242), (47, 243)] {
+                let u = &self.units[k];
+                let who = (u.hero.unwrap_or(0), ring);
+                if u.has(ring) && u.hp <= u.mhp / 8 && !self.rings.contains(&who) {
+                    self.rings.push(who);
+                    self.cast(g, k, ab, k, None);
+                }
+            }
+        }
+        let on = self.heroes().find(|&k| self.units[k].has(TRANCE));
+        if let Some(k) = on.filter(|_| self.trance <= 0.0 && g.s.trance_ap <= 0) {
+            self.units[k].cond.retain(|c| c.0 != TRANCE);
+        } else if on.is_some() && self.trance <= 0.0 {
+            self.trance = g.s.trance_ap as f32 * trance_rate(g);
+        } else if on.is_none() && self.trance > 0.0 {
+            // Reverted: what is left is kept.
+            g.s.trance_ap = (self.trance / trance_rate(g)) as i32;
+            self.trance = 0.0;
+        }
+    }
+    /// The Trance runs down by one each second and ends at nothing.
+    pub(super) fn six_trance_tick(&mut self, g: &mut Game, dt: f32) {
+        if self.trance <= 0.0 {
+            return;
+        }
+        self.trance -= dt;
+        g.s.trance_ap = (self.trance.max(0.0) / trance_rate(g)) as i32;
+        if self.trance <= 0.0 {
+            self.trance = 0.0;
+            for u in &mut self.units {
+                u.cond.retain(|c| c.0 != TRANCE);
+            }
+        }
+    }
     /// Ragnarok turns a foe into a thing (`monster_exchange_item`).
     fn six_ragnarok(&mut self, g: &mut Game, t: usize, item: bool) {
         let m = self.units[t].monster as i64;
@@ -632,4 +776,8 @@ impl Battle {
         };
         n > 0 && self.units[t].lv.max(1) % n == 0
     }
+}
+/// Seconds of Trance for a point: half, and one after flag 1:41.
+fn trance_rate(g: &Game) -> f32 {
+    if g.s.flag(1, 41) { 1.0 } else { 0.5 }
 }

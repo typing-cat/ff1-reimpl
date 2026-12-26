@@ -36,6 +36,7 @@ hangs for three minutes or when nothing new happens, and says where. Maps aren't
   story flags 0 to 90), `setflag`, `party`, `ship KIND MAP X Y`, `goto`, then `story FRAMES`;
 - in a fight a tour can say `cast MOVE` (the next hero to act does that move to the first foe;
   `cast MOVE 1`: to themselves);
+- `trance N`: Terra knows Trance and has N points for it;
 - `wear CID CONTENT PLACE` puts a thing on a member (place 0 the right hand, 1 the left);
 - it boards the airship, chooses where to land by the game's rules (the flight itself is skipped),
   and changes between FFVI's parties.

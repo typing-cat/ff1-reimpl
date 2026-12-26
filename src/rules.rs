@@ -830,6 +830,9 @@ pub struct State {
     pub telepo: Vec<[i32; 4]>,
     /// FFVI: Terra has learnt what she is (the command Trance).
     pub trance: bool,
+    /// and the points saved up for it, 0-128 (`MagicLearningValue`).
+    #[serde(default)]
+    pub trance_ap: i32,
     pub secs: f64,
     pub steps: i32,
     pub seen: BTreeSet<i32>,
@@ -886,6 +889,7 @@ impl State {
             spent: Vec::new(),
             telepo: Vec::new(),
             trance: false,
+            trance_ap: 0,
             secs: 0.0,
             steps: 0,
             seen: BTreeSet::new(),
