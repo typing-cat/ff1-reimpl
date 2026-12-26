@@ -474,6 +474,15 @@ fn effects(x: &mut Ex, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String
             bad.push(format!("{n}: {e}"));
         }
     }
+    // The signs over whoever or whatever OK would act on.
+    let shared = x.shared.clone();
+    let to = |p: &str, _: &str| {
+        let b = base(p).to_lowercase();
+        ["icon_talk", "icon_get_o", "icon_exclamation_mark"].iter().any(|n| b.starts_with(n)).then(|| format!("effect/{b}"))
+    };
+    if let Err(e) = x.textures_in(&shared, "map_common", &to) {
+        bad.push(format!("signs over people: {e}"));
+    }
     // The paper, the frame and the signs of the small map.
     let sheet = |p: &str, _: &str| {
         let b = base(p).to_lowercase();

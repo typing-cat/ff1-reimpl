@@ -84,6 +84,9 @@ pub struct Game {
     /// Numbers the menu just showed, for the self-test.
     /// The small map's paper and signs, once they are needed.
     pub paper: Option<(crate::minimap::Paper, crate::minimap::Signs)>,
+    /// The signs over people and things: talk, get on, get off, "!", the
+    /// other get on, "!" switched off.
+    pub signs: Vec<Option<crate::gfx::Img>>,
     pub shown: Vec<(String, i32)>,
     pub probe: std::collections::HashMap<&'static str, i32>,
     /// A scene to play at once, for pictures: map, entrance, from the air, script.
@@ -133,6 +136,8 @@ impl Game {
         let s = State::new(&d, Vec::new());
         let settings = crate::save::load_options(&dirs.saves);
         let wide = p.width();
+        let shared = dirs.data.with_file_name("shared").join("effect");
+        let signs = ["talk", "get_on", "get_off", "exclamation_mark", "get_on_02", "exclamation_mark_off"].iter().map(|n| Img::load(&shared.join(format!("icon_{n}.png")))).collect();
         let mut g = Game {
             d,
             p,
@@ -166,6 +171,7 @@ impl Game {
             in_menu: false,
             shut_menu: 0,
             paper: None,
+            signs,
             shown: Vec::new(),
             probe: Default::default(),
             jump: None,

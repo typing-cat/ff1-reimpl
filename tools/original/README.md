@@ -126,6 +126,18 @@ Keys are pressed through the game's own input layer (`InputListener`): its
 This works the same way in all six games. The game's window doesn't need to
 be in front.
 
+### Placing the party and looking inside the picture
+
+- `gotocell MAP X Y [DIR] [Z]`, then `cell X Y Z`: cells count from the corner of
+  the map's own range (as `where` tells them), Z is the layer's depth: 349 bottom,
+  249 ground, 149 upper. Only `cell` sets the layer; without it the party meets no walls.
+- `find WORD` also prints a thing's camera layer, drawing order, shader and where
+  people are parted. `draw NAME 0|1` stops drawing whatever has that name, to see
+  which part of the picture it is.
+- The view is 180 dots high. Its width follows the window: 320 in a 16:9 one, 288
+  in a 16:10 one. The games differ in this; `compare.py` and `sidebyside.py` go by
+  the picture's size.
+
 ## Comparing with the rebuild
 
 Battles are logged too: `mesh` lines are the fighters (their texture, uv box

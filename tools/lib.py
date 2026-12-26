@@ -31,7 +31,10 @@ def table(n, name):
 
 
 def binary():
-    """Our program for test runs, built when its source is newer."""
+    """Our program for test runs, built when its source is newer. FF1_BIN names
+    another one, so a long run isn't disturbed by building."""
+    if os.environ.get("FF1_BIN"):
+        return os.environ["FF1_BIN"]
     exe = os.path.join(APP, "target", "fast", "ff1")
     src = [os.path.join(APP, "Cargo.toml"), *glob.glob(os.path.join(APP, "src", "*.rs"))]
     if not os.path.exists(exe) or max(map(os.path.getmtime, src)) > os.path.getmtime(exe):
@@ -43,7 +46,7 @@ def tour(n, orders, at=None, timeout=60, env=None):
     """Plays a tour in ours without a window. Returns (exit code, output);
     -1 when it did not end in time."""
     import tempfile
-    exe = os.path.join(APP, "target", "fast", "ff1")
+    exe = os.environ.get("FF1_BIN") or os.path.join(APP, "target", "fast", "ff1")
     with tempfile.NamedTemporaryFile("w", suffix=".tour", encoding="utf-8") as f:
         f.write("\n".join(orders) + "\n")
         f.flush()

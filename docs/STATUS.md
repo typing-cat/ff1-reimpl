@@ -66,7 +66,7 @@ By system. A finding goes here, not into the fix of something else.
 
 Layers over and under the map are drawn since 2026-12-25. Still open there:
 - the cost of filmed layers on the H700 isn't measured.
-- the place-name box (system 10); the "…" over someone the party can talk to isn't drawn.
+- the place-name box (system 10); the boarding signs over vehicles on the world maps aren't drawn.
 
 - VI, fixed 2026-12-25: the Serpent Trench and the mine cart started their stretch
   over for ever, because area variables were lost on a map change inside the area.

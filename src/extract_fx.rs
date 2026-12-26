@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
 /// Bumped whenever what is written here changes.
-pub const FORMAT: &str = "9";
+pub const FORMAT: &str = "10";
 
 const OBJECT: i32 = 1;
 const CAMERA: i32 = 20;

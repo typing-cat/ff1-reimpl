@@ -49,3 +49,6 @@ cloud and achievements are refused.
 Recordings are made from the owner's games, so they stay out of git:
 `../../reference/runs/ffN/CASE/`. A recording counts only while the case's
 steps are the same; a changed case is recorded again.
+
+`FF1_BIN=FILE` makes the tools use that copy of the program, so building doesn't
+disturb a long run. `ents` starts with `ahead`: whom OK would act on.

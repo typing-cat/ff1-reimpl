@@ -48,7 +48,7 @@ def problems(lines):
             yield re.sub(r"^.*(not handled:|TIMED OUT|panicked|no end)", r"\1", l).strip()
 
 
-def run(n, items, orders, end, secs):
+def run(n, items, orders, end, secs, start=START):
     """Plays items one after another; when one brings the program down, the
     rest go on in a new one. Yields (item, output lines, finished)."""
     items = list(items)
@@ -59,7 +59,7 @@ def run(n, items, orders, end, secs):
         left = end - time.time()
         if left < 3:
             return
-        code, out = tour(n, todo + ["say ITEM -"], START, timeout=min(secs * len(items) + 5, left), env={"FF1_TRACE": "1"})
+        code, out = tour(n, todo + ["say ITEM -"], start, timeout=min(secs * len(items) + 5, left), env={"FF1_TRACE": "1"})
         got = split(out)
         ended = "-" in got
         got.pop("-", None)
@@ -142,9 +142,10 @@ def main():
         four = ["party 1:40 5:40 6:40 3:40"] if n == 6 else []
         def orders(i):
             # twenty seconds as it comes, then the foes are nearly done for,
-            # and the ones no blow finds fall by themselves
-            return ["strong", "until walk 1200", *four, "strong", "undying", "auto 1", f"battle {i}", "await battle 600", "wait 1200", "foehp 1", "wait 2400", "fell 0", "wait 1500", "fell 0", "until walk 9000", "where"]
-        each = 12
+            # and the ones no blow finds fall by themselves; FFVI's last
+            # battle (472) has four rounds
+            return ["strong", "until walk 1200", *four, "strong", "undying", "auto 1", f"battle {i}", "await battle 600", "wait 1200", "foehp 1", "wait 2400", "fell 0", "wait 1500", "fell 0", *(["wait 2400", "fell 0"] * 2 if (n, i) == (6, "472") else []), "until walk 9000", "where"]
+        each = 40
     else:
         items = [r["id"] for r in table(n, "monster_party")]
         def orders(i):
@@ -163,7 +164,9 @@ def main():
     done, found, count = set(), defaultdict(list), Counter()
 
     def work(chunk):
-        return list(run(n, chunk, orders, end, each))
+        # FFVI's fights from a town: its world map is slow to draw, and a long
+        # wait there looked like a fight without an end
+        return list(run(n, chunk, orders, end, each, "21:1" if (n, kind) == (6, "fights") else START))
     with ThreadPoolExecutor(WORKERS) as ex:
         for res in ex.map(work, chunks):
             for i, lines, _ in res:

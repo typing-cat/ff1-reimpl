@@ -306,6 +306,8 @@ pub struct Field {
     /// Flights queued for the view from the air (FFV's meteor): seconds and
     /// speed of each move, seconds of each turn.
     pub event: bool,
+    /// The player may walk and act right now.
+    pub free: bool,
     pub air: f32,
     pub busy_steps: i32,
     /// The last picture of a step has just been shown.
@@ -1751,12 +1753,25 @@ impl Game {
             lo.fade(wash.0, wash.1);
         }
         self.draw_ents(&mut lo, cx, cy, 0);
+        let mut heads = Vec::new();
+        self.heads(&lo, cx, cy, 0, &mut heads);
         washed(&mut lo, &|l| m.draw_slid(l, 1, cx, cy, ms, &open, &self.f.slides[1]));
+        heads.retain(|&(at, _)| !m.solid_dot(1, at as i32 % lo.w + cx, at as i32 / lo.w + cy, ms, &open, &self.f.slides[1]));
+        put_back(&mut lo, &heads);
         self.draw_ents(&mut lo, cx, cy, 1);
         if self.f.roof >= 1.0 {
+            // Heads stand out over the tiles above that aren't wholly solid.
+            let over = |lo: &mut gfx::Img, heads: &mut Vec<(usize, u32)>, n: usize| {
+                heads.retain(|&(at, _)| !m.solid_dot(n, at as i32 % lo.w + cx, at as i32 / lo.w + cy, ms, &open, &self.f.slides[n]));
+                put_back(lo, heads);
+            };
+            self.heads(&lo, cx, cy, 1, &mut heads);
             washed(&mut lo, &|l| m.draw_slid(l, 2, cx, cy, ms, &open, &self.f.slides[2]));
+            over(&mut lo, &mut heads, 2);
             self.draw_ents(&mut lo, cx, cy, 2);
+            self.heads(&lo, cx, cy, 2, &mut heads);
             washed(&mut lo, &|l| m.draw_slid(l, 3, cx, cy, ms, &open, &self.f.slides[3]));
+            over(&mut lo, &mut heads, 3);
         } else if self.f.roof > 0.0 {
             let mut up = lo.clone();
             washed(&mut up, &|l| {
@@ -1790,6 +1805,7 @@ impl Game {
                 m.draw_pane(&mut lo, n, cx, cy, self.time, (0.0, 0.0), Some((at, self.f.hole.0)), self.f.films.get(i).and_then(|f| Some(&f.as_ref()?.1)));
             }
         }
+        self.draw_sign(&mut lo, cx, cy);
         if self.f.mono {
             crate::gfx::grey(&mut lo);
         }
@@ -1876,7 +1892,8 @@ impl Game {
         }
     }
     /// Draws the people of one layer from back to front; 9 = those above all.
-    fn draw_ents(&self, lo: &mut gfx::Img, cx: i32, cy: i32, layer: u8) {
+    /// Who stands on a layer, in drawing order, and where in the picture.
+    fn placed(&self, lo: &gfx::Img, cx: i32, cy: i32, layer: u8) -> Vec<(&Ent, bool, f32, f32)> {
         let m = self.f.map.as_ref().unwrap();
         // Effects in rooms one can't see into stay below the roof.
         let hidden = |e: &Ent| e.layer == 0 && self.f.roof >= 1.0;
@@ -1896,6 +1913,7 @@ impl Game {
         };
         let mut v: Vec<(usize, f32, (&Ent, bool))> = v.iter().enumerate().map(|(i, &(e, m))| (i, row(e, m), (e, m))).collect();
         v.sort_by(|(i, ya, a), (j, yb, b)| ya.total_cmp(yb).then(a.1.cmp(&b.1)).then(if a.1 { i.cmp(j) } else { j.cmp(i) }));
+        let mut out = Vec::with_capacity(v.len());
         for (_, _, (e, man)) in v {
             if !man && parked(m, e) {
                 continue;
@@ -1919,6 +1937,59 @@ impl Game {
             if x < -far || y < -64.0 || x > lo.w as f32 + far || y > lo.h as f32 + far {
                 continue;
             }
+            out.push((e, man, x, y));
+        }
+        out
+    }
+    /// The dots where the head of someone on this layer shows, with their
+    /// colour. The original draws people in two parts, and the upper one (all
+    /// but the lowest rows of the picture) comes after the nearly solid tiles
+    /// of the layers above: a head before the desk or the chair's back behind
+    /// it.  Dots kept from lower layers go where someone here covers them.
+    fn heads(&self, lo: &gfx::Img, cx: i32, cy: i32, layer: u8, dots: &mut Vec<(usize, u32)>) {
+        let m = self.f.map.as_ref().unwrap();
+        for (e, man, x, y) in self.placed(lo, cx, cy, layer) {
+            let Some(s) = &e.sheet else { continue };
+            let person = man || matches!(e.obj.kind(), 6 | 17);
+            let rides = e.ride > 0 || man && (self.s.ride != 1 || self.s.armor > 0);
+            if e.offstage || e.film.is_some() || rides {
+                continue;
+            }
+            let Some(f) = self.frame_of(e, s) else { continue };
+            let (rx, ry, w, h) = f.rect;
+            if rx < 0 || ry < 0 || rx + w > s.img.w || ry + h > s.img.h {
+                continue;
+            }
+            let px = (x + f.ox).round() as i32 + (16 - w) / 2 + lo.ox;
+            let py = (y - f.oy).round() as i32 + 16 - h;
+            let head = if person { h - m.body_rows(self.d.game, h) } else { 0 };
+            let here = (py * lo.w, (py + h) * lo.w);
+            // Whoever stands in front covers the heads behind.
+            dots.retain(|&(at, _)| {
+                let (at, (a, b)) = (at as i32, here);
+                if at < a || at >= b {
+                    return true;
+                }
+                let (dx, dy) = (at % lo.w - px, at / lo.w - py);
+                dx < 0 || dx >= w || {
+                    let sx = if f.flip { w - 1 - dx } else { dx };
+                    s.img.px[((ry + dy) * s.img.w + rx + sx) as usize] >> 24 == 0
+                }
+            });
+            for dy in (-py).max(0)..head.min(lo.h - py) {
+                for dx in (-px).max(0)..w.min(lo.w - px) {
+                    let sx = if f.flip { w - 1 - dx } else { dx };
+                    if s.img.px[((ry + dy) * s.img.w + rx + sx) as usize] >> 24 != 0 {
+                        let at = ((py + dy) * lo.w + px + dx) as usize;
+                        dots.push((at, lo.px[at]));
+                    }
+                }
+            }
+        }
+    }
+    fn draw_ents(&self, lo: &mut gfx::Img, cx: i32, cy: i32, layer: u8) {
+        let m = self.f.map.as_ref().unwrap();
+        for (e, man, x, y) in self.placed(lo, cx, cy, layer) {
             let o = Opt { alpha: (e.alpha * 256.0) as u32, ..O };
             if man && e.id == LEADER && self.s.ride != 1 && (m.world || self.s.ride == 5) {
                 self.draw_ride(lo, e, x, y);
@@ -2070,9 +2141,10 @@ impl Game {
         }
         self.draw_sheet(lo, e, s, x, y, o);
     }
-    fn draw_sheet(&self, lo: &mut gfx::Img, e: &Ent, s: &Sheet, x: f32, y: f32, o: Opt) {
+    /// The picture someone shows now.
+    fn frame_of<'a>(&self, e: &Ent, s: &'a Sheet) -> Option<&'a crate::map::Frame> {
         let key = if e.forced && s.anims.contains_key(&e.anim) { e.anim.as_str() } else { e.facing() };
-        let Some(a) = s.anims.get(key).or_else(|| s.anims.get("Default")).or_else(|| s.anims.values().next()) else { return };
+        let Some(a) = s.anims.get(key).or_else(|| s.anims.get("Default")).or_else(|| s.anims.values().next()) else { return None };
         let speed = if e.forced && e.cycle > 0.0 { a.cycle / e.cycle } else { 1.0 };
         let man = e.id < -1000;
         // Walkers change their picture with the step itself (anim logs of
@@ -2085,13 +2157,17 @@ impl Game {
         // in place.
         let stroller = man || (e.obj.i("move_type") != 0 && matches!(e.obj.kind(), 6 | 17));
         let stepper = !e.forced && (stroller || e.mv.is_some() || (self.d.game == 6 && s.anims.contains_key("WalkB-S")));
-        let f = match stepper.then(|| step_frame(s, key, e)).flatten() {
+        Some(match stepper.then(|| step_frame(s, key, e)).flatten() {
             Some(f) => f,
             None => {
                 let t = if man && e.mv.is_none() && !e.forced { 0.0 } else { e.t * speed };
                 e.pick(a, t)
             }
-        };
+        })
+    }
+    fn draw_sheet(&self, lo: &mut gfx::Img, e: &Ent, s: &Sheet, x: f32, y: f32, o: Opt) {
+        let man = e.id < -1000;
+        let Some(f) = self.frame_of(e, s) else { return };
         let ride = if man && self.s.ride == 5 { self.s.mount } else if man { self.s.armor } else { e.ride };
         if let Some((bird, front)) = self.bird_sheets(ride) {
             // On a chocobo: the bird, the rider's upper part 13 dots up, then
@@ -2345,10 +2421,21 @@ impl Game {
             goes(at, a) && goes(mid, b) && (0..2).all(|k| !passed[k] || there[k])
         })
     }
+    /// The slant a step takes where it runs onto slanting stairs, if the way
+    /// is free.
+    fn up_stairs(&self, dir: usize) -> Option<(usize, usize)> {
+        let (m, at, layer) = (self.map(), (self.s.at.x, self.s.at.y), self.man().layer);
+        if m.world {
+            return None;
+        }
+        let (s, r) = m.stairs(at.0, at.1, dir, layer)?;
+        let to = (at.0 + DX[s], at.1 + DY[r]);
+        (!m.wall(to.0, to.1, layer) && !self.someone_at(to.0, to.1, -1)).then_some((s, r))
+    }
     /// Which way to go when two arrows are held and the slant is closed:
     /// along the wall, the way the party was already going if both are open.
     fn along(&self, side: usize, rise: usize) -> usize {
-        let open = |d: usize| matches!(self.can_step(d), Step::Go);
+        let open = |d: usize| matches!(self.can_step(d), Step::Go) || self.up_stairs(d).is_some();
         match (open(side), open(rise)) {
             (true, true) if self.s.at.dir as usize == rise => rise,
             (false, true) => rise,
@@ -2367,7 +2454,9 @@ impl Game {
             if std::mem::take(&mut self.f.fresh) {
                 self.p.hit |= std::mem::take(&mut self.f.asked);
             } else {
+                self.f.free = true;
                 self.field_frame();
+                self.f.free = false;
                 self.end_frame();
             }
             if let Some(s) = self.loading.take() {
@@ -2599,6 +2688,10 @@ impl Game {
     /// faces) and `rise` the up or down half.
     fn walk(&mut self, dir: usize, rise: Option<usize>) -> crate::script::Flow {
         use crate::script::Flow;
+        let (dir, rise) = match rise {
+            None => self.up_stairs(dir).map_or((dir, None), |(s, r)| (s, Some(r))),
+            r => (dir, r),
+        };
         let (x, y) = (self.s.at.x + DX[dir], self.s.at.y + DY[dir] + rise.map_or(0, |r| DY[r]));
         self.f.men[0].dir = dir as u8;
         self.f.men[0].forced = false;
@@ -2950,6 +3043,61 @@ impl Game {
     }
 
     // ---- the action button ---------------------------------------------
+    /// Whom or what OK would act on.
+    pub fn ahead(&self) -> Option<usize> {
+        let dir = self.man().dir as usize;
+        let layer = self.man().layer;
+        let (mut x, mut y) = (self.s.at.x + DX[dir], self.s.at.y + DY[dir]);
+        // Talking across a counter, or through bars: from inside a relay
+        // area, or facing one, the words reach past what is in between
+        // (FFIV's Baron jail: the relay covers the corridor, the prisoners
+        // stand a row beyond the bars).
+        let relay = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.obj.covers(x, y)) || self.map().objs.iter().any(|o| o.kind() == 16 && o.covers(x, y));
+        let someone = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16);
+        let from_relay = relay(self.s.at.x, self.s.at.y);
+        for k in 0..2 {
+            if (relay(x, y) || from_relay && k == 0) && !someone(x, y) {
+                x += DX[dir];
+                y += DY[dir];
+            }
+        }
+        let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
+        let bit = [4, 8, 1, 2][dir];
+        let hit = |e: &Ent, x: i32, y: i32| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.alpha_to > 0.0 && e.at(x, y) && (e.layer == layer || !many);
+        let i = self.f.ents.iter().position(|e| hit(e, x, y)).or_else(|| self.f.ents.iter().position(|e| !e.solid && hit(e, self.s.at.x, self.s.at.y)));
+        let e = &self.f.ents[i?];
+        let want = e.obj.i("accept_action_direction");
+        if want != 0 && want != 15 && e.solid && want & bit == 0 && want & (1 << dir) == 0 {
+            return None;
+        }
+        i
+    }
+    /// The sign over whom or what OK would act on: which picture, how many
+    /// pictures it has and how long each stays, from the map's data.
+    fn draw_sign(&self, lo: &mut gfx::Img, cx: i32, cy: i32) {
+        if !self.f.free || self.f.men[0].mv.is_some() {
+            return;
+        }
+        let Some(e) = self.ahead().map(|i| &self.f.ents[i]) else { return };
+        let person = matches!(e.obj.kind(), 6 | 17);
+        let (n, steps, rate): (usize, &[i32], f32) = match e.obj.i("interactive_icon_type") {
+            0 if !person => return,
+            0 | 1 => (0, &[0, 1, 2, 3], 3.0),
+            2 => (1, &[0, 1], 2.0),
+            3 => (2, &[0, 1], 2.0),
+            7 => (4, &[0, 1, 2], 3.0),
+            8 => (5, &[6, 6, 7, 0, 1, 2, 3, 4, 5, 6, 5, 6], 11.0),
+            _ => (3, &[6, 6, 7, 0, 1, 2, 3, 4, 5, 6, 5, 6], 11.0),
+        };
+        let Some(Some(p)) = self.signs.get(n) else { return };
+        let k = steps[(self.time * rate) as usize % steps.len()];
+        let x = (e.x * 16.0) as i32 - cx + 7 + e.obj.i("interactive_icon_h_offset");
+        // FFI to FFV give people an offset of 12 too but don't use it (seen in
+        // all five).
+        let up = if person && self.d.game != 6 { 0 } else { e.obj.i("interactive_icon_v_offset") };
+        let y = (e.y * 16.0) as i32 - cy - 12 - up;
+        lo.part(p, k * 17, 0, 17, 15, x, y, O);
+    }
     fn act(&mut self) -> crate::script::Flow {
         use crate::script::Flow;
         if self.d.is_world(self.s.at.map) {
@@ -3005,33 +3153,9 @@ impl Game {
                 _ => {}
             }
         }
+        let Some(i) = self.ahead() else { return Flow::Go };
         let dir = self.man().dir as usize;
-        let layer = self.man().layer;
-        let (mut x, mut y) = (self.s.at.x + DX[dir], self.s.at.y + DY[dir]);
-        // Talking across a counter, or through bars: from inside a relay
-        // area, or facing one, the words reach past what is in between
-        // (FFIV's Baron jail: the relay covers the corridor, the prisoners
-        // stand a row beyond the bars).
-        let relay = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.obj.covers(x, y)) || self.map().objs.iter().any(|o| o.kind() == 16 && o.covers(x, y));
-        let someone = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16);
-        let from_relay = relay(self.s.at.x, self.s.at.y);
-        for k in 0..2 {
-            if (relay(x, y) || from_relay && k == 0) && !someone(x, y) {
-                x += DX[dir];
-                y += DY[dir];
-            }
-        }
-        let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
-        let bit = [4, 8, 1, 2][dir];
-        let hit = |e: &Ent, x: i32, y: i32| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.alpha_to > 0.0 && e.at(x, y) && (e.layer == layer || !many);
-        let i = self.f.ents.iter().position(|e| hit(e, x, y)).or_else(|| self.f.ents.iter().position(|e| !e.solid && hit(e, self.s.at.x, self.s.at.y)));
-        let Some(i) = i else { return Flow::Go };
-        let e = &self.f.ents[i];
-        let want = e.obj.i("accept_action_direction");
-        if want != 0 && want != 15 && e.solid && want & bit == 0 && want & (1 << dir) == 0 {
-            return Flow::Go;
-        }
-        let o = e.obj.clone();
+        let o = self.f.ents[i].obj.clone();
         if matches!(o.kind(), 6 | 17) && o.i("idling") == 0 {
             self.f.ents[i].dir = ((dir + 2) % 4) as u8;
         }
@@ -3244,4 +3368,11 @@ pub fn offstage_y(y: f32, h: i32) -> f32 {
         return high - spare + (y - high) * k;
     }
     y
+}
+
+/// Lays kept dots over the picture again.
+fn put_back(lo: &mut gfx::Img, dots: &[(usize, u32)]) {
+    for &(at, c) in dots {
+        lo.px[at] = c;
+    }
 }

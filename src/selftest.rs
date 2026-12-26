@@ -346,6 +346,9 @@ impl Driver for Tour {
             // What stands on the map: number, picture, cell, layer, clearness.
             "ents" => {
                 println!("camera {:?}", g.f.cam);
+                if let Some(e) = g.ahead().map(|i| &g.f.ents[i]) {
+                    println!("ahead {} kind {} sign {} {} {} map {}", e.id, e.obj.kind(), e.obj.i("interactive_icon_type"), e.obj.i("interactive_icon_h_offset"), e.obj.i("interactive_icon_v_offset"), g.s.at.map);
+                }
                 for e in g.f.ents.iter().chain(&g.f.men) {
                     println!("ent {} asset {} kind {} at {},{} layer {} alpha {} over {} sheet {} anim {:?}", e.id, e.obj.i("asset_id"), e.obj.kind(), e.x, e.y, e.layer, e.alpha, e.over, e.sheet.is_some(), e.anim);
                 }

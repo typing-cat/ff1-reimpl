@@ -98,7 +98,11 @@ namespace AnimLogger
                 case "gil": return Gil(num(1, 0));
                 case "item": return Item(num(1, 0), num(2, 1));
                 case "goto": return Goto(num(1, 0), num(2, 1), null, 0);
-                case "gotocell": return Goto(num(1, 0), 0, new Vector3(num(2, 0), num(3, 0), 0), num(4, 0));
+                // gotocell MAP X Y [DIR] [Z]: cells count from the corner of
+                // the map's own range (as `where` tells them); Z is the depth,
+                // 249 = on the ground layer, 149 = on the upper one. Without
+                // it the party would stand on no layer and meet no walls.
+                case "gotocell": return Goto(num(1, 0), 0, new Vector3(num(2, 0), num(3, 0), num(5, 249)), num(4, 0));
                 case "battle": return Battle(num(1, 0), num(2, 0));
                 case "get": return "get " + rest(1) + " = " + Get(w);
                 case "flags": return Flags(rest(1));

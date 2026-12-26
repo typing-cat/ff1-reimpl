@@ -294,15 +294,18 @@ def cells(png, w, h):
 def picture(orig_png, ours_png, battle):
     """How much of the original's picture ours shows: the share of 4x4-dot
     cells that differ clearly, at the shift that fits best. The original shows
-    320x180 dots of a map, ours 240 high; the middles match."""
-    a = cells(orig_png, 80, 45)
-    size = subprocess.run(["magick", "identify", "-format", "%w %h", ours_png], stdout=subprocess.PIPE, text=True, check=True).stdout.split()
-    wide = round(60 * int(size[0]) / int(size[1]))
+    180 rows of a map, 320 dots wide in a 16:9 window and 288 in a 16:10 one
+    (the games differ in this); ours is 240 high; the middles match."""
+    def across(png, high):
+        w, h = map(int, subprocess.run(["magick", "identify", "-format", "%w %h", png], stdout=subprocess.PIPE, text=True, check=True).stdout.split())
+        return round(high * w / h)
+    seen, wide = across(orig_png, 45), across(ours_png, 60)
+    a = cells(orig_png, seen, 45)
     b = cells(ours_png, wide, 60)
-    x0 = (wide - 80) // 2
+    x0 = (wide - seen) // 2
     # left out: the minimap corner, a map's name, button hints, battle windows
-    spots = [(x, y) for y in range(3, 42) for x in range(2, 78)
-             if not (x >= 58 and y < 17) and not (y >= 31 and (battle or x >= 54)) and not (y < 9 and 14 <= x < 66 and not battle)]
+    spots = [(x, y) for y in range(3, 42) for x in range(2, seen - 2)
+             if not (x >= seen - 22 and y < 17) and not (y >= 31 and (battle or x >= seen - 26)) and not (y < 9 and 14 <= x < seen - 14 and not battle)]
     best = (1.0, 0, 0)
     for dy in range(-9, 10):         # at a map's edge the taller view stops elsewhere
         for dx in (-1, 0, 1):

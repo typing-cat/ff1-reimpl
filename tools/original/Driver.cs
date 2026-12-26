@@ -345,6 +345,16 @@ namespace AnimLogger
                 case "where": Out(Where()); break;
                 case "find": Out(Find(rest(1))); break;
                 case "cameras": Out(Cameras()); break;
+                // draw NAME 0|1: stops or resumes drawing everything of that name,
+                // to see which part of the picture it is
+                case "draw":
+                {
+                    int k = 0;
+                    foreach (var r in UnityEngine.Object.FindObjectsOfType<Renderer>())
+                        if (r.name.IndexOf(a(1), StringComparison.OrdinalIgnoreCase) >= 0) { r.forceRenderingOff = num(2, 0) == 0; k++; }
+                    Out("draw " + a(1) + ": " + k);
+                    break;
+                }
                 case "hooks":
                 {
                     var sb = new StringBuilder("hooks:");
@@ -585,7 +595,8 @@ namespace AnimLogger
             foreach (var t in UnityEngine.Object.FindObjectsOfType<Transform>())
             {
                 if (n >= 40) break;
-                if (!t.gameObject.activeInHierarchy) continue;
+                // figures kept in store stand far off the map
+                if (!t.gameObject.activeInHierarchy || t.position.x > 20000) continue;
                 string tex = "";
                 try
                 {
@@ -602,6 +613,23 @@ namespace AnimLogger
                 if (t.parent != null) sb.Append(" in ").Append(t.parent.name);
                 var r = t.GetComponent<Renderer>();
                 if (r != null) sb.Append(" bounds ").Append(V(r.bounds.min)).Append(" to ").Append(V(r.bounds.max)).Append(r.enabled ? "" : " (off)");
+                // what decides who covers whom: the cameras' layer, the shader
+                // and its place in the drawing order
+                try
+                {
+                    var m = r != null ? r.sharedMaterial : null;
+                    if (m != null) sb.Append(" layer ").Append(t.gameObject.layer).Append(" queue ").Append(m.renderQueue).Append(" shader ").Append(m.shader.name);
+                    // people are drawn in two parts: where the border lies, and
+                    // the piece of the sheet
+                    if (m != null && m.HasProperty("_AlphaThreshold"))
+                    {
+                        foreach (var q in new[] { "_AlphaThreshold", "_IsUpper", "_MinV", "_MaxV" }) sb.Append(' ').Append(q).Append(' ').Append(m.GetFloat(q).ToString("0.####", Inv));
+                        var sr = r.TryCast<SpriteRenderer>();
+                        if (sr != null && sr.sprite != null) sb.Append(" sprite ").Append(sr.sprite.name).Append(' ').Append(sr.sprite.rect.height.ToString(Inv));
+                        else if (m.mainTexture != null) sb.Append(" sheet ").Append(m.mainTexture.height);
+                    }
+                }
+                catch { }
             }
             return sb.ToString();
         }
@@ -611,7 +639,8 @@ namespace AnimLogger
             var sb = new StringBuilder("cameras:");
             foreach (var c in Camera.allCameras)
                 sb.Append("\n  ").Append(c.name).Append(" pos ").Append(V(c.transform.position)).Append(c.orthographic ? " ortho " + c.orthographicSize.ToString("0.###", Inv) : " fov " + c.fieldOfView.ToString("0.#", Inv))
-                  .Append(" px ").Append(c.pixelWidth).Append('x').Append(c.pixelHeight).Append(" depth ").Append(c.depth.ToString(Inv));
+                  .Append(" px ").Append(c.pixelWidth).Append('x').Append(c.pixelHeight).Append(" depth ").Append(c.depth.ToString(Inv))
+                  .Append(" sees ").Append(c.cullingMask.ToString("X8")).Append(" clear ").Append(c.clearFlags.ToString()).Append(c.targetTexture != null ? " to " + c.targetTexture.name : "");
             return sb.ToString();
         }
 

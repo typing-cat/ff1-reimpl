@@ -1068,3 +1068,39 @@ Measured against the originals on FFVI maps 22-609, FFV 129-629, FFIII 15-60; co
   - Speeds: desert (48, 0) on 0; Figaro diving (0, -32) on 0; lift (0, -48) on 0-2; Barren Falls (0, 25), then (0, 60) on 1 and 2; the Blackjack (8, 32), then (8, 60) on 0.
   - Zone Eater, layer 2: y -128, falls in 0.35 s, rises in 1.4 s.
 - **BranchByCharacter** `[who, not, owned, label]` (FFVI): jumps if the person is there; with `not` 1, if they are not. `owned` 1 asks everyone who has joined and hasn't left, 0 only the party.
+
+## Who covers whom on a map (all games), read and measured (2026-12-25)
+
+- The original draws every person in two parts (`VisualInstanceBody`, then
+  `VisualInstanceHead`; shader `FieldCharaEntityShader`), with the nearly solid
+  tiles of the layers above between them:
+  - tile dots that are wholly solid (alpha 255) on a higher layer hide the figure;
+  - tile dots with a lower alpha (mostly 252, a mark by the artists) hide only
+    the body: the head shows before the desk, railing or chair's back.
+- The body is the lowest 3/8 of the picture (`_AlphaThreshold` 0.375); in FFVI
+  8 of its 32 rows, or what the map says (`body_threshold` on the tile group:
+  12 on most that set it, also 13, 16 and 32).
+- Checked in pictures of FFIII, FFV and FFVI; the threshold was read from the
+  running original of all six games.
+
+## Slanting stairs (FFVI), measured (2026-12-25)
+
+- Wall numbers 8 to 11 (160 of FFVI's maps, no other game) line stairs. A
+  step towards one from its two inner sides goes on slantwise over the stairs,
+  facing left or right; from the two outer sides it is a wall.
+
+| number | lies | a step ... goes |
+|---|---|---|
+| 8 | below stairs rising to the right | right: up right; down: down left |
+| 10 | above them | up: up right; left: down left |
+| 9 | below stairs rising to the left | left: up left; down: down right |
+| 11 | above them | up: up left; right: down right |
+
+- The original takes √2 times as long for such a step, as for every diagonal;
+  ours keeps the time of a straight one (see Movement).
+
+## Signs over the one in front (all games), measured (2026-12-25)
+
+- Over whom or what OK would act on now stands a sign: "…" for talking, "!" for
+  things, others for getting on and off (`map_common`'s icons, 17×15 dots), at
+  the thing's `h_offset` and `v_offset`. FFI to FFV ignore the height for people.

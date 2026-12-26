@@ -215,6 +215,9 @@ pub struct Map {
     /// What shows where there is no map (the tile group's `backdrop`).
     /// Scripts may change it (BackdropColor).
     pub backdrop: std::sync::atomic::AtomicU32,
+    /// How many of a figure's lowest rows count as its body here (the tile
+    /// group's `body_threshold`; only some of FFVI's maps set it).
+    body: Option<i32>,
     /// Hidden passages (`hidden_passage.json`): which passage each place
     /// belongs to (0 none), the two-picture tiles that draw them (first
     /// picture hidden, second see-through), and the passage the party is in.
@@ -360,6 +363,7 @@ fn read(p: &Path) -> Option<Value> {
 
 /// Wall numbers: 1 shut on all sides, 2 top, 3 right, 4 bottom, 5 left,
 /// 6 top and bottom, 7 left and right.  Sides count 0 up, 1 right, 2 down, 3 left.
+/// 8 to 11 line slanting stairs and are never stood on (`stair`).
 pub fn edge(wall: u8, side: usize) -> bool {
     match wall {
         0 => false,
@@ -367,7 +371,22 @@ pub fn edge(wall: u8, side: usize) -> bool {
         2..=5 => side == wall as usize - 2,
         6 => side % 2 == 0,
         7 => side % 2 == 1,
+        8..=11 => true,
         _ => false,
+    }
+}
+/// The tiles along slanting stairs (FFVI only): a step towards one goes on
+/// slantwise, over the stairs.  10 lies above and 8 below stairs that rise to
+/// the right, 11 above and 9 below those that rise to the left; from its other
+/// two sides each is a wall (all sixteen ways measured in the original).
+/// Answers the sideways and the up or down half of the step.
+pub fn stair(wall: u8, dir: usize) -> Option<(usize, usize)> {
+    match (wall, dir) {
+        (8, 1) | (10, 0) => Some((1, 0)),
+        (8, 2) | (10, 3) => Some((3, 2)),
+        (9, 2) | (11, 1) => Some((1, 2)),
+        (9, 3) | (11, 0) => Some((3, 0)),
+        _ => None,
     }
 }
 
@@ -464,6 +483,7 @@ impl Map {
             tuned: Default::default(),
             means: Vec::new(),
             backdrop: std::sync::atomic::AtomicU32::new(0xff000000),
+            body: None,
             passage: Vec::new(),
             passage_tiles: Default::default(),
             reveal: Default::default(),
@@ -549,6 +569,9 @@ impl Map {
         let name = l["name"].as_str().unwrap_or("");
         let op = op * l["opacity"].as_f64().unwrap_or(1.0) as f32;
         // "#aarrggbb", the colour around the map.
+        for q in l["properties"].as_array().into_iter().flatten().filter(|q| q["name"] == "body_threshold") {
+            self.body = q["value"].as_i64().map(|v| v as i32);
+        }
         for q in l["properties"].as_array().into_iter().flatten().filter(|q| q["name"] == "backdrop") {
             if let Some(c) = q["value"].as_str().and_then(|v| u32::from_str_radix(v.trim_start_matches('#'), 16).ok()) {
                 self.backdrop.store(c | 0xff000000, std::sync::atomic::Ordering::Relaxed);
@@ -640,6 +663,34 @@ impl Map {
             self.passage[i] = near.unwrap_or(0);
         }
     }
+    /// Rows of a figure's picture that nearly solid tiles cover here; what is
+    /// above them, the original draws after those tiles.
+    pub fn body_rows(&self, game: u8, h: i32) -> i32 {
+        self.body.unwrap_or(if game == 6 { h / 4 } else { body_rows(h) }).clamp(0, h)
+    }
+    /// Whether a layer is wholly solid at a dot of the map as it is drawn.
+    /// Tiles meant to let heads show over them have a slightly lower alpha
+    /// (mostly 252).
+    pub fn solid_dot(&self, n: usize, x: i32, y: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32, by: &crate::field::Slide) -> bool {
+        let (x, y) = (x + by.at.0.floor() as i32, y - by.at.1.floor() as i32);
+        let x = if by.v.0 != 0.0 { x.rem_euclid(self.w * 16) } else { x };
+        let y = if by.v.1 != 0.0 { y.rem_euclid(self.h * 16) } else { y };
+        let (tx, ty) = (x.div_euclid(16), y.div_euclid(16));
+        let Some(i) = self.idx(tx, ty) else { return false };
+        let Some(&t) = self.layers[n].get(i) else { return false };
+        if self.opened(t, i) {
+            return false;
+        }
+        let Some(t) = self.shown(t, ms, tx, ty, open) else { return false };
+        match self.cover.get(t as usize) {
+            Some(Cover::Solid) => true,
+            Some(Cover::Mixed) => {
+                let (sx, sy) = self.tile_at(t);
+                self.sheet.px[((sy + y.rem_euclid(16)) * self.sheet.w + sx + x.rem_euclid(16)) as usize] >> 24 == 255
+            }
+            _ => false,
+        }
+    }
     /// The hidden passage a place is in (0 none).
     pub fn passage_at(&self, x: i32, y: i32) -> u16 {
         self.idx(x, y).and_then(|i| self.passage.get(i)).copied().unwrap_or(0)
@@ -675,14 +726,19 @@ impl Map {
         w.get(i).copied().unwrap_or(1)
     }
     pub fn wall(&self, x: i32, y: i32, layer: u8) -> bool {
-        self.wall_kind(x, y, layer) == 1
+        matches!(self.wall_kind(x, y, layer), 1 | 8..=11)
+    }
+    /// Whether a step runs onto slanting stairs, and which way they lead.
+    pub fn stairs(&self, x: i32, y: i32, dir: usize, layer: u8) -> Option<(usize, usize)> {
+        use crate::field::{DX, DY};
+        stair(self.wall_kind(x + DX[dir], y + DY[dir], layer), dir)
     }
     /// Whether a step in a direction runs into a wall or a closed edge.
     pub fn step_blocked(&self, x: i32, y: i32, dir: usize, layer: u8) -> bool {
         use crate::field::{DX, DY};
         let to = self.wall_kind(x + DX[dir], y + DY[dir], layer);
         let from = self.wall_kind(x, y, layer);
-        edge(to, (dir + 2) % 4) || (from != 1 && edge(from, dir))
+        edge(to, (dir + 2) % 4) || (!matches!(from, 1 | 8..=11) && edge(from, dir))
     }
     pub fn hurts(&self, x: i32, y: i32) -> bool {
         self.idx(x, y).and_then(|i| self.damage.get(i)).is_some_and(|&v| v != 0)
@@ -987,11 +1043,16 @@ pub const FOREST_BODY: f32 = 0.375;
 /// How solid that lower part stays there.
 pub const FOREST_ALPHA: f32 = 0.5625;
 
+/// Rows of a picture that high whose middle lies within its lower share: the
+/// original draws them apart from the rest ("body" and "head").
+pub fn body_rows(h: i32) -> i32 {
+    ((FOREST_BODY * h as f32 - 0.5).ceil().max(0.0) as i32).min(h)
+}
+
 /// A figure standing in the trees: its feet and legs show faintly through them.
 pub fn draw_frame_in_trees(dst: &mut Img, s: &Sheet, f: &Frame, x: f32, y: f32, o: Opt) {
     let (rx, ry, w, h) = f.rect;
-    // Rows whose middle lies within the lower share of the picture.
-    let low = ((FOREST_BODY * h as f32 - 0.5).ceil().max(0.0) as i32).min(h);
+    let low = body_rows(h);
     let px = (x + f.ox).round() as i32 + (16 - w) / 2;
     let py = (y - f.oy).round() as i32 + 16 - h;
     let alpha = (o.alpha as f32 * f.alpha) as u32;
@@ -999,4 +1060,19 @@ pub fn draw_frame_in_trees(dst: &mut Img, s: &Sheet, f: &Frame, x: f32, y: f32, 
     dst.part(&s.img, rx, ry, w, h - low, px, py, Opt { flip, alpha, ..o });
     let faint = (alpha as f32 * FOREST_ALPHA) as u32;
     dst.part(&s.img, rx, ry + h - low, w, low, px, py + h - low, Opt { flip, alpha: faint, ..o });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{edge, stair};
+    /// Measured in FFVI's original: each stair tile turns two of the four
+    /// steps onto the stairs, and is a wall to the other two.
+    #[test]
+    fn stairs_turn_the_step() {
+        let ways: Vec<_> = (8..=11).map(|w| [0, 1, 2, 3].map(|d| stair(w, d))).collect();
+        let (ur, dl, dr, ul) = (Some((1, 0)), Some((3, 2)), Some((1, 2)), Some((3, 0)));
+        assert_eq!(ways, [[None, ur, dl, None], [None, None, dr, ul], [ur, None, None, dl], [ul, dr, None, None]]);
+        assert!((8..=11).all(|w| (0..4).all(|d| edge(w, d))));
+        assert!((0..8).all(|w| (0..4).all(|d| stair(w, d).is_none())));
+    }
 }

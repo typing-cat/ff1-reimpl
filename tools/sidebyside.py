@@ -202,9 +202,19 @@ def shots(case):
 
 
 def sheet(case):
-    pairs = [p for _, o, u in shots(case) for p in (o, u)]
-    if pairs:
-        subprocess.run(["magick", "montage", *pairs, "-tile", "2x", "-geometry", "640x480+4+4", "-background", "#444", os.path.join(case.dir, "sheet.png")], check=False)
+    """Both pictures of each step side by side, dot for dot.
+
+    The originals' view is 180 dots high; its width follows the window, which
+    is 16:9 in some of the games and 16:10 in others.  Ours is 320x240, so the
+    same part is cut from its middle."""
+    row = []
+    for _, orig, ours in shots(case):
+        w, h = map(int, subprocess.run(["magick", "identify", "-format", "%w %h", orig], stdout=subprocess.PIPE, text=True, check=True).stdout.split())
+        wide = round(w * 180 / h)
+        row += ["(", orig, "-filter", "box", "-resize", f"{wide}x180!", "-filter", "point", "-resize", "300%", ")"]
+        row += ["(", ours, "-filter", "box", "-resize", "320x240!", "-gravity", "center", "-crop", f"{min(wide, 320)}x180+0+0", "+repage", "-filter", "point", "-resize", "300%", ")"]
+    if row:
+        subprocess.run(["magick", "montage", *row, "-tile", "2x", "-geometry", "+4+4", "-background", "#444", os.path.join(case.dir, "sheet.png")], check=False)
 
 
 def judge(case):
