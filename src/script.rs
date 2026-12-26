@@ -2145,14 +2145,20 @@ impl Game {
                 if self.s.svars.len() < 3 {
                     self.s.svars.resize(3, 0);
                 }
-                self.s.svars[2] = left;
+                // (A save loaded outside: the clock stands already, and what
+                // is left of it was noted before.)
+                if !(name.ends_with("停止") && self.s.timer.is_none()) {
+                    self.s.svars[2] = left;
+                }
                 if name.ends_with("停止") {
                     self.s.timer = None;
                 }
             }
             "シドタイマー：タイマーチェック" | "シドタイマー：再開" => {
                 let left = self.s.svars.get(2).copied().unwrap_or(0);
-                if (30..=255).contains(&left) || name.ends_with("再開") && left != 0 {
+                if name.ends_with("再開") && self.s.timer.is_some() {
+                    // Still running (a save loaded in the house).
+                } else if (30..=255).contains(&left) || name.ends_with("再開") && left != 0 {
                     self.s.timer = Some((left as f32, String::new()));
                     (self.s.timer_hidden, self.s.timer_held, self.s.timer_ways) = (true, false, (true, false));
                 } else if !name.ends_with("再開") {

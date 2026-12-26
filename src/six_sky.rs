@@ -5,6 +5,8 @@ use crate::script::Flow;
 
 /// Deathgaze's cells on the world map (`ev_e_0964`), its first one first.
 const DEATHGAZE: [i32; 10] = [157, 171, 172, 173, 174, 175, 176, 177, 178, 179];
+/// What is drawn there (its two effects), placed on the first cell.
+const SHOWN: [i32; 2] = [240, 241];
 
 impl Game {
     /// `Current.SetDeathgazeTrigger`: Deathgaze waits anywhere on the world,
@@ -26,6 +28,9 @@ impl Game {
             let (ex, ey) = ((e.x - fx) as i32, (e.y - fy) as i32);
             e.x = (x + ex).rem_euclid(m.w as i32) as f32;
             e.y = (y + ey).rem_euclid(m.h as i32) as f32;
+        }
+        for e in self.f.ents.iter_mut().filter(|e| SHOWN.contains(&e.id)) {
+            (e.x, e.y) = (x.rem_euclid(m.w as i32) as f32, y.rem_euclid(m.h as i32) as f32);
         }
     }
     /// The scene the airship flies into: events that name its way of travel.

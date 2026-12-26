@@ -3360,6 +3360,11 @@ impl Game {
                         }
                         let tune = self.field_music();
                         self.music(tune);
+                        // (sc_e_FAtakeoff does this for the Falcon)
+                        if self.transport(3) == 5 && !self.s.flag(2, 216) {
+                            self.set_events("ev_e_0964");
+                            self.place_deathgaze();
+                        }
                         self.swing(0.0);
                         return Flow::Go;
                     }

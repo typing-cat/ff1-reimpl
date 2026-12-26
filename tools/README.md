@@ -39,6 +39,7 @@ towards maps with such scenes.
 - `reach` in a tour lists every event, door and person the party can walk to from where it stands, with the steps;
 - in a fight a tour can say `cast MOVE` (the next hero to act does that move to the first foe;
   `cast MOVE 1`: to themselves);
+- `via GOAL / GOAL …` lets the robot take those goals in order, named as `reach` prints them (`via Event(822) / Swap / Exit(499, 3)`);
 - `steer ID` turns the flying airship towards a thing on the world map;
 - `trance N`: Terra knows Trance and has N points for it;
 - `wear CID CONTENT PLACE` puts a thing on a member (place 0 the right hand, 1 the left);

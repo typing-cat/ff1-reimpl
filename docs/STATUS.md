@@ -141,8 +141,12 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - 2026-12-26: the main story has been played to its end by the robot, in stretches that each start from a
   set state (not yet in one go from the opening): Floating Continent, Solitary Island, Tzen, Figaro,
   the tomb and the Falcon; Kefka's Tower with its three parties (from flag 215, `FF1_SEED=1`), the last
-  battle (parties at level 60, automatic fights) and the ending up to the title. Many of the World of
-  Ruin's side stories play too; not yet seen through: flags 143 to 154, 161 to 163, 179 to 188, 192 to 208, 213, 214, 216.
+  battle (parties at level 60, automatic fights) and the ending up to the title. All of the World of
+  Ruin's side stories have been seen through too, each from a set state: every ScenarioFlag2 that a script
+  sets. The Phoenix Cave's solution for two parties is kept as `tests/tours/ff6/phoenix-cave.txt`.
+- Fixed there, 2026-12-26 (found by a review): a save loaded on Cid's island let him die, or gave him his
+  health back; Deathgaze went missing after boarding the Falcon on the ground. Open: a save from before
+  v0.7 made during Cid's illness has no clock, and he dies in it.
 - Fixed there, 2026-12-26: Deathgaze could never be met; it now waits somewhere in the sky. FFIII's world
   edges name its airships in the same way (508 cells each on map 1): to check on FFIII's turn.
 - Fixed there, 2026-12-26: floor switches (object kind 30, 17 of them: Phoenix Cave, Kefka's Tower) did

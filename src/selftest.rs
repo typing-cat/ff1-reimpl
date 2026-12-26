@@ -323,6 +323,14 @@ impl Driver for Tour {
             return true;
         }
         let Some(o) = self.orders.pop_front() else { return false };
+        // The robot takes these goals one after another, as `reach` names them:
+        // `via Event(822) / Swap / Exit(499, 3)`.
+        if o[0] == "via" {
+            let mut robot = crate::robot::Robot::new(200_000);
+            robot.via = Some(o[1..].join(" ").split(" / ").map(|s| s.trim().to_string()).collect());
+            self.robot = Some(robot);
+            return true;
+        }
         if o[0] == "story" {
             self.robot = Some(crate::robot::Robot::new(o.get(1).and_then(|v| v.parse().ok()).unwrap_or(1_000_000)));
             return true;

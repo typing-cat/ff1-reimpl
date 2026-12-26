@@ -64,6 +64,9 @@ pub struct Robot {
     acted: u32,
     /// How many goals this party has had since it took over.
     turn: u32,
+    /// A tour's `via`: the goals to take, in order, and nothing else.
+    pub via: Option<VecDeque<String>>,
+    stuck: u32,
     /// When it last asked for the next party: that takes a moment.
     swapped: u64,
     /// The doors it has seen on each map.
@@ -90,7 +93,7 @@ impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, turn: 0, swapped: 0, doors: HashMap::new(), first: true, caught: true, rest: 0, pick: 0, stood: HashMap::new(), compass: None }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, turn: 0, via: None, stuck: 0, swapped: 0, doors: HashMap::new(), first: true, caught: true, rest: 0, pick: 0, stood: HashMap::new(), compass: None }
     }
     /// A floor that comes and goes (the Cave to the Sealed Gate): each time it
     /// has changed, on to the firm ground nearest the way out that can be
@@ -415,9 +418,41 @@ impl Robot {
         }
         let map = g.s.at.map;
         let mut aims = Self::look_round(g, &self.lately);
+        if let Some(list) = &mut self.via {
+            let Some(want) = list.pop_front() else {
+                let near = Self::reach(g);
+                println!("[{}] all done on map {map} at {},{}; in reach:{near}", g.frame, g.s.at.x, g.s.at.y);
+                self.left = 1;
+                return true;
+            };
+            let found = aims.into_iter().filter(|a| format!("{:?}", a.0) == want).min_by_key(|a| a.1);
+            let Some((aim, _, path, look)) = found else {
+                // (a scene may be about to open the way, or to form the parties)
+                self.stuck += 1;
+                if self.stuck < 900 {
+                    list.push_front(want);
+                    return true;
+                }
+                let near = Self::reach(g);
+                println!("[{}] no way to {want}; in reach:{near}", g.frame);
+                self.left = 1;
+                return true;
+            };
+            self.stuck = 0;
+            println!("[{}]     via {want} from {},{} on map {map}", g.frame, g.s.at.x, g.s.at.y);
+            if aim == Aim::Swap {
+                self.swapped = g.frame;
+                Test::press(g, pad::AUTO);
+            } else {
+                (self.acted, self.still) = (0, 0);
+                self.goal = Some(Goal { map, aim, path, look });
+            }
+            return true;
+        }
         // (not out of the Phoenix Cave or Kefka's Tower, back to the airship)
         let out = |n: i32| g.f.ents.iter().find(|e| tag(e) == n).is_some_and(|e| matches!(g.d.s("script", e.obj.i("script_id"), "script_name"), "sc_e_0793" | "sc_e_1098" | "sc_e_1099" | "sc_e_1100"));
-        aims.retain(|a| !matches!(a.0, Aim::Act(n) if out(n)));
+        let asks = |n: i32| g.d.game == 6 && g.d.s("script", n, "script_name") == "sc_e_0831";
+        aims.retain(|a| !matches!(a.0, Aim::Act(n) if out(n)) && !matches!(a.0, Aim::Event(n) if asks(n)));
         self.doors.entry(map).or_default().extend(aims.iter().filter_map(|a| if let Aim::Exit(m, p) = a.0 { Some((m, p)) } else { None }));
         let leads: HashMap<Aim, (bool, bool)> = aims
             .iter()
