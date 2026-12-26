@@ -62,6 +62,8 @@ pub struct Robot {
     map: i32,
     script: String,
     acted: u32,
+    /// The doors it has seen on each map.
+    doors: HashMap<i32, HashSet<(i32, i32)>>,
     first: bool,
     caught: bool,
     /// Frames to let a landing or take-off finish.
@@ -75,7 +77,7 @@ impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0, pick: 0, stood: HashMap::new(), compass: None }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, doors: HashMap::new(), first: true, caught: true, rest: 0, pick: 0, stood: HashMap::new(), compass: None }
     }
     /// A floor that comes and goes (the Cave to the Sealed Gate): each time it
     /// has changed, on to the firm ground nearest the way out that can be
@@ -288,7 +290,7 @@ impl Robot {
         let c = self.compass.get_or_insert_with(|| crate::compass::Compass::new(&g.d));
         // Nothing new the last times: the way on is another one.
         let known = self.seen.get(&map).copied().unwrap_or(0);
-        if known > 2 {
+        if known > 2 && !(known < 12 && self.doors.get(&map).is_some_and(|d| d.iter().any(|d| !self.taken.contains_key(d)))) {
             return 0;
         }
         let on = |n: i32| g.s.flag(1 + (n / 256) as u8, n % 256);
@@ -375,6 +377,7 @@ impl Robot {
     fn choose(&mut self, g: &mut Game) -> bool {
         let map = g.s.at.map;
         let aims = Self::look_round(g, &self.lately);
+        self.doors.entry(map).or_default().extend(aims.iter().filter_map(|a| if let Aim::Exit(m, p) = a.0 { Some((m, p)) } else { None }));
         let leads: HashMap<Aim, (bool, bool)> = aims
             .iter()
             .filter_map(|(aim, ..)| {
@@ -410,6 +413,7 @@ impl Robot {
                 Aim::Act(_) => 40 + 30 * ever.min(4),
                 // Where it hasn't come in yet first; back where it just came
                 // from last.
+                Aim::Exit(m, p) if !self.taken.contains_key(&(m, p)) => 60 + if m == self.from { 40 } else { 0 },
                 Aim::Exit(m, p) => 80 + 40 * self.taken.get(&(m, p)).copied().unwrap_or(0) + 10 * self.seen.get(&m).copied().unwrap_or(0).min(6) + if m == self.from { 150 } else { 0 } + if *d <= 2 { 60 } else { 0 },
                 Aim::Board => 60,
                 // There until he is with us.
