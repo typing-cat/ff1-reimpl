@@ -1959,6 +1959,9 @@ impl Game {
             self.s.flown = if name.contains("ティナ") { 7 } else if name.contains("鳥") { 8 } else { 0 };
             if self.s.flown == 0 {
                 self.s.airship_kind = if name.contains("ファルコン") { 5 } else { 4 };
+                // Flown once: from now on the wheel leaves the ship where it
+                // waits, and asks where to go (`tests/cases/ff6/wheel.toml`).
+                self.s.flags.insert((category("TreasureFlag4"), 131 + self.s.airship_kind));
             }
             self.load_vehicles();
             if self.d.is_world(self.s.at.map) {

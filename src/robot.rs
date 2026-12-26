@@ -414,6 +414,10 @@ impl Robot {
             base + pull + late * 400 + side * 60 + d
         });
         let Some((aim, d, path, look)) = best else {
+            // (a timer brings what comes next, as the air force's attacks)
+            if g.f.timer.as_ref().is_some_and(|t| !t.1.is_empty()) {
+                return true;
+            }
             let near: Vec<String> = g.f.ents.iter().filter(|e| e.id > -1000 && e.alpha_to > 0.0 && (e.x - g.s.at.x as f32).abs() + (e.y - g.s.at.y as f32).abs() <= 1.5).map(|e| format!("{} kind {} layer {} solid {}", e.id, e.obj.kind(), e.layer, e.solid)).collect();
             println!("[{}] nowhere to go on map {map} from {},{} layer {} ride {}; near: {near:?}; ways {:?}; {} things", g.frame, g.s.at.x, g.s.at.y, g.f.men[0].layer, g.s.ride, (0..4).map(|d| (matches!(g.can_step(d), crate::field::Step::Go), g.up_stairs(d))).collect::<Vec<_>>(), g.f.ents.iter().filter(|e| e.id > -1000).count());
             return false;
@@ -530,9 +534,12 @@ impl Driver for Robot {
             }
             let k = match g.screen {
                 "shop" | "menu" | "items" | "equip" | "status" | "config" | "worldmap" | "pause" | "help" | "abilities" | "spells" | "magicite" => pad::BACK,
-                // Takes up to four, then goes.
+                // Takes four, or three where the scene asks for that, then goes.
                 "formation" => {
                     self.pick += 1;
+                    if self.pick == 6 && crate::compass::wants_three(&g.d, g.s.at.map, &g.trace_script) {
+                        self.pick = 8;
+                    }
                     [pad::OK, pad::RIGHT, pad::OK, pad::DOWN, pad::OK, pad::LEFT, pad::OK, pad::MENU][(self.pick - 1) % 8]
                 }
                 _ if self.rng.range(0, 9) == 0 => pad::DOWN,

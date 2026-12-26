@@ -46,6 +46,12 @@ fn read(p: &PathBuf) -> Scene {
     }
     s
 }
+/// Whether a scene goes on only with a party of three (someone joins them there).
+pub fn wants_three(d: &Data, map: i32, scene: &str) -> bool {
+    let p = Map::folder(d, map).join(format!("{}.json", scene.to_lowercase()));
+    let v: serde_json::Value = std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+    v["Mnemonics"].as_array().into_iter().flatten().any(|m| m["mnemonic"] == "BranchByNumOfMember" && m["operands"]["iValues"][1].as_f64() == Some(3.0))
+}
 impl Compass {
     pub fn new(d: &Data) -> Compass {
         let mut files: HashMap<String, PathBuf> = HashMap::new();

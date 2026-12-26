@@ -1,0 +1,27 @@
+system = "vehicles"
+about  = "The first airship's wheel once the Floating Continent hangs in the sky: does it ask where to go?"
+at     = [119, 1]
+party  = "2:40 5:40 6:40"
+flags  = "S1:0-255 S2:0-28"
+checks = []
+open   = ["picture"]
+steps  = """
+goto 119 1
+wait 2
+original: get TreasureFlag4 135
+press left
+wait 0.5
+shot t001
+walk left 5
+wait 0.6
+press action
+wait 0.4
+original: get TreasureFlag4 135
+wait 1.1
+shot t003
+wait 2
+shot t005
+wait 3
+shot t008
+original: get TreasureFlag4 135
+"""
