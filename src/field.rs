@@ -328,14 +328,6 @@ pub struct Field {
     /// Members whose places in `men` other parties' people hold while a scene
     /// moves those: the place, and the figure's number among the people.
     pub casts: Vec<(usize, i32)>,
-    /// A countdown some scenes run: seconds left and the script to play at zero.
-    pub timer: Option<(f32, String)>,
-    /// The countdown runs unseen (FFVI's short ones, SetTimer i0 1).
-    pub timer_hidden: bool,
-    /// The countdown holds still ("pause the timer", during scenes).
-    pub timer_held: bool,
-    /// It stands still in fights; it runs on in scenes (SetTimer).
-    pub timer_ways: (bool, bool),
     /// What the map does by itself every few seconds: script, seconds left,
     /// seconds in all.
     pub gimmicks: Vec<(&'static str, f32, f32)>,
@@ -680,13 +672,10 @@ impl Game {
         let fade = self.f.fade;
         let blanks = std::mem::take(&mut self.f.blanks);
         let walked = if new { 0 } else { self.f.walked };
-        // A countdown goes on from map to map (FFVI's escapes from the Opera
-        // House rafters, the Floating Continent and Kefka's Tower).
-        let (timer, timer_hidden, timer_held, timer_ways) = (self.f.timer.take(), self.f.timer_hidden, self.f.timer_held, self.f.timer_ways);
         if new {
             (0..3).for_each(|n| m.tune_water(n, None, 0));
         }
-        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, timer_ways, area_vars, hole: (1.0, 1.0, 0.0), ..Field::default() };
+        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, area_vars, hole: (1.0, 1.0, 0.0), ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
         // Still aboard the airship: the view from it from the start.
         if self.s.ride == 3 {
@@ -850,7 +839,7 @@ impl Game {
         if self.screen == "walk" && !self.f.event && !self.f.no_ui && self.f.fade.1 <= 0.0 {
             self.hud();
         }
-        if let Some((t, _)) = self.f.timer.as_ref().filter(|_| !self.f.timer_hidden) {
+        if let Some((t, _)) = self.s.timer.as_ref().filter(|_| !self.s.timer_hidden) {
             let s = t.max(0.0) as i32;
             let txt = format!("{:02}:{:02}", s / 60, s % 60);
             self.hi.window(crate::game::W - 120, 12, 108, 36);
@@ -861,8 +850,8 @@ impl Game {
         let dt = self.dt;
         // A countdown that runs on through scenes; its script waits for
         // the party to be free again.
-        if self.f.event && self.f.timer_ways.1 && !self.f.timer_held {
-            if let Some((t, _)) = self.f.timer.as_mut() {
+        if self.f.event && self.s.timer_ways.1 && !self.s.timer_held {
+            if let Some((t, _)) = self.s.timer.as_mut() {
                 *t = (*t - dt).max(0.0);
             }
         }
@@ -903,9 +892,6 @@ impl Game {
             }
         }
         self.play_effects();
-        if self.s.cid_on && !self.f.event {
-            self.s.cid_secs += dt;
-        }
         if let Some(e) = &mut self.f.ed_name {
             e.2 += self.dt;
         }
@@ -2618,12 +2604,15 @@ impl Game {
                 }
             }
             // A scene's countdown: at zero its script plays.
-            if let Some((t, s)) = self.f.timer.as_mut().filter(|_| !self.f.timer_held) {
+            if let Some((t, s)) = self.s.timer.as_mut().filter(|_| !self.s.timer_held) {
                 *t -= self.dt;
                 if *t <= 0.0 {
                     let s = s.clone();
-                    self.f.timer = None;
+                    self.s.timer = None;
                     let map = self.s.at.map;
+                    if s.is_empty() {
+                        continue;
+                    }
                     match self.run_script(&s, map) {
                         Flow::Go => continue,
                         f => return f,
@@ -2939,10 +2928,10 @@ impl Game {
     /// party (`Current.ExecFootScriptFromGimmmick`: the floor is gone).
     fn gimmick(&mut self, name: &str) -> crate::script::Flow {
         let map = self.s.at.map;
-        let timer = self.f.timer.take();
+        let timer = self.s.timer.take();
         // (its script would set a timer for its next turn: ours comes round by itself)
         let flow = self.run_script(name, map);
-        self.f.timer = timer;
+        self.s.timer = timer;
         if !matches!(flow, crate::script::Flow::Go) || self.s.at.map != map {
             return flow;
         }

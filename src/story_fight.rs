@@ -1294,8 +1294,8 @@ impl Battle {
                     self.units[k].pose = "Idle_00";
                 }
             }
-            "CheckTimerIsUsing" => self.side_vars[2] = g.f.timer.is_some() as i32,
-            "FinishBattleByTimeOut" => self.side_vars[1] = g.f.timer.as_ref().is_some_and(|t| t.0 <= 0.0) as i32,
+            "CheckTimerIsUsing" => self.side_vars[2] = g.s.timer.is_some() as i32,
+            "FinishBattleByTimeOut" => self.side_vars[1] = g.s.timer.as_ref().is_some_and(|t| t.0 <= 0.0) as i32,
             "WaitBattleEndEnemyDisappear" => self.rest(g, 0.5),
             _ => {}
         }

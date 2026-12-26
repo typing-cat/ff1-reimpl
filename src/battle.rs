@@ -1856,7 +1856,7 @@ impl Battle {
             g.hi.text_c(W / 2, 21, &self.banner, WHITE);
         }
         // The scene's countdown, where the field shows it.
-        if let Some((t, _)) = g.f.timer.as_ref().filter(|_| matches!(g.d.game, 5 | 6) && !g.f.timer_hidden) {
+        if let Some((t, _)) = g.s.timer.as_ref().filter(|_| matches!(g.d.game, 5 | 6) && !g.s.timer_hidden) {
             let s = t.max(0.0) as i32;
             let txt = format!("{:02}:{:02}", s / 60, s % 60);
             g.hi.window(W - 120, 12, 108, 36);
@@ -2554,8 +2554,8 @@ impl Battle {
             self.six_trance_tick(g, gone);
             // FFVI: a scene's countdown keeps running through the fight; at
             // zero the fight ends and the field plays the countdown's script.
-            if matches!(g.d.game, 5 | 6) && !g.f.timer_held && !g.f.timer_ways.0 {
-                if let Some((t, _)) = g.f.timer.as_mut() {
+            if matches!(g.d.game, 5 | 6) && !g.s.timer_held && !g.s.timer_ways.0 {
+                if let Some((t, _)) = g.s.timer.as_mut() {
                     // (one that ran out before the fight waits for its end)
                     if *t > 0.0 {
                         *t -= dt;

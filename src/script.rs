@@ -248,6 +248,15 @@ pub fn run_jobs(g: &mut Game) {
     g.f.jobs = jobs;
 }
 
+/// The flag set a route's instruction names, counted from 0 as the original's
+/// `DataStorage` does (2 is ScenarioFlag3).
+fn route_set(n: i32) -> u8 {
+    match n {
+        0..=3 => n as u8 + 1,
+        4 | 5 => category("TreasureFlag1"),
+        _ => category("TreasureFlag3"),
+    }
+}
 /// A map's set route (`route_instruction_N.json` in the map's folder) as
 /// puppet lines: 1 walk to a tile, 2 wait, 3 play a picture so many times,
 /// 4 show a picture (the walking ones turn the person), 5 appear, 6 vanish,
@@ -328,8 +337,6 @@ const SHIP_TILES: [f32; 5] = [26.67, 13.33, 13.33, 6.67, 6.67];
 const FLIGHT_TILES: f32 = 6.0;
 /// How long the capital rises ahead of the airship (at least; the log stops there).
 const CAPITAL_SECS: f32 = 26.4;
-/// Seconds for Cid's health to drop a point (FFVI; estimated).
-const CID_SECS: f32 = 2.0;
 /// The tag the place's own sound plays under.
 pub const ENV_SE: i32 = -7000;
 fn pos_of(g: &mut Game, who: i32) -> (f32, f32) {
@@ -516,14 +523,14 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
         }
         // Flags in the map's set routes.
         "PutFlag" => {
-            let f = (i[0] as u8, i[1]);
+            let f = (route_set(i[0]), i[1]);
             if i[2] != 0 {
                 g.s.flags.insert(f);
             } else {
                 g.s.flags.remove(&f);
             }
         }
-        "AwaitFlag" if g.s.flag(i[0] as u8, i[1]) != (i[2] != 0) => {
+        "AwaitFlag" if g.s.flag(route_set(i[0]), i[1]) != (i[2] != 0) => {
             p.pc -= 1;
             p.wait = 0.001;
         }
@@ -952,12 +959,12 @@ impl Game {
                     self.f.zoom_at = (r[3].clamp(0.0, 1.0), r[4].clamp(0.0, 1.0));
                 }
                 "SetTimer" => {
-                    self.f.timer = Some((r[0], op.s[0].clone()));
-                    (self.f.timer_hidden, self.f.timer_held) = (i[0] == 1, false);
+                    self.s.timer = Some((r[0], op.s[0].clone()));
+                    (self.s.timer_hidden, self.s.timer_held) = (i[0] == 1, false);
                     // Stands still in fights; runs on in scenes.
-                    self.f.timer_ways = (i[1] == 1, i[3] == 1);
+                    self.s.timer_ways = (i[1] == 1, i[3] == 1);
                 }
-                "FinishTimer" | "ResetTimer" => self.f.timer = None,
+                "FinishTimer" | "ResetTimer" => self.s.timer = None,
                 "InvalidateTelepo" => self.s.telepo.clear(),
                 "Wait" => self.wait(r[0] / self.f.brisk.max(1.0)),
                 // Someone set walking a route of the map's: who, which, and
@@ -1986,12 +1993,12 @@ impl Game {
         }
         match name {
             "MapEntryRoofControl" => self.f.show_roof = None,
-            "タイマー一時停止" => self.f.timer_held = true,
+            "タイマー一時停止" => self.s.timer_held = true,
             // "Change script on time-out" (no numbers): the countdown's own
             // script takes over once it reaches zero, which the field
             // already does each frame, in battle too.
             "時間切れでスクリプト変更" => {}
-            "タイマー一時停止解除" => self.f.timer_held = false,
+            "タイマー一時停止解除" => self.s.timer_held = false,
             "モノクロフィルターかける" => self.f.mono = true,
             "モノクロフィルターはずす" => self.f.mono = false,
             "荒れた海" => self.f.rough = true,
@@ -2119,19 +2126,29 @@ impl Game {
                 let left = self.f.cam_mv.as_ref().map_or(0.0, |m| m.left * m.secs);
                 self.wait(left);
             }
-            // Cid's health on the island is ScenarioVariable 2 (the care
-            // script feeds him fish: +32, +12, -8, -32; 29 or less and he
-            // dies, over 255 and he is well).  The clock that wears it down
-            // is in the game's code: one point every CID_SECS (estimated).
-            "シドタイマー：再開" => self.s.cid_on = true,
-            "シドタイマー：一時停止" => self.s.cid_on = false,
-            "シドタイマー：HPチェック" | "シドタイマー：タイマーチェック" => {
-                let lost = (self.s.cid_secs / CID_SECS) as i32;
-                self.s.cid_secs -= lost as f32 * CID_SECS;
+            // Cid's health on the island (ScenarioVariable 2): the seconds
+            // left on the timer. The care script feeds him fish between the
+            // two checks; 29 or less and he dies, over 255 and he is well.
+            // Away on the world map the clock stands still.
+            // (Current.CheckHpAtCidTimer, CheckTimerAtCidTimer, ...)
+            "シドタイマー：HPチェック" | "シドタイマー：一時停止" => {
+                let left = self.s.timer.as_ref().map_or(0, |t| t.0 as i32);
                 if self.s.svars.len() < 3 {
                     self.s.svars.resize(3, 0);
                 }
-                self.s.svars[2] = (self.s.svars[2] - lost).max(0);
+                self.s.svars[2] = left;
+                if name.ends_with("停止") {
+                    self.s.timer = None;
+                }
+            }
+            "シドタイマー：タイマーチェック" | "シドタイマー：再開" => {
+                let left = self.s.svars.get(2).copied().unwrap_or(0);
+                if (30..=255).contains(&left) || name.ends_with("再開") && left != 0 {
+                    self.s.timer = Some((left as f32, String::new()));
+                    (self.s.timer_hidden, self.s.timer_held, self.s.timer_ways) = (true, false, (true, false));
+                } else if !name.ends_with("再開") {
+                    self.s.timer = None;
+                }
             }
             // Shadow's wait on the Floating Continent: the countdown itself
             // is the script's SetTimer; whether Shadow is waited for is told
@@ -2182,7 +2199,7 @@ impl Game {
             "一定時間後メッセージ消去" => self.f.msg_left = 0.45 + 0.24 * 4.0,
             // The cliff flashes with the ground, which the tile colour does.
             n if n.starts_with("ラストバトルの崖カラー変更") => {}
-            "タイマー表示" => self.f.timer_hidden = false,
+            "タイマー表示" => self.s.timer_hidden = false,
             n if n.contains("遠景") && (n.ends_with("のみ表示") || n.ends_with("遠景４スクロール")) => {
                 self.f.far_hidden = false;
                 self.f.far_only = "１２３４".chars().position(|c| n.contains(c)).map(|i| i as u8 + 1);

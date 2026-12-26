@@ -768,10 +768,15 @@ pub struct State {
     pub slots: Vec<(Vec<i32>, Option<Place>)>,
     /// Which of them is being played (1, 2 or 3); 0 with one party.
     pub slot: usize,
-    /// FFVI's Cid on the island: seconds gone by since his health was last
-    /// counted down, and whether that clock runs (シドタイマー).
-    pub cid_secs: f32,
-    pub cid_on: bool,
+    /// A countdown some scenes run: seconds left and the script to play at zero.
+    /// It goes on from map to map and is kept in a save, as in the original.
+    pub timer: Option<(f32, String)>,
+    /// The countdown runs unseen (FFVI's short ones, SetTimer i0 1).
+    pub timer_hidden: bool,
+    /// The countdown holds still ("pause the timer", during scenes).
+    pub timer_held: bool,
+    /// It stands still in fights; it runs on in scenes (SetTimer).
+    pub timer_ways: (bool, bool),
     /// FFV: the jobs the crystals have given (the Freelancer is always
     /// there), and the spells the party knows.
     pub jobs: BTreeSet<i32>,
@@ -878,8 +883,10 @@ impl State {
             hangs: None,
             airship_hidden: false,
             gps: 0,
-            cid_secs: 0.0,
-            cid_on: false,
+            timer: None,
+            timer_hidden: false,
+            timer_held: false,
+            timer_ways: (false, false),
             jobs: BTreeSet::new(),
             magic: BTreeSet::new(),
             caught: 0,

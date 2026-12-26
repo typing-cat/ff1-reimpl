@@ -415,7 +415,7 @@ impl Robot {
         });
         let Some((aim, d, path, look)) = best else {
             // (a timer brings what comes next, as the air force's attacks)
-            if g.f.timer.as_ref().is_some_and(|t| !t.1.is_empty()) {
+            if g.s.timer.as_ref().is_some_and(|t| !t.1.is_empty()) {
                 return true;
             }
             let near: Vec<String> = g.f.ents.iter().filter(|e| e.id > -1000 && e.alpha_to > 0.0 && (e.x - g.s.at.x as f32).abs() + (e.y - g.s.at.y as f32).abs() <= 1.5).map(|e| format!("{} kind {} layer {} solid {}", e.id, e.obj.kind(), e.layer, e.solid)).collect();
@@ -634,7 +634,7 @@ impl Driver for Robot {
             return true;
         }
         // Something will happen if one only stays (the esper on Narshe's cliff).
-        if g.f.timer.as_ref().is_some_and(|t| t.0 <= 6.0) {
+        if g.s.timer.as_ref().is_some_and(|t| t.0 <= 6.0) {
             return true;
         }
         if !self.choose(g) {

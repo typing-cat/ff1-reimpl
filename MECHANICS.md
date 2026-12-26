@@ -780,7 +780,7 @@ See `docs/ff6/BATTLE.md`.
 - **Casting time.** `ability_wait` × 0.1 s (estimated).
 - **Desperation attacks.** 1 in 16 when Attacking below 1/8 HP, once a battle.
 - **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. The Slot reels turn a symbol every 0.09 s. All of these are estimated.
-- **Scenes.** The dizzy sway, Cid's health (a point every 2 s), the ride times and the staff roll's pace are estimated (see mechanics.json).
+- **Scenes.** The dizzy sway, the ride times and the staff roll's pace are estimated (see mechanics.json).
 
 
 
@@ -1161,6 +1161,14 @@ Read from FFVI's program (`External.*`), whose engine all six share.
   1 = runs on during scenes.
 - `PlayBGM`: a fifth number over 0 starts the tune again even if it is playing. It
   is the place to start from (72.8 s once), which ours doesn't seek.
+- `SetTimer` i0 1: unseen; i1 1: stands still in fights; i3 1: runs on in scenes. A running countdown is kept in the save.
+- Cid on the island (FFVI): his health is the seconds left on such a timer, 120 at first. Each visit reads it, adds the fish
+  eaten since (+32, +12, -8, -32) and starts it again: 29 or less he dies, over 255 he is well. It stands still in fights and
+  on the world map.
+- The airships' wheel (FFVI): the first flight sets TreasureFlag4 135 (Blackjack) or 136 (Falcon). Without it the wheel puts
+  the ship at 22,93; with it the ship stays where it waits, and from ScenarioFlag2 28 on the wheel offers the Floating Continent,
+  for a party of three.
+- A route's flag instructions (types 9 and 10) count the sets from 0: category 2 is ScenarioFlag3.
 - `LoseVehicle`: the vehicle is gone. FFVI's airships and all chocobos only so far.
 
 What monsters are born with (`monster.initial_condition`) is one condition in FFI
