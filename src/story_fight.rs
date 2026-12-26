@@ -58,6 +58,8 @@ pub struct Play {
     began: Vec<Option<(f32, f32)>>,
     done: Vec<bool>,
     target: Option<usize>,
+    /// 1, or -1 for one who faces the other way: the moves are mirrored.
+    way: f32,
 }
 impl Play {
     fn busy(&self) -> bool {
@@ -231,6 +233,10 @@ impl Battle {
             t += g.dt;
         }
     }
+    /// Whether any of these is still moved by an effect.
+    pub(super) fn plays_on(&self, who: &[(usize, i32)]) -> bool {
+        self.story.plays.iter().any(|p| p.busy() && who.iter().any(|w| w.0 == p.who))
+    }
     /// Someone the script names, fallen or not: a character by its number,
     /// a monster by its place.
     fn named(&self, g: &Game, side: i32, who: i32) -> Option<usize> {
@@ -254,7 +260,7 @@ impl Battle {
         let n = deeds.len();
         // The newest has the say over the same one's looks.
         self.story.plays.retain(|p| p.who != who || p.show.is_some());
-        self.story.plays.push(Play { who, show: Some(show), t: 0.0, deeds, began: vec![None; n], done: vec![false; n], target });
+        self.story.plays.push(Play { who, show: Some(show), t: 0.0, deeds, began: vec![None; n], done: vec![false; n], target, way: self.units[who].way() });
     }
     /// A pose or a little act of `BattleAnimatorBase`'s, by its number.  The
     /// times are `estimated` but the laugh's (0.15 s a picture, as in
@@ -276,7 +282,7 @@ impl Battle {
         let deeds: Vec<Deed> = steps.into_iter().map(|(t, m)| Deed::pose(t, m)).collect();
         let n = deeds.len();
         self.story.plays.retain(|p| p.who != who || p.show.is_some());
-        self.story.plays.push(Play { who, show: None, t: 0.0, deeds, began: vec![None; n], done: vec![false; n], target: None });
+        self.story.plays.push(Play { who, show: None, t: 0.0, deeds, began: vec![None; n], done: vec![false; n], target: None, way: 1.0 });
     }
     /// Moves the scene's effects on.
     pub(super) fn play_story(&mut self, dt: f32) {
@@ -327,7 +333,7 @@ impl Battle {
                             3 => self.story.home.get(p.who).map_or(start, |h| (h.0 as f32 - fx::MIDDLE.0, fx::MIDDLE.1 - h.1 as f32)),
                             _ => start,
                         };
-                        (q.0 + add[0], q.1 + add[1])
+                        (q.0 + add[0] * p.way, q.1 + add[1])
                     };
                     let (a, b) = (place(go.from, go.a, go.a2), place(go.to, go.b, go.b2));
                     let k = if d.time > 0.0 { ((p.t - d.delay) / d.time).min(1.0) } else { 1.0 };

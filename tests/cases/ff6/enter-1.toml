@@ -1,0 +1,18 @@
+system = "battle layout"
+about = "How each hero comes into a fight, stands, strikes and wins"
+at = [21, 1]
+party = "1:20 2:20 3:20 4:20"
+checks = []
+open = ["picture"]
+steps = """
+log on
+battle 26
+until command 40
+wait 0.5
+shot rest
+press action
+wait 0.3
+press action
+wait 2.5
+log off
+"""

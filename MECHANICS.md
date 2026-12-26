@@ -1129,6 +1129,38 @@ Blows from behind (× 1.5) are written in the original but nothing found there s
 - Foes pay MP for their moves. Without enough the move becomes the gesture of
   `change_ability_for_mp_shortage_list`, or nothing.
 
+## How FFVI's heroes move (`FF6BattlePlayerAnimatorBase`, logs of `tests/cases/ff6/enter-*`, `strike-*`, `cast-step`, 2026-12-26; `six_poses.rs`)
+
+- **Coming in:** Terra and Leo walk in from the side in 0.47 s (WalkL_00, 01, 02, 01, 0.1 s each). The others then
+  make an entrance of their own, all at once: effects 1000 (Locke) to 1012 (Umaro) of `battle_effect_asset`; Umaro has
+  1040 in a back attack or mirrored in a side attack, 1038/1039 in a pincer. Who rides the armour walks.
+- **Standing:** Idle_00; weak or ill Dying_00, defending Ready_00. An order given shows until it is carried out: a blow
+  Ready_00, a spell SkillReady_00/01 by turns, 0.2 s each. Nobody steps forward while orders are taken.
+- **A spell:** 16 dots forward of the front row's place, arms up (Win_00) all through, back before the damage shows.
+- **A blow:** 24 dots at the foe from where one stands, 8 high, in 0.125 s, and back the same way; the damage shows
+  1.05 s after the hit began. In between it goes by the weapon's `motion_type`:
+
+  | Motion | Weapons | What happens |
+  |---|---|---|
+  | 1 | claw-like 67–69, 83, 84 | no hop: raised 0.1 s, struck 0.1 s |
+  | 2 | most | the hit begins with the hop, the weapon shows only during it, 0.54 s there |
+  | 3 | spears | thrust on landing, 0.3 s |
+  | 4 | 71, 74 | thrown at 300 dots a second, turning a quarter each 0.05 s, and back |
+  | 5, 6 | 79–82 | three pieces 0.033 s apart; 5 spins for 0.5 s first |
+  | 7 | bare fists | left and right by turns, 0.05 s each, for 1 s |
+  | 8 | rods | held up on landing, 0.6 s |
+  | 9 | 73, 78 | flies by its own effect, 1 s |
+
+- `equipment_asset_posture` says where the weapon is held (from the hero's foot), how it is turned and by which corner
+  (`position_type` 9 lower left, 3 lower right; 2 `estimated`). The arc it leaves is chosen by weapon in the
+  original's code (`WeaponsTrailEffect`).
+- Two weapons and the Master's Scroll make **one** hop with all blows. Ours still adds the damage up into one number.
+- **Being hit:** Damage_00 from the hit until the damage shows, about 0.95 s, 2 dots back for the first 0.07 s. No
+  flicker and no count of hits.
+- **Victory:** once round on the spot in 0.3 s, then Win_00 and WalkL_01, 0.4 s each.
+- Monsters are listed by kind: the four Tentacles, which share a name, have a line each.
+- FFI–FFV: heroes run in with RightAttack_01 and Default_00 by turns, 0.19 s each.
+
 ## Time in FFVI's fights, read from the original (`BattleProgressATBFF6`, 2026-12-25; `six_time.rs`)
 
 - A gauge gains 5.4545 × ((agility − weight of the gear)/21 + 1) × speed % a second,

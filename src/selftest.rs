@@ -461,6 +461,14 @@ impl Driver for Tour {
             }
             // FFVI: the leader wears relic N (armor id) in the first relic
             // place; learns ability N; monster N counts as beaten (Rage).
+            // The first member holds this weapon (its row), in hand 0 or 1.
+            "wield" => {
+                let t = g.d.t("content");
+                let id = t.ids.iter().copied().find(|&i| t.i(i, "type_id") == 2 && t.i(i, "type_value") == n(1)).unwrap_or(0);
+                if let Some(c) = g.s.party.first_mut() {
+                    c.gear[if a(2) == "1" { 1 } else { 0 }] = id;
+                }
+            }
             "relic" => {
                 let t = g.d.t("content");
                 let id = t.ids.iter().copied().find(|&i| t.i(i, "type_id") == 3 && t.i(i, "type_value") == n(1)).unwrap_or(0);

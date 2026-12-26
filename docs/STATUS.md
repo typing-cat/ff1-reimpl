@@ -15,7 +15,7 @@ Closed = every item runs, every kind has a measured rule, its cases pass.
 | 2 | Story progress | open | open | open | open | open | open |
 | 3 | Field sprites | open; armor and walking measured | open | open | open | open | open |
 | 4 | Maps | open | open | open | open | open | open |
-| 5 | Battle layout | open; places measured | open | open | open | open | open |
+| 5 | Battle layout | open; places, entrances and strikes measured | open | open | open | open | open |
 | 6 | Monster scripts | open | open | open | open | open | open |
 | 7 | Battle effects | open; Magitek beam measured | open | open | open | open | open |
 | 8 | Battle rules | open | open | open | open | open | open |
@@ -146,8 +146,10 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   sets. The Phoenix Cave's solution for two parties is kept as `tests/tours/ff6/phoenix-cave.txt`.
 - The robot plays from the opening through Zozo and the opera; from Zozo through the opera, Vector
   and the Magitek factory to the meeting at Narshe; and from there (set state, Terra fetched aboard
-  the airship) through the Sealed Gate and the banquet (2026-12-26). One run from the opening to
-  the end is still to come.
+  the airship) through the Sealed Gate and the banquet (2026-12-26). Two runs from the opening itself,
+  with nothing set, have reached the Floating Continent, where the robot took the way back aboard over
+  and over; it now declines, and from a set state goes on into the World of Ruin. One run from the
+  opening to the end is still to come.
 - Fixed there, 2026-12-26: the three-party screen could leave the last party empty.
 - Fixed there, 2026-12-26 (found by a review): a save loaded on Cid's island let him die, or gave him his
   health back; Deathgaze went missing after boarding the Falcon on the ground. Open: a save from before
@@ -219,7 +221,7 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   Sap, poison, Doom, Reflect, Image, Invisible, Berserk, Zombie and Confuse do what they should, last
   as long as they should and undo each other. Each was tried in a fight of ours; of the original
   only the running gauges were watched. Reraise is in. Since 2026-12-26 also the five speeds, Active and
-  Wait, the odds and places of back, pincer and side attacks, and foes' MP. Open: an imp monster's sure critical, foes using Rippler, and the
+  Wait, the odds and places of back, pincer and side attacks, and foes' MP. Open: whether the menu changes for an imp (the field doesn't: only `SetKappaCharacter` in the menu knows it), several blows' numbers one by one, Runic's own list of blades (ours: swords, knightswords, katanas, `estimated`), an imp monster's sure critical, foes using Rippler, and the
   same rules for V.
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
   whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,

@@ -471,8 +471,7 @@ impl Robot {
         }
         // (not out of the Phoenix Cave or Kefka's Tower, back to the airship)
         let out = |n: i32| g.f.ents.iter().find(|e| tag(e) == n).is_some_and(|e| matches!(g.d.s("script", e.obj.i("script_id"), "script_name"), "sc_e_0793" | "sc_e_1098" | "sc_e_1099" | "sc_e_1100"));
-        // (nor off the Floating Continent, back aboard)
-        let asks = |n: i32| g.d.game == 6 && matches!(g.d.s("script", n, "script_name"), "sc_e_0831" | "sc_e_0567");
+        let asks = |n: i32| g.d.game == 6 && g.d.s("script", n, "script_name") == "sc_e_0831";
         aims.retain(|a| !matches!(a.0, Aim::Act(n) if out(n)) && !matches!(a.0, Aim::Event(n) if asks(n)));
         self.doors.entry(map).or_default().extend(aims.iter().filter_map(|a| if let Aim::Exit(m, p) = a.0 { Some((m, p)) } else { None }));
         let leads: HashMap<Aim, (bool, bool, bool)> = aims
@@ -658,7 +657,8 @@ impl Driver for Robot {
                     Some((k, a)) if *k == q => *a,
                     _ => {
                         let times = *self.asked.entry(q.clone()).and_modify(|c| *c += 1).or_insert(0);
-                        let a = if times < n { times } else { self.rng.range(0, n as i32 - 1) as usize };
+                        // (off the Floating Continent, back aboard: no)
+                        let a = if g.d.game == 6 && q.starts_with("sc_e_0567 ") { 1 } else if times < n { times } else { self.rng.range(0, n as i32 - 1) as usize };
                         println!("[{}]     answers {} of {n} at {q}", g.frame, a + 1);
                         self.reply = Some((q, a));
                         if let Some(k) = self.last.filter(|_| times + 1 < n) {

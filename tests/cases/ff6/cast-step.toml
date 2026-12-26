@@ -1,0 +1,23 @@
+system = "battle layout"
+about = "How a hero casts (Terra's first spell: a step, not a hop)"
+at = [21, 1]
+party = "1:20"
+checks = []
+open = ["picture"]
+steps = """
+battle 26
+until command 40
+wait 0.3
+log on
+press down
+wait 0.2
+press action
+wait 0.5
+press action
+wait 0.3
+press action
+wait 0.6
+shot strike
+wait 9
+log off
+"""

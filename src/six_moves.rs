@@ -29,7 +29,7 @@ pub(super) fn hits(d: &Data, rng: &mut crate::rng::Rng, t: &Unit, ab: i32) -> bo
 
 impl Battle {
     /// The weapons in a hero's hands: their rows.
-    fn six_arms(&self, g: &Game, i: usize) -> Vec<i32> {
+    pub(super) fn six_arms(&self, g: &Game, i: usize) -> Vec<i32> {
         let Some(h) = self.units[i].hero else { return vec![] };
         g.s.party[h].gear[..2].iter().filter_map(|&c| if let Kind::Weapon(w) = g.d.kind(c) { Some(w) } else { None }).collect()
     }

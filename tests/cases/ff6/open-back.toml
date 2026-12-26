@@ -1,0 +1,17 @@
+system = "battle layout"
+about = "A back attack: where everyone stands and faces (the formation allows no other opening)"
+at = [21, 1]
+party = "1:20 5:20 6:20 7:20"
+checks = ["foes", "party"]
+open = ["picture"]
+steps = """
+log on
+battle 35
+until command 40
+wait 0.5
+shot places
+press action
+wait 0.5
+shot aim
+log off
+"""

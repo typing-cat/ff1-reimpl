@@ -1,0 +1,19 @@
+system = "battle layout"
+about = "How a hero strikes: the step, the hop, the weapon, the way back (Sabin's claws or fists)"
+at = [21, 1]
+party = "6:20"
+checks = []
+open = ["picture"]
+steps = """
+battle 26
+until command 40
+wait 0.3
+log on
+press action
+wait 0.2
+press action
+wait 0.6
+shot strike
+wait 9
+log off
+"""
