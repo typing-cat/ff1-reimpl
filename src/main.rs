@@ -7,11 +7,13 @@ mod battle;
 mod bird;
 mod coliseum;
 mod collection;
+mod compass;
 mod crew;
 mod data;
 mod defeat;
 mod extract;
 mod extract_fx;
+mod extract_opera;
 mod field;
 mod flight;
 mod flight_paths;
@@ -36,6 +38,7 @@ mod selftest;
 mod title;
 mod trace;
 mod shop;
+mod six_opera;
 mod ui;
 mod unity;
 mod water;
@@ -296,6 +299,15 @@ fn main() {
         let own = games::own_dir(&gamedata, *n);
         if pick.is_none_or(|k| k == *n) && extract::is_ready(&own) && !extract::extras_ready(&own) {
             if let Err(e) = extract::run_extras(g, &gamedata) {
+                eprintln!("{e}");
+            }
+        }
+    }
+    // FFVI's opera, likewise.
+    for (n, g) in found.iter().filter(|f| f.0 == 6) {
+        let own = games::own_dir(&gamedata, *n);
+        if pick.is_none_or(|k| k == *n) && extract::is_ready(&own) && !extract::opera_ready(&own) {
+            if let Err(e) = extract::run_opera(g, &gamedata) {
                 eprintln!("{e}");
             }
         }

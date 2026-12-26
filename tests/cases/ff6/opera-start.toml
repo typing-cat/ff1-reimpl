@@ -1,0 +1,55 @@
+system = "scene scripts"
+about  = "The opera, first act: the hall, the overture, Draco"
+at     = [21, 1]
+party  = "7:20 2:20"
+checks = []
+open   = ["picture"]
+steps  = """
+goto 576 1
+wait 2
+script sc_e_0315_3
+wait 3.00
+shot t003
+wait 6.00
+shot t009
+wait 6.00
+shot t015
+wait 6.00
+shot t021
+wait 6.00
+shot t027
+wait 6.00
+shot t033
+wait 6.00
+shot t039
+wait 6.00
+shot t045
+wait 6.00
+shot t051
+wait 6.00
+shot t057
+wait 6.00
+shot t063
+wait 6.00
+shot t069
+wait 6.00
+shot t075
+wait 6.00
+shot t081
+wait 6.00
+shot t087
+wait 6.00
+shot t093
+wait 6.00
+shot t099
+wait 6.00
+shot t105
+wait 6.00
+shot t111
+wait 6.00
+shot t117
+wait 6.00
+shot t123
+wait 6.00
+shot t129
+"""

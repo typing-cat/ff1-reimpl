@@ -111,13 +111,19 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   keyword question (`NbrAsk`, `NbrSelect`: 63 scenes) and paying at inns.
 - VI: many of the scenes that don't end stop because nothing led up to them.
   Set their flags first (`tools/scene.py`), then count again.
-- **VI: the opera's performance isn't shown** (`オペラシステム開始`, `オペラアセット再生開始`: the original's
-  `OperaController`): no singing, no choosing of the lines, no dance. Ours goes on as if it had
-  gone well.
+- VI: the opera is performed (`six_opera.rs`; its stage is imported by `extract_opera.rs`): the four
+  acts with their camera, cast, songs, texts and questions, a mistake and its end. Set beside the original
+  (`tests/cases/ff6/opera*.toml`). Still missing: the light (torches, spotlights, dark halls; the audience is
+  too pink), flames and stars, and Ultros hangs in the ballroom too early.
 - VI: Mog's puppet swap in the opera and where split parties are placed are
   fixed code in the original. See `ff6/AUDIT.md`.
 
 **2 Story progress**
+- VI, 2026-12-25: from Vector on (`upto 183`) through the Magitek factory, the escape, Zozo, Narshe,
+  the Cave to the Sealed Gate, the gate, the banquet, Thamasa and on to the Floating Continent's flags
+  (217 to 229, 255). Next: what comes after 229.
+- Fixed there: the Cave to the Sealed Gate couldn't be crossed. Its floor never moved, and tiles held
+  part of the way through their change (`CueAnim` 0.5; 27 maps of IV, V and VI) showed their last picture.
 - `FF1_STORY` plays the story by itself (tools/README.md). VI, 2026-12-25: from the opening to
   scenario flag 90 with nobody's help: Narshe, Figaro and its dive, Mt. Kolts, the raft, Terra's way
   through the light mine, Locke's through South Figaro, and into Sabin's. Started at the Imperial
@@ -193,7 +199,7 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   gauges at the original's pace, running on while moves are shown; Haste, Slow, Stop, Sleep, Regen,
   Sap, poison, Doom, Reflect, Image, Invisible, Berserk, Zombie and Confuse do what they should, last
   as long as they should and undo each other. Each was tried in a fight of ours; of the original
-  only the running gauges were watched. Open: Reraise, pincer starts, the five battle speeds (ours: three),
+  only the running gauges were watched. Reraise is in. Open: pincer starts, the five battle speeds (ours: three),
   time running on the first command list, an imp monster's sure critical, foes using Rippler, and the
   same rules for V.
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a

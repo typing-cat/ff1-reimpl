@@ -203,6 +203,9 @@ pub enum Cover {
     Mixed,
 }
 
+/// See `field::Regions::ms`.
+pub const HELD: i32 = -100;
+
 pub struct Map {
     pub id: i32,
     pub dir: PathBuf,
@@ -905,11 +908,25 @@ impl Map {
             return Some(a.frames[usize::from(p != 0 && p == self.reveal.load(std::sync::atomic::Ordering::Relaxed))].0);
         }
         let since = open(tx, ty);
-        if a.frames[0].1 <= 1 {
+        if a.frames[0].1 <= 1 && since > HELD {
             return Some(a.frames[usize::from(since > 0)].0);
         }
+        if since <= HELD {
+            // On the border of two pictures the earlier one shows
+            // (`MapTileUVData.GetCurrentTileId`).
+            let at = (HELD - since) as u64 * a.total as u64;
+            let mut end = 0;
+            let f = a.frames.iter().find(|f| {
+                end += f.1 as u64 * 1_000_000;
+                at <= end
+            });
+            return f.or(a.frames.last()).map(|f| f.0);
+        }
         // Ground tied to an event changes once and stays; the rest loops.
-        let mut k = if since >= 0 { (since as u32).min(a.total - 1) } else { ms % a.total };
+        let mut k = match since {
+            0.. => (since as u32).min(a.total - 1),
+            _ => ms % a.total,
+        };
         for f in &a.frames {
             if k < f.1 {
                 return Some(f.0);

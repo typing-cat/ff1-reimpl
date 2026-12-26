@@ -341,6 +341,39 @@ fn extras(x: &mut Ex) -> Result<(), String> {
     }
     x.save("battle/done.txt", EXTRAS.as_bytes())
 }
+/// FFVI's opera; the other games have none.
+pub fn opera_ready(out: &Path) -> bool {
+    std::fs::read_to_string(out.join("opera/done.txt")).is_ok_and(|s| s.trim() == OPERA)
+}
+/// 2: with the prompts' signs and the fades.
+const OPERA: &str = "2";
+pub fn run_opera(game: &Path, gamedata: &Path) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let mut x = begin(n, &dir, gamedata, &out)?;
+    opera(&mut x)?;
+    keep_credits(&mut x)
+}
+fn opera(x: &mut Ex) -> Result<(), String> {
+    use crate::extract_opera::{Opera, BUNDLES, PARTS};
+    let mut all = Opera::new(BUNDLES.iter().map(|b| x.open(b)).collect::<Result<_, _>>()?);
+    for (id, name) in PARTS {
+        let t = all.part(name).map_err(|e| format!("opera {name}: {e}"))?;
+        x.save(&format!("opera/{id}.json"), t.as_bytes())?;
+    }
+    all.signs();
+    let mut rows = serde_json::Map::new();
+    for (file, row, dots) in all.pictures() {
+        write_png(&x.out.join(format!("opera/{file}.png")), dots)?;
+        rows.insert(file.to_string(), row.clone());
+    }
+    for b in BUNDLES {
+        x.credit(b, "scenes and pictures of the opera");
+    }
+    x.save("opera/pictures.json", Value::Object(rows).to_string().as_bytes())?;
+    x.save("opera/done.txt", OPERA.as_bytes())
+}
 pub fn roll_ready(out: &Path) -> bool {
     out.join("message/roll/done.txt").exists()
 }

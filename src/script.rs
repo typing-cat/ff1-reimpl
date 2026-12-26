@@ -551,6 +551,12 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
             if kind == 1 || kind == 7 {
                 // Doors, bridges and chests swing to their other picture.
                 let id = if kind == 1 { e.obj.region() } else { e.obj.i("link_object_id") };
+                g.f.cued.remove(&id);
+                if kind == 1 && !play && r[0] > 0.0 && r[0] < 1.0 {
+                    let part = if g.f.backward.contains(&id) { 1.0 - r[0] } else { r[0] };
+                    g.f.cued.insert(id, part);
+                    return;
+                }
                 if !play && r[0] <= 0.0 {
                     // Cued to its first picture: shut again (a reversed
                     // region's first picture is its toggled one).
@@ -2128,9 +2134,12 @@ impl Game {
             // is the script's SetTimer; whether Shadow is waited for is told
             // by the flags the scripts set, so nothing more is kept here.
             "シャドウタイマー設定" | "シャドウタイマー解除" => {}
-            // The opera: assets loaded and released, the stage NPCs swapped
-            // in (パペット入れ替え) and the singers' entrance party; the
-            // scenes themselves are ordinary scripts we play.
+            // The opera: the performance itself. Its part is given in the
+            // map's variable 7, which then tells whether it failed.
+            "オペラアセット再生開始" => {
+                let failed = self.opera(self.f.vars[7]);
+                self.f.vars[7] = i32::from(failed);
+            }
             n if n.starts_with("オペラ") => {}
             // FFVI: everyone's (or the reserve's) equipment back into the
             // bag, and the strongest put on everyone.
@@ -2316,6 +2325,15 @@ impl Game {
             "霧を非表示に" | "フェードアウト：霧" => self.show_near(1, false),
             n if n.starts_with("瓦礫の塔頂上近景変更") => self.show_near(1, !n.contains("消去")),
             n if n.starts_with("近景１") || n == "瓦礫の塔近景１スクロール" => {}
+            // Something of the map's that goes on by itself every few seconds:
+            // the floors that come and go in the Cave to the Sealed Gate, the
+            // doors of Owzer's mansion (`Current.SetGimmickTimer...`).
+            "ギミック開始：sc_e_0443" => self.f.start_gimmick("sc_e_0443_t", 3.0),
+            "ギミック開始：sc_e_0444" => self.f.start_gimmick("sc_e_0444_t", 3.0),
+            "ギミック開始：アウザーの館" => self.f.start_gimmick("sc_e_1063_t", 1.0),
+            "ギミック解除：sc_e_0443" => self.f.gimmicks.retain(|g| g.0 != "sc_e_0443_t"),
+            "ギミック解除：sc_e_0444" => self.f.gimmicks.retain(|g| g.0 != "sc_e_0444_t"),
+            "ギミック解除：アウザーの館" => self.f.gimmicks.retain(|g| g.0 != "sc_e_1063_t"),
             n if n.starts_with("光の道") || n.starts_with("ギミック") || n == "状態異常エフェクト" => {}
             "屋根(開く)" => {
                 self.f.show_roof = Some(false);

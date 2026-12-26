@@ -1111,6 +1111,7 @@ Blows from behind (× 1.5) are written in the original but nothing found there s
   **Zombie** (34): attacks anyone else, counts as undead and as fallen, can't
   fall. The original sets its HP to 0, ours to 1. A side of nothing but zombies has lost.
 - What stays through a fall: petrified, imp, zombie, Reraise and what scenes gave.
+- **Reraise** (602): whoever falls with it casts move 290 on themselves, once; the condition is then gone.
 
 ## FFVI's heroes with ways of their own, read from the original (2026-12-25)
 
@@ -1289,3 +1290,21 @@ Measured against the originals on FFVI maps 22-609, FFV 129-629, FFIII 15-60; co
 - Over whom or what OK would act on now stands a sign: "…" for talking, "!" for
   things, others for getting on and off (`map_common`'s icons, 17×15 dots), at
   the thing's `h_offset` and `v_offset`. FFI to FFV ignore the height for people.
+
+## Ground that changes with an event (all games), read from FFVI's code (2026-12-25)
+
+- A region's tiles (object type 1) carry an animation. `CueAnim` holds them at a part of it, 0 to 1:
+  the time is that part of all frames' milliseconds, and on the border of two frames the
+  earlier one shows (`FieldTileAnimRegionEntity.CueAnimation`, `MapTileUVData.GetCurrentTileId`). So 0.5 of four equal
+  frames is the second. 1 is the last.
+- `ギミック開始` starts something the map does by itself: the two halves of the floor in the Cave to the
+  Sealed Gate every 3 s (`sc_e_0443_t`, `sc_e_0444_t` play the same steps), Owzer's doors every 1 s (`sc_e_1063_t`).
+  Then the event that now lies under the party plays, once they stand still (`ExecFootScriptFromGimmmick`:
+  the floor is gone, they fall). Missing slabs block the way (invisible things of type 5).
+
+## The opera (FFVI), read and measured (2026-12-25; `six_opera.rs`)
+
+- Fourteen parts (100 to 103, 200 to 206, 300 to 302), each a stage of its own with a camera and cast moved by
+  animation curves. What lies nearer the camera covers the rest in the castle, elsewhere the layers' order counts.
+- Song texts: `<WAITnn>` waits nn (hexadecimal) quarter seconds, `<AUTO_P>` clears the page.
+- Three mistakes are forgiven (flags 160, 162, 163); the fourth ends it (`sc_e_0328_1`).

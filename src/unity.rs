@@ -574,6 +574,8 @@ impl Bundle {
         let (rw, rh) = ((s.rect[0] + s.rect[2]).ceil() as i64 - rx, (s.rect[1] + s.rect[3]).ceil() as i64 - ry);
         let (ox, oy) = (s.off[0].floor() as i64, s.off[1].floor() as i64);
         let rot = if s.settings & 1 != 0 { (s.settings >> 2) & 15 } else { 0 };
+        // Alone on its sheet: no neighbours to keep out.
+        let alone = rw as usize + 2 >= t.w && rh as usize + 2 >= t.h;
         for y in 0..rh {
             for x in 0..rw {
                 // sheet coordinates count from the bottom
@@ -589,7 +591,7 @@ impl Bundle {
                     continue;
                 }
                 // tightly packed sheets put neighbours inside the box: keep only what the mesh covers
-                if !s.tris.is_empty() && !s.tris.iter().any(|t| inside(t, (ox + x) as f32 + 0.5, (oy + y) as f32 + 0.5)) {
+                if !alone && !s.tris.is_empty() && !s.tris.iter().any(|t| inside(t, (ox + x) as f32 + 0.5, (oy + y) as f32 + 0.5)) {
                     continue;
                 }
                 let (a, b) = ((ty as usize * t.w + tx as usize) * 4, (dy as usize * w + dx as usize) * 4);

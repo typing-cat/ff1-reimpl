@@ -312,6 +312,9 @@ pub struct Field {
     pub backward: HashSet<i32>,
     /// When an area began to change, if it was seen doing so.
     pub opened_at: HashMap<i32, f32>,
+    /// Regions held part of the way through their animation (`CueAnim` 0.5:
+    /// the floors that come and go in the Cave to the Sealed Gate).
+    pub cued: HashMap<i32, f32>,
     pub show_roof: Option<bool>,
     pub roof: f32,
     pub vars: [i32; 32],
@@ -333,6 +336,9 @@ pub struct Field {
     pub timer_held: bool,
     /// It stands still in fights; it runs on in scenes (SetTimer).
     pub timer_ways: (bool, bool),
+    /// What the map does by itself every few seconds: script, seconds left,
+    /// seconds in all.
+    pub gimmicks: Vec<(&'static str, f32, f32)>,
     pub picked: i32,
     pub blanks: Blanks,
     pub title: Option<(String, f32)>,
@@ -533,7 +539,43 @@ pub fn gw() -> i32 {
     crate::game::W
 }
 
+/// The places on a map whose tiles change with an event: doors, bridges,
+/// floors that come and go.
+struct Regions<'a> {
+    of: &'a HashMap<(i32, i32), i32>,
+    open: &'a HashSet<i32>,
+    backward: &'a HashSet<i32>,
+    opened_at: &'a HashMap<i32, f32>,
+    cued: &'a HashMap<i32, f32>,
+    now: f32,
+}
+impl Regions<'_> {
+    /// How far the tile at `p` is into its animation: milliseconds, `HELD`
+    /// and below for the part of the whole it is held at, -1 for no region.
+    fn ms(&self, p: (i32, i32)) -> i32 {
+        let Some(r) = self.of.get(&p) else { return -1 };
+        if let Some(part) = self.cued.get(r) {
+            return crate::map::HELD - (part * 1_000_000.0).round() as i32;
+        }
+        let back = self.backward.contains(r);
+        if self.open.contains(r) == back {
+            0
+        } else if back {
+            1_000_000
+        } else {
+            self.opened_at.get(r).map_or(1_000_000, |t| ((self.now - t) * 1000.0) as i32 + 1)
+        }
+    }
+}
 impl Field {
+    fn regions(&self, now: f32) -> Regions<'_> {
+        Regions { of: &self.region_of, open: &self.open, backward: &self.backward, opened_at: &self.opened_at, cued: &self.cued, now }
+    }
+    pub fn start_gimmick(&mut self, script: &'static str, secs: f32) {
+        if !self.gimmicks.iter().any(|g| g.0 == script) {
+            self.gimmicks.push((script, secs, secs));
+        }
+    }
     pub fn ent(&mut self, id: i32) -> Option<&mut Ent> {
         if id < -1000 {
             return self.men.get_mut((-1001 - id) as usize);
@@ -1425,13 +1467,8 @@ impl Game {
             let k = (self.time * 40.0).sin() * self.f.shake.0;
             if self.f.shake.1 > 0.0 { at.0 += k } else { at.1 += k }
         }
-        let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
-        let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
-            None => -1,
-            Some(r) if open_set.contains(r) == backward.contains(r) => 0,
-            Some(r) if backward.contains(r) => 1_000_000,
-            Some(r) => began.get(r).map_or(1_000_000, |t| ((now - t) * 1000.0) as i32 + 1),
-        };
+        let regions = self.f.regions(self.time);
+        let open = |x: i32, y: i32| m.norm(x, y).map_or(-1, |p| regions.ms(p));
         lens.paint(&mut lo, m, self.f.sky.as_deref(), at, ms, self.time, self.f.rough, &open);
         if self.f.looks[1].0 > 0.0 || self.f.sepia {
             let plain = lo.px.clone();
@@ -1604,13 +1641,8 @@ impl Game {
         let mut lo = std::mem::replace(&mut self.lo, gfx::Img::new(0, 0));
         let view = if self.f.march { crate::bird::View::march() } else { crate::bird::View::new(self.f.tilt) };
         // Changing grounds (the mountain opened to the underworld) as on the flat map.
-        let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
-        let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
-            None => -1,
-            Some(r) if open_set.contains(r) == backward.contains(r) => 0,
-            Some(r) if backward.contains(r) => 1_000_000,
-            Some(r) => began.get(r).map_or(1_000_000, |t| ((now - t) * 1000.0) as i32 + 1),
-        };
+        let regions = self.f.regions(self.time);
+        let open = |x: i32, y: i32| m.norm(x, y).map_or(-1, |p| regions.ms(p));
         crate::bird::paint(&mut lo, &view, m, self.f.sky.as_deref(), at, ms, self.time, self.f.rough, &open);
         // Tilting down, flyers come down to the ground and to their size on the flat map.
         let low = 1.0 - view.tilt();
@@ -1813,13 +1845,8 @@ impl Game {
         self.reveal_passage(&m);
         let (hidden, only) = (self.f.far_hidden, self.f.far_only);
         m.draw_far(&mut lo, cx, cy, self.time, self.f.rough, self.f.far_shift, &|p| !hidden && only.map_or(p.on, |n| n == p.n));
-        let (open_set, regions, backward, began, now) = (&self.f.open, &self.f.region_of, &self.f.backward, &self.f.opened_at, self.time);
-        let open = |x: i32, y: i32| match m.norm(x, y).and_then(|p| regions.get(&p)) {
-            None => -1,
-            Some(r) if open_set.contains(r) == backward.contains(r) => 0,
-            Some(r) if backward.contains(r) => 1_000_000,
-            Some(r) => began.get(r).map_or(1_000_000, |t| ((now - t) * 1000.0) as i32 + 1),
-        };
+        let regions = self.f.regions(self.time);
+        let open = |x: i32, y: i32| m.norm(x, y).map_or(-1, |p| regions.ms(p));
         let wash = self.f.wash;
         let toned = if self.f.sepia { 1.0 } else { self.f.looks[1].0 };
         if toned > 0.0 {
@@ -2603,8 +2630,19 @@ impl Game {
                     }
                 }
             }
+            for g in &mut self.f.gimmicks {
+                g.1 -= self.dt;
+            }
             if self.f.men[0].mv.is_some() {
                 continue;
+            }
+            if let Some(g) = self.f.gimmicks.iter_mut().find(|g| g.1 <= 0.0) {
+                g.1 += g.2;
+                let name = g.0;
+                match self.gimmick(name) {
+                    Flow::Go => continue,
+                    f => return f,
+                }
             }
             if let Some((script, whom)) = self.f.met.take() {
                 self.f.vars[0] = whom;
@@ -2897,6 +2935,27 @@ impl Game {
     }
 
     /// Everything that can happen after a finished step.
+    /// Plays what the map does by itself, and then whatever now lies under the
+    /// party (`Current.ExecFootScriptFromGimmmick`: the floor is gone).
+    fn gimmick(&mut self, name: &str) -> crate::script::Flow {
+        let map = self.s.at.map;
+        let timer = self.f.timer.take();
+        // (its script would set a timer for its next turn: ours comes round by itself)
+        let flow = self.run_script(name, map);
+        self.f.timer = timer;
+        if !matches!(flow, crate::script::Flow::Go) || self.s.at.map != map {
+            return flow;
+        }
+        let (x, y, layer) = (self.s.at.x, self.s.at.y, self.man().layer);
+        let foot = self.f.ents.iter().find(|e| e.obj.kind() == 2 && e.alpha_to > 0.0 && e.layer == layer && !self.s.spent.contains(&(map, e.id)) && e.covers(x, y)).map(|e| e.obj.i("script_id"));
+        match foot {
+            Some(s) => {
+                let name = self.d.s("script", s, "script_name").to_string();
+                self.run_script(&name, map)
+            }
+            None => flow,
+        }
+    }
     fn stepped(&mut self) -> crate::script::Flow {
         let (x, y, map) = (self.s.at.x, self.s.at.y, self.s.at.map);
         self.s.steps += 1;

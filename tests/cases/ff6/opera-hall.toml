@@ -1,0 +1,23 @@
+system = "scene scripts"
+about  = "The opera begins: the hall fills"
+at     = [21, 1]
+party  = "7:20 2:20"
+checks = []
+open   = ["picture"]
+steps  = """
+goto 576 1
+wait 2
+script sc_e_0315_1
+wait 2.00
+shot t002
+wait 3.00
+shot t005
+wait 3.00
+shot t008
+wait 3.00
+shot t011
+wait 3.00
+shot t014
+wait 3.00
+shot t017
+"""
