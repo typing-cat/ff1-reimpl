@@ -3156,6 +3156,7 @@ impl Battle {
     }
     fn over(&mut self, g: &mut Game) -> Option<Outcome> {
         self.six_dead(g);
+        self.six_reraise(g);
         if let Some(o) = self.side_over(g) {
             return Some(o);
         }

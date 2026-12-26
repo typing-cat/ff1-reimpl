@@ -12,6 +12,9 @@ const ZOMBIE_T: i32 = 34;
 const BERSERK_T: i32 = 410;
 const REFLECT_T: i32 = 413;
 const INVISIBLE_T: i32 = 604;
+const RERAISE_T: i32 = 602;
+/// The raise it brings about.
+const RAISES: i32 = 290;
 /// What stays on someone who falls (the rows KO's own `erase_condition_group`
 /// spares: petrified, imp, zombie, Reraise …).
 const KEPT: [i32; 12] = [11, 13, 15, 31, 52, 53, 59, 67, 78, 84, 99, 108];
@@ -115,6 +118,17 @@ impl Battle {
             let u = &mut self.units[k];
             (u.hp, u.cond, u.fell) = (0, vec![(KO(), 0)], true);
             self.six_refresh(&g.d, k);
+        }
+    }
+    /// Whoever falls with Reraise on gets up again, once
+    /// (`ReraiseConditionFunction.ExecuteReraise`).
+    pub(super) fn six_reraise(&mut self, g: &mut Game) {
+        if !self.six_game {
+            return;
+        }
+        while let Some(i) = (0..self.units.len()).find(|&i| self.units[i].has(KO()) && !self.units[i].away && has_any(&g.d, &self.units[i], &[RERAISE_T])) {
+            self.units[i].cond = vec![(KO(), 0)];
+            self.cast(g, i, RAISES, i, None);
         }
     }
     /// A blow aimed at someone: an image may go with it, and one that lands
