@@ -923,7 +923,7 @@ impl Game {
                     while self.s.slots.len() < n {
                         self.s.slots.push((vec![], None));
                     }
-                    self.s.slots[n - 1].0 = cids.clone();
+                    self.s.slots[n - 1] = (cids.clone(), None);
                     if self.s.slot == n || self.s.slot == 0 && n == 1 {
                         let (s, d) = (&mut self.s, &self.d);
                         s.take_party(d, &cids);
@@ -2731,6 +2731,14 @@ impl Game {
         self.s.store_slot();
         while self.s.slots.len() < n {
             self.s.slots.push((vec![], None));
+        }
+        // One takes the other's place: nobody stays behind (Celes would bar
+        // the way out of her dressing room).  Only parties that a scene has
+        // placed, and that the player switches between, stand about.
+        if stay {
+            if let Some(s) = self.s.slot.checked_sub(1).and_then(|k| self.s.slots.get_mut(k)) {
+                s.1 = None;
+            }
         }
         self.s.slot = n;
         let (cids, at) = self.s.slots[n - 1].clone();

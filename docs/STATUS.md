@@ -111,6 +111,9 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   keyword question (`NbrAsk`, `NbrSelect`: 63 scenes) and paying at inns.
 - VI: many of the scenes that don't end stop because nothing led up to them.
   Set their flags first (`tools/scene.py`), then count again.
+- **VI: the opera's performance isn't shown** (`オペラシステム開始`, `オペラアセット再生開始`: the original's
+  `OperaController`): no singing, no choosing of the lines, no dance. Ours goes on as if it had
+  gone well.
 - VI: Mog's puppet swap in the opera and where split parties are placed are
   fixed code in the original. See `ff6/AUDIT.md`.
 
@@ -130,7 +133,8 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   took the first line-up; monsters from FFII on had none of the conditions they are born with.
 - Fixed there, 2026-12-25: Zozo couldn't be finished. After a jump between its houses the party stood
   on the wrong layer and found the way shut, and Terra couldn't be spoken to. The opera's party now
-  always has Celes and Locke in it.
+  always has Celes and Locke in it. In the opera a stand-in of Celes barred Locke's way: only parties
+  a scene places (Narshe, the Phoenix Cave, Kefka's Tower) stand about now.
 - Fixed there: after Gau's joining the airship his scene borrows stayed on the Veldt, and one could
   fly off with it (`LoseVehicle`; I to V: only chocobos are given up yet).
 - Fixed there: walls, locks, triggers and exits a scene hides or moves now go with it (all six
