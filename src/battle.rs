@@ -174,6 +174,8 @@ pub struct Six {
     pub arm: i32,
     pub arm2: i32,
     pub genji: bool,
+    /// Which of the weapons strikes, in a plain attack.
+    pub hand: usize,
     /// This blow: a plain Attack, by one with this many MP; coming down
     /// from a jump, in halves (3 = x 1.5, 4 with a spear).
     /// Thrown (`raw`): defence and rows don't count.
@@ -420,7 +422,9 @@ fn six_physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
         return out;
     }
     let sure = a.six.four || a.six.sure || is(t, &[7, 11, 17, 603]);
-    for hand in 0..if two { 2 } else { 1 } {
+    // A plain attack is a blow at a time (`six_attack`).
+    let hands = if hero && a.six.plain { a.six.hand..a.six.hand + 1 } else { 0..1 + two as usize };
+    for hand in hands {
         let (bp, arm) = if hand == 0 { (a.six.bp, a.six.arm) } else { (a.six.bp2, a.six.arm2) };
         // To an imp every weapon but its own is worth 1, and that to others.
         let bp = if arm > 0 && !a.six.raw && a.has(IMP) != (arm == IMP_SPEAR) { 1 } else { bp };
@@ -537,10 +541,8 @@ fn six_physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
             dmg += (a.mhp - a.hp).max(0) * 6 / 5;
         }
         dmg = dmg.min(9999);
-        // The Master's Scroll: four such blows.
-        let times = if a.six.four && a.six.plain { 4 } else { 1 };
-        out.dmg += sign * dmg * times;
-        out.hits += times;
+        out.dmg += sign * dmg;
+        out.hits += 1;
     }
     if out.hits > 0 && out.dmg >= 0 {
         out.dmg = out.dmg.clamp(i32::from(!t.has(STONE())), 9999);
@@ -899,6 +901,8 @@ pub struct Battle {
     weapon: Option<(usize, Rc<Sheet>, usize)>,
     /// FFVI: weapons in a hand or in the air (six_poses.rs).
     arms: Vec<six_poses::Arm>,
+    /// Which blow of how many a hero's attack is at (0 of 1).
+    blow: (usize, usize),
     active: Option<usize>,
     last: Vec<Act>,
     mem: Vec<usize>,
@@ -1554,6 +1558,7 @@ impl Battle {
             zoom: 1.0,
             weapon: None,
             arms: vec![],
+            blow: (0, 1),
             active: None,
             last: vec![Act::Nothing; n],
             mem: vec![0; n],
@@ -2124,6 +2129,8 @@ impl Battle {
     }
     fn pop(&mut self, i: usize, text: String, color: u32) {
         let u = &self.units[i];
+        // (FFVI's "Miss" is as white as its numbers)
+        let color = if self.six_game && color == GREY { WHITE } else { color };
         self.pops.push(Pop { text, color, x: u.x, y: u.y - u.h / 2, t: 0.0 });
     }
     /// Plays an effect from `by` onto `at` and waits for it to end.
@@ -4446,6 +4453,12 @@ impl Battle {
             }
             self.units[i].glow = FLASHES as f32 * FLASH_SECS;
             self.wait(g, FLASHES as f32 * FLASH_SECS);
+            if self.six_game {
+                self.wait(g, six_poses::AIM_SECS);
+                if h.hits == 0 {
+                    self.six_guard(g, t);
+                }
+            }
             if h.hits > 0 {
                 if h.crit {
                     self.critical(g, fx_id, i);
@@ -4457,10 +4470,12 @@ impl Battle {
                 }
             }
         }
+        // (more blows to come: they don't wait for the number to go)
+        let more = self.blow.0 + 1 < self.blow.1;
         if h.hits == 0 {
             g.se(33);
             self.pop(t, g.d.sys(40).to_string(), GREY);
-            self.wait(g, 0.35);
+            self.wait(g, if more { six_poses::NEXT_BLOW } else { 0.35 });
         } else {
             if !self.six_game {
                 self.wait(g, DAMAGE_DELAY);
@@ -4482,7 +4497,8 @@ impl Battle {
                 None => self.pop(t, h.dmg.to_string(), WHITE),
             }
             // The Blood Sword gives what it takes.
-            if self.plain && self.units[i].six.arm == BLOOD_SWORD && h.dmg > 0 {
+            let u = &self.units[i].six;
+            if self.plain && [u.arm, u.arm2][u.hand.min(1)] == BLOOD_SWORD && h.dmg > 0 {
                 let n = h.dmg.min(had);
                 self.units[i].hp = (self.units[i].hp + n).min(self.units[i].mhp);
                 self.pop(i, n.to_string(), GREEN);
@@ -4496,7 +4512,7 @@ impl Battle {
             if !self.units[t].up() && self.units[t].hero.is_none() {
                 self.death_sound(g, t);
             }
-            self.wait(g, POP_SECS);
+            self.wait(g, if more { six_poses::NEXT_BLOW } else { POP_SECS });
             self.banner.clear();
         }
         self.weapon = None;
@@ -4504,7 +4520,9 @@ impl Battle {
         if !hops {
             self.step_out(g, i, false);
         }
-        self.wait(g, BETWEEN_SECS);
+        if self.blow.0 + 1 >= self.blow.1 {
+            self.wait(g, BETWEEN_SECS);
+        }
     }
     /// The sound of a foe leaving the fight, once for all who fall together.
     fn death_sound(&mut self, g: &mut Game, t: usize) {

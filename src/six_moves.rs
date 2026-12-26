@@ -33,50 +33,80 @@ impl Battle {
         let Some(h) = self.units[i].hero else { return vec![] };
         g.s.party[h].gear[..2].iter().filter_map(|&c| if let Kind::Weapon(w) = g.d.kind(c) { Some(w) } else { None }).collect()
     }
-    /// A hero's plain Attack: some weapons make something else of it, or
-    /// follow it with a spell of their own (`battle_extra_data.json`,
-    /// `FunctionProvider.CheckAndChangeStealAttackAbility`). Each hand has
-    /// its own try, and the spell needs a hit and a standing target
-    /// (both estimated).
+    /// A hero's plain Attack, a blow at a time: each weapon in turn, and
+    /// four times over with the Master's Scroll, whose later blows go at
+    /// anyone (`CreateContinuousActData`, `CheckRandamAct`). Some weapons
+    /// make something else of their blow, or follow it with a spell of their
+    /// own (`battle_extra_data.json`,
+    /// `FunctionProvider.CheckAndChangeStealAttackAbility`), never with the
+    /// Scroll.
     pub(super) fn six_attack(&mut self, g: &mut Game, i: usize, t: usize) {
         let list = |g: &Game, name: &str, ab: &str, w: i32| -> Option<(i32, i32)> {
             let row = g.d.extra_rows(name).find(|r| r["weapon_id"].as_i64() == Some(w as i64))?;
             Some((row[ab].as_i64()? as i32, row["ability_per"].as_i64()? as i32))
         };
         let foe = self.units[t].hero.is_none();
-        for w in self.six_arms(g, i) {
-            if foe && g.d.s("weapon", w, "process_prog") == "THIEFS_KNIFE" && g.rng.range(0, 100) < 25 {
-                return self.steal(g, i, t, true);
-            }
-            if let Some((ab, per)) = list(g, "change_ability_by_weapon", "change_ability_id", w) {
-                if g.rng.range(0, 100) < per {
-                    return self.cast(g, i, ab, t, None);
-                }
-            }
-        }
-        self.plain = true;
+        let arms = self.six_arms(g, i);
+        let four = self.units[i].six.four;
+        let count = arms.len().max(1) * if four { 4 } else { 1 };
         // (MP blades ask for someone who can use magic: a magicite, or
         // the command Magic or Dualcast)
         let casts = self.units[i].hero.is_some_and(|h| {
             let c = &g.s.party[h];
             c.esper > 0 || (1..=6).any(|k| matches!(g.d.i("character_status", c.cid, &format!("command_id{k}")), 7 | 31))
         });
-        (self.units[i].six.plain, self.units[i].six.mp) = (true, if casts { self.mp_of(g, i) } else { 0 });
-        self.attack(g, i, t);
-        (self.plain, self.units[i].six.plain) = (false, false);
-        for w in self.six_arms(g, i) {
-            let Some((ab, per)) = list(g, "add_ability_weapon", "ability_id", w) else { continue };
-            if !self.landed || !self.units[t].up() || self.units[t].hidden || g.rng.range(0, 100) >= per {
+        let (mut at, mut any) = (t, false);
+        for k in 0..count {
+            let left = if foe { self.foes_open() } else { self.heroes_up() };
+            if !self.units[i].up() || left.is_empty() {
+                break;
+            }
+            if k > 0 && four {
+                at = left[g.rng.range(0, left.len() as i32 - 1) as usize];
+            } else if k > 0 && !left.contains(&at) {
+                at = left[0];
+            }
+            let hand = k % arms.len().max(1);
+            let w = arms.get(hand).copied().unwrap_or(0);
+            if w > 0 && foe && g.d.s("weapon", w, "process_prog") == "THIEFS_KNIFE" && g.rng.range(0, 100) < 25 {
+                self.steal(g, i, at, true);
+                any |= self.landed;
+                continue;
+            }
+            if let Some((ab, per)) = list(g, "change_ability_by_weapon", "change_ability_id", w) {
+                if g.rng.range(0, 100) < per {
+                    self.cast(g, i, ab, at, None);
+                    continue;
+                }
+            }
+            self.plain = true;
+            self.blow = (k, count);
+            let mp = if casts { self.mp_of(g, i) } else { 0 };
+            let six = &mut self.units[i].six;
+            (six.plain, six.hand, six.mp) = (true, hand, mp);
+            self.attack(g, i, at);
+            self.plain = false;
+            self.blow = (0, 1);
+            let six = &mut self.units[i].six;
+            (six.plain, six.hand) = (false, 0);
+            any |= self.landed;
+            let Some((ab, per)) = list(g, "add_ability_weapon", "ability_id", w).filter(|_| !four) else { continue };
+            if !self.landed || !self.units[at].up() || self.units[at].hidden || g.rng.range(0, 100) >= per {
                 continue;
             }
             if std::env::var_os("FF1_TRACE").is_some() {
                 eprintln!("  weapon {w} brings {ab}");
             }
             let (fx, fg, power) = (g.d.i("ability", ab, "battle_effect_asset_id"), g.d.i("ability", ab, "battle_function_group_id"), g.d.i("ability", ab, "standard_value"));
-            self.effect(g, fx, i, &[t]);
+            self.effect(g, fx, i, &[at]);
             self.wait(g, DAMAGE_DELAY);
-            self.apply(g, i, t, ab, fg, power);
+            self.apply(g, i, at, ab, fg, power);
             self.wait(g, POP_SECS);
+        }
+        self.landed = any;
+        // (nobody left to strike before the last blow)
+        if self.mech.is_none() {
+            self.six_home(g, i);
         }
     }
     /// Blades that fell at a blow (`HitCalcAssasinWeapon`,
@@ -85,7 +115,7 @@ impl Battle {
     /// it falls, Some(false): it is healed.
     pub(super) fn six_edge(&self, g: &mut Game, i: usize, t: usize) -> Option<bool> {
         let u = &self.units[t];
-        for w in self.six_arms(g, i) {
+        for w in self.six_arms(g, i).into_iter().skip(u.six.hand).take(1) {
             let prog = g.d.s("weapon", w, "process_prog");
             let bar = match prog {
                 "ASSASIN_WEAPON" if u.undead() && !u.safe.contains(&103) => return Some(false),

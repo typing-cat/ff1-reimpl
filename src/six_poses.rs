@@ -29,8 +29,12 @@ const HOP: (f32, f32) = (24.0, 8.0);
 const HOP_SECS: f32 = 0.125;
 const STAY: f32 = 0.54;
 const SHOWS: f32 = 1.05;
+/// Between a number showing and the next blow of the same attack.
+pub(super) const NEXT_BLOW: f32 = 0.15;
 /// Before it the hero stands at ease for a moment.
 const EASE: f32 = 0.28;
+/// From a foe's second flash to its blow.
+pub(super) const AIM_SECS: f32 = 0.22;
 /// Being hit: the picture stays until the damage shows, the body gives way
 /// two dots at first.
 const REEL: f32 = 0.95;
@@ -81,8 +85,8 @@ pub(super) struct Arm {
 impl Arm {
     /// Picture `n` of a weapon's sheet, `turns` quarters round (against the
     /// clock) about the point `at`; `corner` says which of its points that is
-    /// (9 lower left, 3 lower right, 0 the middle, else the middle below;
-    /// 2 is `estimated`).
+    /// (9 lower left, 3 lower right, 2 the middle of the right side, 0 the
+    /// middle).
     fn new(s: &Sheet, n: i32, turns: i32, corner: i32, at: (f32, f32), flip: bool) -> Option<Arm> {
         let &(x, y, w, h) = s.rects.get(&format!("Default_{n:02}")).or_else(|| s.rects.get("Default_00"))?;
         let mut img = Img::new(w, h);
@@ -96,7 +100,7 @@ impl Arm {
             9 => (0, h),
             3 => (w, h),
             0 => (w / 2, h / 2),
-            _ => (w / 2, h),
+            _ => (w, h / 2),
         };
         for _ in 0..turns.rem_euclid(4) {
             let (w, h) = (img.w, img.h);
@@ -200,9 +204,9 @@ impl Battle {
         self.arms.extend(Arm::new(s, t.i(r, "start_number"), t.i(r, "rotation") / 90, t.i(r, "position_type"), at, u.turn));
     }
     /// The hit's effect on the target.
-    fn hit(&mut self, g: &mut Game, i: usize, t: usize, b: &Blade, h: &Hit, first: bool) {
+    fn hit(&mut self, g: &mut Game, i: usize, t: usize, b: &Blade, h: &Hit) {
         if h.hits > 0 {
-            if h.crit && first {
+            if h.crit {
                 self.critical(g, b.fx, i);
             }
             self.spark(g, b.fx, i, t);
@@ -259,14 +263,14 @@ impl Battle {
             }
             if now >= far && !hit {
                 hit = true;
-                self.hit(g, i, t, b, h, true);
+                self.hit(g, i, t, b, h);
             }
             self.wait(g, 1.0 / 60.0);
             now += 1.0 / 60.0;
         }
         self.arms.clear();
         if !hit {
-            self.hit(g, i, t, b, h, true);
+            self.hit(g, i, t, b, h);
         }
     }
     /// A hero's plain attack on `t` until the damage shows: one hop, all the
@@ -281,27 +285,33 @@ impl Battle {
         if blades.is_empty() {
             blades.push(Blade { row: 1, sheet: None, kind: 3, motion: 7, fx: g.d.i("weapon", 1, "battle_effect_asset_id") });
         }
-        self.wait(g, EASE);
-        let blows = blades.len() * if self.units[i].six.four && self.units[i].six.plain { 4 } else { 1 };
-        let b = &blades[0];
+        let (k, count) = self.blow;
+        let hand = self.units[i].six.hand.min(blades.len() - 1);
+        let b = &blades[hand];
+        if k == 0 {
+            self.wait(g, EASE);
+        }
         let pose = |me: &mut Battle, p: &'static str| me.units[i].pose = p;
         // How long the hit has been there when the hero is home again.
         let mut since;
-        if b.motion == 1 {
+        if self.units[i].shift != 0.0 {
+            // Another blow, on the spot.
+            since = self.again(g, i, t, b, h, hand == 1);
+        } else if b.motion == 1 {
             pose(self, "RightAttack_00");
             self.hold(g, i, b, 1);
             self.wait(g, 0.1);
             pose(self, "WalkL_02");
             self.hold(g, i, b, 2);
             self.arc(g, i, b);
-            self.hit(g, i, t, b, h, true);
+            self.hit(g, i, t, b, h);
             self.wait(g, 0.1);
             self.arms.clear();
             since = 0.1;
         } else {
             let swings = b.motion == 2;
             if swings {
-                self.hit(g, i, t, b, h, true);
+                self.hit(g, i, t, b, h);
             }
             self.hop(g, i, true, |me, g, f| {
                 me.units[i].pose = if swings && f <= 0.5 { "RightAttack_00" } else { "WalkL_02" };
@@ -322,7 +332,7 @@ impl Battle {
                     self.hold(g, i, b, 1);
                     self.wait(g, 0.03);
                     pose(self, "Default_01");
-                    self.hit(g, i, t, b, h, true);
+                    self.hit(g, i, t, b, h);
                     self.wait(g, 0.27);
                     self.arms.clear();
                     self.wait(g, 0.2);
@@ -343,7 +353,7 @@ impl Battle {
                     since = 0.2;
                 }
                 7 => {
-                    self.hit(g, i, t, b, h, true);
+                    self.hit(g, i, t, b, h);
                     for k in 0..20 {
                         pose(self, if k % 2 == 0 { "WalkL_02" } else { "WalkL_00" });
                         self.wait(g, 0.05);
@@ -356,7 +366,7 @@ impl Battle {
                         self.hold(g, i, b, 1);
                         self.arc(g, i, b);
                     }
-                    self.hit(g, i, t, b, h, true);
+                    self.hit(g, i, t, b, h);
                     let stay = if b.motion == 8 { 0.6 } else { 1.0 };
                     self.wait(g, stay);
                     self.arms.clear();
@@ -364,31 +374,58 @@ impl Battle {
                 }
             }
         }
-        // The other blows, on the spot.
-        for k in 1..blows {
-            let b = &blades[k % blades.len()];
-            let left = k % blades.len() == 1;
-            pose(self, if left { "LeftAttack_00" } else { "RightAttack_00" });
-            self.hold(g, i, b, 1);
-            self.wait(g, 0.2);
-            pose(self, if left { "WalkL_00" } else { "WalkL_02" });
-            self.hold(g, i, b, 2);
-            self.arc(g, i, b);
-            self.hit(g, i, t, b, h, false);
-            self.wait(g, 0.15);
-            self.arms.clear();
-            self.wait(g, 0.5);
-            since = 0.65;
+        if k + 1 >= count {
+            since += if self.units[i].shift != 0.0 { HOP_SECS } else { 0.0 };
+            self.six_home(g, i);
         }
-        if self.units[i].shift != 0.0 {
-            self.hop(g, i, false, |me, _, f| me.units[i].pose = if f <= 0.5 { "WalkL_00" } else { "WalkL_01" });
-            since += HOP_SECS;
+        if self.units[i].shift == 0.0 {
+            pose(self, "Default_00");
         }
-        pose(self, "Default_00");
         self.wait(g, (SHOWS - since).max(0.1));
         if self.units[t].hero.is_some() {
             self.units[t].pose = "Default_00";
         }
+    }
+    fn again(&mut self, g: &mut Game, i: usize, t: usize, b: &Blade, h: &Hit, left: bool) -> f32 {
+        self.units[i].pose = if left { "LeftAttack_00" } else { "RightAttack_00" };
+        self.hold(g, i, b, 1);
+        self.wait(g, 0.2);
+        self.units[i].pose = if left { "WalkL_00" } else { "WalkL_02" };
+        self.hold(g, i, b, 2);
+        self.arc(g, i, b);
+        self.hit(g, i, t, b, h);
+        self.wait(g, HOP_SECS);
+        self.arms.clear();
+        HOP_SECS
+    }
+    /// Back to the hero's own place.
+    pub(super) fn six_home(&mut self, g: &mut Game, i: usize) {
+        if self.units[i].shift != 0.0 {
+            self.hop(g, i, false, |me, _, f| me.units[i].pose = if f <= 0.5 { "WalkL_00" } else { "WalkL_01" });
+            self.units[i].pose = "Default_00";
+        }
+    }
+    /// A foe's blow that `t` keeps off, until "Miss" shows: a guard, and
+    /// after a moment what stopped it (`guard_icon`: shield, cloak, blade; of
+    /// several any, `estimated`).
+    pub(super) fn six_guard(&mut self, g: &mut Game, t: usize) {
+        let Some(h) = self.units[t].hero.filter(|_| self.mech.is_none() && self.units[t].up()) else { return };
+        let icons: Vec<i32> = g.s.party[h].gear.iter().map(|&c| match g.d.kind(c) {
+            Kind::Weapon(w) => g.d.i("weapon", w, "guard_icon"),
+            Kind::Armor(a) => g.d.i("armor", a, "guard_icon"),
+            _ => 0,
+        }).filter(|&n| n > 0).collect();
+        self.units[t].pose = "WalkL_00";
+        self.wait(g, 0.17);
+        if !icons.is_empty() {
+            let n = icons[g.rng.range(0, icons.len() as i32 - 1) as usize];
+            let name = g.d.s("battle_equipment_asset", n, "asset_name").to_string();
+            let b = Blade { row: 0, sheet: g.sheets.get(&name), kind: g.d.i("battle_equipment_asset", n, "type_id"), motion: 0, fx: 0 };
+            self.hold(g, t, &b, 1);
+        }
+        self.wait(g, 0.5);
+        self.arms.clear();
+        self.units[t].pose = "Default_00";
     }
     /// A foe's blow on `t`, until the damage shows.
     pub(super) fn six_reel(&mut self, g: &mut Game, fx: i32, i: usize, t: usize) {

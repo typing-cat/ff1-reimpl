@@ -1152,11 +1152,18 @@ Blows from behind (× 1.5) are written in the original but nothing found there s
   | 9 | 73, 78 | flies by its own effect, 1 s |
 
 - `equipment_asset_posture` says where the weapon is held (from the hero's foot), how it is turned and by which corner
-  (`position_type` 9 lower left, 3 lower right; 2 `estimated`). The arc it leaves is chosen by weapon in the
+  (`position_type` 9 lower left, 3 lower right, 2 the middle of the right side). The arc it leaves is chosen by weapon in the
   original's code (`WeaponsTrailEffect`).
-- Two weapons and the Master's Scroll make **one** hop with all blows. Ours still adds the damage up into one number.
+- **Several blows:** two weapons strike in turn (right first), the Master's Scroll makes that four rounds, all in **one**
+  hop. Every blow is a blow of its own: hit, critical, damage (9999 each), MP, what the weapon adds. Its number shows
+  1.05 s after it began, the next begins 0.15 s later. With the Scroll every blow after the first goes at anyone, and no
+  weapon adds its spell; else the target stays, or the first one standing takes its place. Answers wait for the last
+  blow. (`CreateContinuousActData`, `CheckRandamAct`)
 - **Being hit:** Damage_00 from the hit until the damage shows, about 0.95 s, 2 dots back for the first 0.07 s. No
   flicker and no count of hits.
+- **A foe's blow:** two white flashes, the hit 0.62 s after the first began. Kept off, the hero guards (WalkL_00), 0.17 s
+  later holds up what stopped it (`guard_icon`, a row of `battle_equipment_asset`: shield, cloak, parrying blade), and
+  after another 0.5 s "Miss" shows. Which of several shows is `estimated` (any).
 - **Victory:** once round on the spot in 0.3 s, then Win_00 and WalkL_01, 0.4 s each.
 - Monsters are listed by kind: the four Tentacles, which share a name, have a line each.
 - FFI–FFV: heroes run in with RightAttack_01 and Default_00 by turns, 0.19 s each.

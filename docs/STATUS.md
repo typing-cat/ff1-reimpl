@@ -221,7 +221,7 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   Sap, poison, Doom, Reflect, Image, Invisible, Berserk, Zombie and Confuse do what they should, last
   as long as they should and undo each other. Each was tried in a fight of ours; of the original
   only the running gauges were watched. Reraise is in. Since 2026-12-26 also the five speeds, Active and
-  Wait, the odds and places of back, pincer and side attacks, and foes' MP. Open: whether the menu changes for an imp (the field doesn't: only `SetKappaCharacter` in the menu knows it), several blows' numbers one by one, Runic's own list of blades (ours: swords, knightswords, katanas, `estimated`), an imp monster's sure critical, foes using Rippler, and the
+  Wait, the odds and places of back, pincer and side attacks, and foes' MP. Open: whether the menu changes for an imp (the field doesn't: only `SetKappaCharacter` in the menu knows it), Runic's own list of blades (ours: swords, knightswords, katanas, `estimated`), an imp monster's sure critical, foes using Rippler, and the
   same rules for V.
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
   whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,
