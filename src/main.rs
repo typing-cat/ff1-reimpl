@@ -40,6 +40,7 @@ mod trace;
 mod shop;
 mod six_light;
 mod six_opera;
+mod six_sky;
 mod ui;
 mod unity;
 mod water;

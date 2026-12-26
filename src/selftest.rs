@@ -367,6 +367,12 @@ impl Driver for Tour {
             "ride" => g.s.ride = n(1),
             // The airship (its number in the original's table) stands there.
             "ship" => (g.s.airship_kind, g.s.airship_map, g.s.airship, g.s.airship_hidden) = (n(1) as _, n(2), Some((n(3), n(4))), false),
+            // The airship turns towards a thing on the world map.
+            "steer" => {
+                if let Some(e) = g.f.ents.iter().find(|e| e.id == n(1)) {
+                    g.f.fly.heading = (g.s.at.x as f32 - e.x).atan2(g.s.at.y as f32 - e.y).to_degrees().rem_euclid(360.0);
+                }
+            }
             // The story's flags up to there, one after another.
             "upto" => (0..=n(1)).for_each(|k| {
                 g.s.flags.insert((1 + (k / 256) as u8, k % 256));

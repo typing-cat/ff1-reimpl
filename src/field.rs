@@ -2804,7 +2804,11 @@ impl Game {
         let (dx, dy) = self.f.fly.steer(left, higher, ahead, dt);
         if ahead {
             let at = self.f.men.first().map_or((0.0, 0.0), |e| (e.x, e.y));
+            let cell = (self.s.at.x, self.s.at.y);
             self.put_ship(at.0 + dx, at.1 + dy);
+            if cell != (self.s.at.x, self.s.at.y) {
+                return self.met_in_the_sky(self.transport(3));
+            }
         }
         crate::script::Flow::Go
     }

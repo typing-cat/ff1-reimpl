@@ -1171,6 +1171,7 @@ Read from FFVI's program (`External.*`), whose engine all six share.
 - A route's flag instructions (types 9 and 10) count the sets from 0: category 2 is ScenarioFlag3.
 - `EncountBoss` i1, i2: the tile the party stands on afterwards; 0,0 (34 scenes in III, V and VI): where it is (estimated).
 - Floor switches (type 30, FFVI's Phoenix Cave and Kefka's Tower): `script_id` as a party steps on, `leave_script_id` as it steps off. A waiting party keeps its switch down.
+- Deathgaze (FFVI, `Current.SetDeathgazeTrigger`): each time the world map is entered it moves to a random cell -128 to 127 from the party both ways, never within two cells. It is met by flying onto one of its ten cells (how they lie: estimated from the map file).
 - `LoseVehicle`: the vehicle is gone. FFVI's airships and all chocobos only so far.
 
 What monsters are born with (`monster.initial_condition`) is one condition in FFI
