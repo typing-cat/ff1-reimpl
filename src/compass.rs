@@ -11,6 +11,8 @@ pub struct Compass {
     back: HashMap<i32, HashSet<i32>>,
     /// Story flag -> the maps with someone or something that sets it.
     holds: HashMap<i32, HashSet<i32>>,
+    /// Map and scene -> the story flags it leads to, through whatever scenes.
+    sets: HashMap<(i32, String), HashSet<i32>>,
     /// For the highest flag set: how far each map is.
     now: (i32, HashMap<i32, i32>),
 }
@@ -21,6 +23,14 @@ struct Scene {
     maps: Vec<i32>,
     next: Vec<String>,
 }
+/// The story's flags in one row: the first set, then the second.
+pub fn story_flag(set: &str, n: i32) -> Option<i32> {
+    match set {
+        "ScenarioFlag1" => Some(n),
+        "ScenarioFlag2" => Some(256 + n),
+        _ => None,
+    }
+}
 fn read(p: &PathBuf) -> Scene {
     let mut s = Scene::default();
     let v: serde_json::Value = std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
@@ -28,7 +38,7 @@ fn read(p: &PathBuf) -> Scene {
         let (o, name) = (&m["operands"], m["mnemonic"].as_str().unwrap_or(""));
         let first = o["iValues"][0].as_f64().unwrap_or(0.0) as i32;
         match name {
-            "SetFlag" if o["sValues"][0].as_str() == Some("ScenarioFlag1") => s.flags.push(first),
+            "SetFlag" => s.flags.extend(story_flag(o["sValues"][0].as_str().unwrap_or(""), first)),
             "ChangeMap" if first > 0 => s.maps.push(first),
             _ => {}
         }
@@ -49,8 +59,8 @@ impl Compass {
                 }
             }
         }
-        let mut scenes: HashMap<String, Scene> = HashMap::new();
-        let mut c = Compass { back: HashMap::new(), holds: HashMap::new(), now: (-1, HashMap::new()) };
+        let mut scenes: HashMap<PathBuf, Scene> = HashMap::new();
+        let mut c = Compass { back: HashMap::new(), holds: HashMap::new(), sets: HashMap::new(), now: (-1, HashMap::new()) };
         for &map in &d.t("map").ids {
             let mut todo: Vec<String> = Vec::new();
             for f in std::fs::read_dir(Map::folder(d, map)).into_iter().flatten().flatten() {
@@ -66,23 +76,35 @@ impl Compass {
                     }
                 }
             }
+            todo.sort();
+            todo.dedup();
+            for root in todo {
             let mut done: HashSet<String> = HashSet::new();
+            let mut todo = vec![root.clone()];
             while let Some(n) = todo.pop() {
                 if !done.insert(n.clone()) {
                     continue;
                 }
-                let Some(p) = files.get(&n) else { continue };
-                let s = scenes.entry(n).or_insert_with(|| read(p));
+                // (several maps have a scene of the same name: its own first)
+                let own = Map::folder(d, map).join(format!("{n}.json"));
+                let Some(p) = own.is_file().then_some(&own).or(files.get(&n)) else { continue };
+                let s = scenes.entry(p.clone()).or_insert_with(|| read(p));
                 for f in &s.flags {
                     c.holds.entry(*f).or_default().insert(map);
+                    c.sets.entry((map, root.clone())).or_default().insert(*f);
                 }
                 for m in &s.maps {
                     c.back.entry(*m).or_default().insert(map);
                 }
                 todo.extend(s.next.iter().cloned());
             }
+            }
         }
         c
+    }
+    /// The story flags a scene started on a map leads to.
+    pub fn sets(&self, map: i32, scene: &str) -> impl Iterator<Item = i32> + '_ {
+        self.sets.get(&(map, scene.to_lowercase())).into_iter().flatten().copied()
     }
     /// How far a map is from where the story goes on, `None` if no way is known.
     pub fn far(&mut self, top: i32, map: i32) -> Option<i32> {

@@ -278,7 +278,9 @@ impl Robot {
         if known > 2 {
             return 0;
         }
-        let top = g.s.flags.iter().filter(|f| f.0 == 1).map(|f| f.1).max().unwrap_or(-1);
+        let on = |n: i32| g.s.flag(1 + (n / 256) as u8, n % 256);
+        // (a side story's flag far ahead of the rest isn't where the story is)
+        let top = (0..512).rev().find(|&n| on(n) && (n < 10 || (n - 10..n).filter(|&k| on(k)).count() >= 5)).unwrap_or(-1);
         match (c.far(top, map), c.far(top, g.s.at.map)) {
             (Some(a), Some(b)) => (b - a).clamp(-3, 3),
             (Some(_), None) => 1,
@@ -335,18 +337,17 @@ impl Robot {
         }
     }
     /// What a scene leads to: (the story goes on, another map).
-    fn promise(g: &Game, script: i32) -> (bool, bool) {
-        let (mut story, mut away) = (false, false);
-        let mut names = vec![g.d.s("script", script, "script_name").to_string()];
+    fn promise(&mut self, g: &Game, script: i32) -> (bool, bool) {
+        let name = g.d.s("script", script, "script_name").to_string();
+        let c = self.compass.get_or_insert_with(|| crate::compass::Compass::new(&g.d));
+        let story = c.sets(g.s.at.map, &name).any(|n| !g.s.flag(1 + (n / 256) as u8, n % 256));
+        let mut away = false;
+        let mut names = vec![name];
         let mut k = 0;
         while k < names.len().min(6) {
             if let Some(c) = crate::script::Code::load(g, &names[k], g.s.at.map) {
                 for o in &c.ops {
-                    match o.name.as_str() {
-                        "SetFlag" => story |= o.s.first().is_some_and(|s| s == "ScenarioFlag1") && !g.s.flag(1, o.i[0]),
-                        "ChangeMap" => away = true,
-                        _ => {}
-                    }
+                    away |= o.name == "ChangeMap";
                     for s in o.s.iter().filter(|s| s.starts_with("sc_e_")) {
                         if !names.contains(s) {
                             names.push(s.clone());
@@ -369,7 +370,7 @@ impl Robot {
                     Aim::Act(n) => g.f.ents.iter().find(|e| e.id == n)?.obj.i("script_id"),
                     _ => return None,
                 };
-                Some((*aim, Self::promise(g, script)))
+                Some((*aim, self.promise(g, script)))
             })
             .collect();
         let ways: HashMap<i32, i32> = aims.iter().filter_map(|a| if let Aim::Exit(m, _) = a.0 { Some(m) } else { None }).collect::<HashSet<_>>().into_iter().map(|m| (m, self.closer(g, m))).collect();
@@ -406,14 +407,15 @@ impl Robot {
             let side = look.map_or(0, |l| self.sides.get(&(map, *aim, l)).copied().unwrap_or(0));
             // What moves the story on first; what leads away like an exit.
             let pull = match leads.get(aim) {
-                Some((true, _)) if late == 0 && ever < 3 => -400,
+                Some((true, _)) if late == 0 && ever < 6 => -400,
                 Some((false, true)) if matches!(aim, Aim::Act(_)) => 60,
                 _ => 0,
             } - if let Aim::Exit(m, _) = aim { 100 * ways[m] } else { 0 };
             base + pull + late * 400 + side * 60 + d
         });
         let Some((aim, d, path, look)) = best else {
-            println!("[{}] nowhere to go on map {map} from {},{} layer {}", g.frame, g.s.at.x, g.s.at.y, g.f.men[0].layer);
+            let near: Vec<String> = g.f.ents.iter().filter(|e| e.id > -1000 && e.alpha_to > 0.0 && (e.x - g.s.at.x as f32).abs() + (e.y - g.s.at.y as f32).abs() <= 1.5).map(|e| format!("{} kind {} layer {} solid {}", e.id, e.obj.kind(), e.layer, e.solid)).collect();
+            println!("[{}] nowhere to go on map {map} from {},{} layer {} ride {}; near: {near:?}; ways {:?}; {} things", g.frame, g.s.at.x, g.s.at.y, g.f.men[0].layer, g.s.ride, (0..4).map(|d| (matches!(g.can_step(d), crate::field::Step::Go), g.up_stairs(d))).collect::<Vec<_>>(), g.f.ents.iter().filter(|e| e.id > -1000).count());
             return false;
         };
         self.last = Some((map, aim));

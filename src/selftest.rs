@@ -367,7 +367,7 @@ impl Driver for Tour {
             "ship" => (g.s.airship_kind, g.s.airship_map, g.s.airship, g.s.airship_hidden) = (n(1) as _, n(2), Some((n(3), n(4))), false),
             // The story's flags up to there, one after another.
             "upto" => (0..=n(1)).for_each(|k| {
-                g.s.flags.insert((1, k));
+                g.s.flags.insert((1 + (k / 256) as u8, k % 256));
             }),
             // FFVI's Magitek armour (0 none), and someone joining the party
             // by character number, to try a fight with them.

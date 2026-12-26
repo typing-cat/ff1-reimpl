@@ -34,6 +34,10 @@ const ANIMATOR: i32 = 95;
 const GROUP: i32 = 210;
 const SPRITE_DRAW: i32 = 212;
 const DIRECTOR: i32 = 320;
+/// The tag a property's name carries in an animation.
+const LOW: u32 = 0x0fff_ffff;
+/// The slopes and the shade a material adds to its picture.
+type Maps = (i64, i64);
 
 /// The records of all three; their numbers are unique across them.
 pub struct Books {
@@ -73,6 +77,9 @@ fn num(f: f32) -> Value {
 fn all(v: &Val, k: &[&str]) -> Value {
     k.iter().map(|k| num(v.at(k).f())).collect()
 }
+fn f_of(v: &Value) -> f32 {
+    v.as_f64().unwrap_or(0.0) as f32
+}
 fn crc(s: &str) -> u32 {
     let mut c = !0u32;
     for b in s.bytes() {
@@ -88,10 +95,16 @@ pub struct Opera {
     pics: BTreeMap<i64, Pic>,
     names: HashMap<String, i64>,
     sheets: Vec<HashMap<i64, unity::Image>>,
+    /// Slopes and shade: which pairs there are, whole, and cut to a picture.
+    maps: Vec<Maps>,
+    whole: HashMap<i64, Option<unity::Image>>,
+    reliefs: BTreeMap<String, unity::Image>,
+    /// The pairs of the nodes of the part being read.
+    of_node: HashMap<usize, usize>,
 }
 impl Opera {
     pub fn new(list: Vec<Bundle>) -> Opera {
-        Opera { sheets: list.iter().map(|_| HashMap::new()).collect(), books: Books::new(list), pics: BTreeMap::new(), names: HashMap::new() }
+        Opera { sheets: list.iter().map(|_| HashMap::new()).collect(), books: Books::new(list), pics: BTreeMap::new(), names: HashMap::new(), maps: vec![], whole: HashMap::new(), reliefs: BTreeMap::new(), of_node: HashMap::new() }
     }
     /// The file name of a picture, cut out and kept for later.
     fn pic(&mut self, id: i64) -> Option<String> {
@@ -123,13 +136,88 @@ impl Opera {
         self.pics.insert(id, Pic { file: file.clone(), row, dots: unity::Image { w: x1 - x0, h: y1 - y0, px } });
         Some(file)
     }
+    /// What a material does with light (`six_light.rs`), and its maps.
+    fn matter(&mut self, link: &Val) -> (Value, Option<usize>) {
+        let Some((MATERIAL, m)) = self.books.rec(link.link().0) else { return (Value::Null, None) };
+        let shader = self.books.rec(m.at("m_Shader").link().0).map_or(String::new(), |s| s.1.at("m_ParsedForm").at("m_Name").s().to_string());
+        let (kind, queue) = match shader.rsplit('/').next().unwrap_or("") {
+            "LastOperaCastleStageSetFrontNew" => ("front", 2452),
+            "LastOperaCastleStageSetBackNew" => ("back", 2000),
+            "LastOperaChara" => ("figure", 2451),
+            _ => ("plain", 3000),
+        };
+        let own = m.at("m_CustomRenderQueue").i();
+        let p = m.at("m_SavedProperties");
+        let floats = p.at("m_Floats").list();
+        let v: Map<String, Value> = floats.iter().filter(|f| crate::six_light::NAMES.contains(&f.at("first").s())).map(|f| (f.at("first").s().to_string(), num(f.at("second").f()))).collect();
+        let map = |k: &str| p.at("m_TexEnvs").list().iter().find(|t| t.at("first").s() == k).map_or(0, |t| t.at("second").at("m_Texture").link().0);
+        let pair = (map("_NormalTex"), map("_OcclusionTex"));
+        let maps = (kind != "plain" && pair != (0, 0)).then(|| {
+            self.maps.iter().position(|m| *m == pair).unwrap_or_else(|| {
+                self.maps.push(pair);
+                self.maps.len() - 1
+            })
+        });
+        let rim = m.at("m_ShaderKeywords").s().contains("_USE_RIM_LIGHT");
+        (json!({"kind": kind, "queue": if own >= 0 { own } else { queue }, "rim": rim, "v": v, "relief": maps.map(|n| n.to_string())}), maps)
+    }
+    /// The slopes and shade that belong to a picture, at half its size as the
+    /// original takes them.
+    fn relief(&mut self, id: i64, maps: usize) -> Option<()> {
+        let file = format!("{}.{maps}", self.pics.get(&id)?.file);
+        if self.reliefs.contains_key(&file) {
+            return None;
+        }
+        let k = *self.books.at.get(&id)?;
+        let s = self.books.list[k].sprite(self.books.list[k].get(id)?).ok()?;
+        let (tex, rect, off) = s.on_sheet();
+        let (tw, th) = self.sheets[k].get(&tex).map(|t| (t.w as f32, t.h as f32))?;
+        let (normal, shade) = self.maps[maps];
+        for t in [normal, shade] {
+            if !self.whole.contains_key(&t) {
+                let im = self.books.at.get(&t).and_then(|&k| self.books.list[k].get(t).map(|o| (k, o))).and_then(|(k, o)| self.books.list[k].texture(o).map_err(|e| eprintln!("opera relief: {e}")).ok());
+                self.whole.insert(t, im);
+            }
+        }
+        let p = &self.pics[&id];
+        let (x0, y0, full) = (f_of(&p.row[5]), f_of(&p.row[6]), f_of(&p.row[1]));
+        let (w, h) = (p.dots.w.div_ceil(2), p.dots.h.div_ceil(2));
+        // The mean over a piece two dots wide.
+        let mean = |t: &unity::Image, u: f32, v: f32| -> [u32; 3] {
+            let span = |c: f32, n: usize, of: f32| {
+                let (a, b) = ((c - 1.0 / of) * n as f32, (c + 1.0 / of) * n as f32);
+                let a = a.round().clamp(0.0, n as f32 - 1.0) as usize;
+                (a, (b.round() as usize).clamp(a + 1, n))
+            };
+            let ((xa, xb), (ya, yb)) = (span(u, t.w, tw), span(v, t.h, th));
+            let mut sum = [0u32; 3];
+            for y in ya..yb {
+                for x in xa..xb {
+                    (0..3).for_each(|c| sum[c] += t.px[(y * t.w + x) * 4 + c] as u32);
+                }
+            }
+            sum.map(|s| s / ((xb - xa) * (yb - ya)) as u32)
+        };
+        let mut px = Vec::with_capacity(w * h * 4);
+        for j in 0..h {
+            for i in 0..w {
+                let (x, y) = (x0 + 2.0 * i as f32 + 1.0, full - (y0 + 2.0 * j as f32 + 1.0));
+                let (u, v) = ((rect[0] + x - off[0]) / tw, 1.0 - (rect[1] + y - off[1]) / th);
+                let n = self.whole[&normal].as_ref().map_or([128, 128, 255], |t| mean(t, u, v));
+                let o = self.whole[&shade].as_ref().map_or(255, |t| mean(t, u, v)[0]);
+                px.extend([n[0] as u8, n[1] as u8, n[2] as u8, o as u8]);
+            }
+        }
+        self.reliefs.insert(file, unity::Image { w, h, px });
+        None
+    }
     /// Colour and picture of the plain sheets (a figure's shadow).
     fn sheet(&self, link: &Val) -> Value {
         let Some((MATERIAL, m)) = self.books.rec(link.link().0) else { return Value::Null };
         let p = m.at("m_SavedProperties");
         let of = |k: &str| p.at("m_Colors").list().iter().find(|c| c.at("first").s() == k).map(|c| all(c.at("second"), &["r", "g", "b", "a"]));
         let ae = p.at("m_Floats").list().iter().find(|f| f.at("first").s() == "_AEmission").map_or(0.0, |f| f.at("second").f());
-        json!({"name": m.at("m_Name").s().to_lowercase(), "ae": num(ae), "col": of("_TintColor").or(of("_Color")).unwrap_or(json!([1, 1, 1, 1]))})
+        json!({"name": m.at("m_Name").s().to_lowercase(), "ae": num(ae), "queue": match m.at("m_CustomRenderQueue").i() { q if q >= 0 => q, _ => 3000 }, "col": of("_TintColor").or(of("_Color")).unwrap_or(json!([1, 1, 1, 1]))})
     }
     fn walk(&mut self, object: i64, up: i64, path: &str, nodes: &mut Vec<Value>, paths: &mut HashMap<u32, usize>, clips: &mut Vec<i64>) {
         let Some((OBJECT, o)) = self.books.rec(object) else { return };
@@ -156,7 +244,14 @@ impl Opera {
                     n.insert("group".into(), order);
                 }
                 SPRITE_DRAW => {
-                    let pic = self.pic(v.at("m_Sprite").link().0);
+                    let id = v.at("m_Sprite").link().0;
+                    let pic = self.pic(id);
+                    let (matter, maps) = v.at("m_Materials").list().first().map_or((Value::Null, None), |m| self.matter(m));
+                    if let Some(k) = maps {
+                        self.of_node.insert(me, k);
+                        self.relief(id, k);
+                    }
+                    n.insert("matter".into(), matter);
                     let flat = json!({"on": v.at("m_Enabled").yes(), "pic": pic, "order": order, "col": all(v.at("m_Color"), &["r", "g", "b", "a"]), "flip": [v.at("m_FlipX").yes(), v.at("m_FlipY").yes()]});
                     n.insert("flat".into(), flat);
                 }
@@ -232,7 +327,15 @@ impl Opera {
             let Some(mine) = curves.get(from..at) else { continue };
             if b.at("isPPtrCurve").yes() {
                 if class == SPRITE_DRAW as i64 {
-                    let keys: Vec<Value> = mine[0].iter().filter_map(|k| Some(json!([num(k[0]), self.pic(*swaps.get(k[4].round() as usize)?)?]))).collect();
+                    let keys: Vec<Value> = mine[0].iter().map(|k| {
+                        // (an empty one: nothing is drawn)
+                        let id = swaps.get(k[4].round() as usize).copied().unwrap_or(0);
+                        let pic = self.pic(id);
+                        if let Some(k) = self.of_node.get(&node).copied() {
+                            self.relief(id, k);
+                        }
+                        json!([num(k[0]), pic.unwrap_or_default()])
+                    }).collect();
                     out.push(json!({"node": node, "what": "pic", "k": keys}));
                 }
                 continue;
@@ -248,9 +351,11 @@ impl Opera {
                 (212, a) if a == crc("m_Color.g") => "g",
                 (212, a) if a == crc("m_Color.b") => "b",
                 (212, a) if a == crc("m_Color.a") => "a",
-                (_, a) if a & 0x0fff_ffff == crc("_AmbientIntensity") & 0x0fff_ffff => "light",
-                (23, a) if a & 0x0fff_ffff == crc("_AEmission") & 0x0fff_ffff => "ae",
-                _ => continue,
+                (23, a) if a & LOW == crc("_AEmission") & LOW => "ae",
+                (_, a) => match crate::six_light::NAMES.iter().find(|n| crc(n) & LOW == a & LOW) {
+                    Some(n) => n,
+                    None => continue,
+                },
             };
             let c: Vec<Value> = mine.iter().map(|k| k.iter().map(|p| p.iter().map(|f| num(*f)).collect::<Value>()).collect::<Value>()).collect();
             out.push(json!({"node": node, "what": what, "c": c}));
@@ -261,6 +366,7 @@ impl Opera {
     pub fn part(&mut self, prefab: &str) -> Result<String, String> {
         let root = self.books.root(prefab).ok_or("not there")?;
         let (mut nodes, mut paths, mut clips) = (vec![], HashMap::new(), vec![]);
+        self.of_node.clear();
         self.walk(root, -1, "", &mut nodes, &mut paths, &mut clips);
         let clip = self.clip_of(&clips).ok_or("no animation")?;
         let tracks = self.tracks(&clip, &paths);
@@ -277,6 +383,10 @@ impl Opera {
                 }
             }
         }
+    }
+    /// Slopes and shade by file.
+    pub fn reliefs(&self) -> impl Iterator<Item = (&String, &unity::Image)> {
+        self.reliefs.iter()
     }
     /// All pictures met: file, box row, dots.
     pub fn pictures(&self) -> impl Iterator<Item = (&str, &Value, &unity::Image)> {

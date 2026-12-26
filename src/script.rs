@@ -746,7 +746,7 @@ impl Game {
         let mut answer = 0;
         let mut local = [0i32; 32];
         let mut guard = 0u32;
-        let traced = std::env::var_os("FF1_TRACE").is_some();
+        let traced = std::env::var_os("FF1_TRACE").is_some() || self.probe.contains_key("undying");
         loop {
             let Some(op) = code.ops.get(pc) else { return End::Done };
             // The player chose to skip: on with the scene the script named.

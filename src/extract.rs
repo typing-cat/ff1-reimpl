@@ -346,7 +346,7 @@ pub fn opera_ready(out: &Path) -> bool {
     std::fs::read_to_string(out.join("opera/done.txt")).is_ok_and(|s| s.trim() == OPERA)
 }
 /// 2: with the prompts' signs and the fades.
-const OPERA: &str = "2";
+const OPERA: &str = "3";
 pub fn run_opera(game: &Path, gamedata: &Path) -> Result<(), String> {
     let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
     let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
@@ -367,6 +367,9 @@ fn opera(x: &mut Ex) -> Result<(), String> {
     for (file, row, dots) in all.pictures() {
         write_png(&x.out.join(format!("opera/{file}.png")), dots)?;
         rows.insert(file.to_string(), row.clone());
+    }
+    for (file, dots) in all.reliefs() {
+        write_png(&x.out.join(format!("opera/{file}.png")), dots)?;
     }
     for b in BUNDLES {
         x.credit(b, "scenes and pictures of the opera");

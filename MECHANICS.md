@@ -1305,6 +1305,10 @@ Measured against the originals on FFVI maps 22-609, FFV 129-629, FFIII 15-60; co
 ## The opera (FFVI), read and measured (2026-12-25; `six_opera.rs`)
 
 - Fourteen parts (100 to 103, 200 to 206, 300 to 302), each a stage of its own with a camera and cast moved by
-  animation curves. What lies nearer the camera covers the rest in the castle, elsewhere the layers' order counts.
+  animation curves. Queue up to 2500 is drawn first, nearest first within a layer; stage pictures keep out
+  whatever lies behind them, in any layer.
+- Light (`six_light.rs`, from the shaders): stage fronts are lit by up to two lamps (the brighter counts), with slopes and
+  shade from two more pictures; backs flicker with their shade; figures take one lamp. The sprite's own colour doesn't count
+  for them. Dots of colour 251, 41, 255 in the audience are lit from behind (`_RimLightRate`).
 - Song texts: `<WAITnn>` waits nn (hexadecimal) quarter seconds, `<AUTO_P>` clears the page.
 - Three mistakes are forgiven (flags 160, 162, 163); the fourth ends it (`sc_e_0328_1`).

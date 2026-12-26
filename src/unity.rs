@@ -307,6 +307,14 @@ pub struct SpriteRef {
     tris: Vec<[f32; 6]>,
 }
 
+impl SpriteRef {
+    /// Its sheet, its box there (from the bottom left) and how far that box
+    /// is moved in the whole picture.
+    pub fn on_sheet(&self) -> (i64, [f32; 4], [f32; 2]) {
+        (self.tex, self.rect, self.off)
+    }
+}
+
 pub const TEXT: i32 = 49;
 pub const TEXTURE: i32 = 28;
 pub const SPRITE: i32 = 213;

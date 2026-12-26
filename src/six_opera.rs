@@ -5,6 +5,7 @@
 use crate::game::Game;
 use crate::gfx::{self, Img};
 use crate::platform as pad;
+use crate::six_light::{self as light, Dot, Matter, Place, NAMES, PLAIN_RELIEF};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -117,7 +118,7 @@ struct Node {
     flat: bool,
     col: [f32; 4],
     flip: [bool; 2],
-    light: f32,
+    matter: Matter,
     /// A plain sheet: how black, and whether it is a round shadow.
     dark: Option<(f32, bool)>,
 }
@@ -159,7 +160,7 @@ impl Part {
                     flat: flat.is_object(),
                     col: if flat.is_object() { arr(&flat["col"]) } else { [1.0; 4] },
                     flip: [flat["flip"][0].as_bool().unwrap_or(false), flat["flip"][1].as_bool().unwrap_or(false)],
-                    light: 1.0,
+                    matter: if flat.is_object() { Matter::read(&n["matter"]) } else { Matter { queue: f(&sheet["of"]["queue"]) as i32, ..Matter::default() } },
                     dark: (kind.contains("shadow") || kind.contains("white")).then(|| (f(&sheet["of"]["ae"]), kind.contains("shadow"))),
                 }
             })
@@ -187,7 +188,7 @@ impl Part {
             let runs = match &k.curve {
                 Curve::Swap(l) => {
                     if let Some(p) = l.iter().rev().find(|p| p.0 <= t + 1e-4).or(l.first()) {
-                        n.pic = Some(p.1.clone());
+                        n.pic = Some(p.1.clone()).filter(|p| !p.is_empty());
                     }
                     continue;
                 }
@@ -211,13 +212,16 @@ impl Part {
                 "g" => n.col[1] = v(0),
                 "b" => n.col[2] = v(0),
                 "a" => n.col[3] = v(0),
-                "light" => n.light = v(0),
                 "ae" => {
                     if let Some(d) = n.dark.as_mut() {
                         d.0 = v(0);
                     }
                 }
-                _ => {}
+                w => {
+                    if let Some(k) = NAMES.iter().position(|n| *n == w) {
+                        n.matter.v[k] = v(0);
+                    }
+                }
             }
         }
         n
@@ -299,12 +303,13 @@ pub struct Stage {
     dir: std::path::PathBuf,
     rows: Value,
     pics: HashMap<String, Option<Rc<Pic>>>,
-    cuts: HashMap<Cut, Rc<Img>>,
+    cuts: HashMap<Cut, (Rc<Img>, Option<Rc<Img>>)>,
+    reliefs: HashMap<String, Option<Rc<Img>>>,
 }
 impl Stage {
     fn new(dir: std::path::PathBuf) -> Stage {
         let rows = std::fs::read(dir.join("pictures.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Stage { dir, rows, pics: HashMap::new(), cuts: HashMap::new() }
+        Stage { dir, rows, pics: HashMap::new(), cuts: HashMap::new(), reliefs: HashMap::new() }
     }
     fn pic(&mut self, name: &str) -> Option<Rc<Pic>> {
         if let Some(p) = self.pics.get(name) {
@@ -349,134 +354,129 @@ impl Stage {
             // (the first act's hall has things behind the camera)
             .filter(|&k| id < 104 || ms[k][2][3] > cam[2] + 0.3)
             .collect();
+        // First what stands (up to queue 2500), nearest first within its
+        // layer, then what is laid over it, farthest first.
         list.sort_by(|&a, &b| {
-            let near = ms[b][2][3].total_cmp(&ms[a][2][3]);
-            if (200..300).contains(&id) {
-                // The castle's pictures keep out what lies behind them,
-                // whatever its number.
-                let key = |k: usize| group[k].unwrap_or([0, 0]);
-                return key(a).cmp(&key(b)).then(near).then(nodes[a].order.cmp(&nodes[b].order));
-            }
-            let key = |k: usize| (group[k].unwrap_or(nodes[k].order), nodes[k].order);
-            key(a).cmp(&key(b)).then(near)
+            let key = |k: usize| (nodes[k].matter.queue > 2500, group[k].unwrap_or(nodes[k].order), nodes[k].order, nodes[k].matter.queue);
+            let near = ms[a][2][3].total_cmp(&ms[b][2][3]);
+            key(a).cmp(&key(b)).then(if nodes[a].matter.queue > 2500 { near.reverse() } else { near })
         });
         let k = dst.h as f32 / 2.0 / half;
+        let mid = (dst.w as f32 / 2.0, dst.h as f32 / 2.0);
         let to = |m: &M, x: f32, y: f32| {
             let (a, b) = (m[0][0] * x + m[0][1] * y + m[0][3], m[1][0] * x + m[1][1] * y + m[1][3]);
-            ((a - cam[0]) * k + dst_w2(dst), dst.h as f32 / 2.0 - (b - cam[1]) * k)
+            ((a - cam[0]) * k + mid.0, mid.1 - (b - cam[1]) * k)
         };
-        fn dst_w2(d: &Img) -> f32 {
-            d.w as f32 / 2.0
-        }
-        let mut jobs = Vec::new();
+        let mut depth = vec![f32::MAX; dst.px.len()];
         for i in list {
             let (n, m) = (&nodes[i], &ms[i]);
             if let Some((ae, round)) = n.dark {
                 let (a, b) = (to(m, -0.5, 0.5), to(m, 0.5, -0.5));
-                jobs.push(Job::Dark(a, b, (1.0 + ae).clamp(0.0, 1.0), round));
+                darken(dst, &depth, m[2][3], a, b, (1.0 + ae).clamp(0.0, 1.0), round);
                 continue;
             }
-            let Some(p) = self.pic(n.pic.as_deref().unwrap()) else { continue };
+            let name = n.pic.as_deref().unwrap();
+            let Some(p) = self.pic(name) else { continue };
+            let relief = n.matter.relief.as_ref().and_then(|r| self.relief(&format!("{name}.{r}")));
+            let (whole, relief) = (&p.img, relief.as_deref());
             let place = |x: f32, y: f32| ((x - p.pivot[0] * p.full[0]) / p.dots, (p.full[1] - y - p.pivot[1] * p.full[1]) / p.dots);
             let (x0, y0) = place(p.cut[0], p.cut[1]);
             let (x1, y1) = place(p.cut[0] + p.img.w as f32, p.cut[1] + p.img.h as f32);
             let s = [if n.flip[0] { -1.0 } else { 1.0 }, if n.flip[1] { -1.0 } else { 1.0 }];
-            let (a, b, c) = (to(m, x0 * s[0], y0 * s[1]), to(m, x1 * s[0], y0 * s[1]), to(m, x0 * s[0], y1 * s[1]));
-            let col = [n.col[0] * n.light, n.col[1] * n.light, n.col[2] * n.light, n.col[3]];
-            if (a.1 - b.1).abs() < 0.6 && (a.0 - c.0).abs() < 0.6 {
-                let (w, h) = ((b.0 - a.0).abs().round() as i32, (c.1 - a.1).abs().round() as i32);
+            let corners = [(x0 * s[0], y0 * s[1]), (x1 * s[0], y0 * s[1]), (x0 * s[0], y1 * s[1])];
+            let [a, b, c] = corners.map(|(x, y)| to(m, x, y));
+            let near = corners.map(|(x, y)| m[2][0] * x + m[2][1] * y + m[2][3]);
+            let (ux, uy, vx, vy) = (b.0 - a.0, b.1 - a.1, c.0 - a.0, c.1 - a.1);
+            let det = ux * vy - uy * vx;
+            if det.abs() < 1e-3 {
+                continue;
+            }
+            // How near it is over the screen: a slope across and one down.
+            let (du, dv) = (near[1] - near[0], near[2] - near[0]);
+            let (gx, gy) = ((du * vy - dv * uy) / det, (dv * ux - du * vx) / det);
+            let shade = |u: f32, v: f32| relief.map_or(PLAIN_RELIEF, |r| r.px[((v * r.h as f32) as usize).min(r.h as usize - 1) * r.w as usize + ((u * r.w as f32) as usize).min(r.w as usize - 1)]);
+            if uy.abs() < 0.6 && vx.abs() < 0.6 {
+                let (w, h) = (ux.abs().round() as i32, vy.abs().round() as i32);
                 if w < 1 || h < 1 || w > 4096 || h > 4096 {
                     continue;
                 }
-                let key = (n.pic.clone().unwrap(), w, h, [b.0 < a.0, c.1 < a.1]);
-                let cut = self.cuts.entry(key).or_insert_with_key(|k| Rc::new(resized(&p.img, k.1, k.2, k.3))).clone();
-                jobs.push(Job::Flat(cut, a.0.min(b.0).round() as i32, a.1.min(c.1).round() as i32, col));
+                let turned = [ux < 0.0, vy < 0.0];
+                let (cut, rim) = self.cut(name, &p, w, h, turned, n.matter.rim);
+                let (cut, rim) = (&*cut, rim.as_deref());
+                let (x, y) = (a.0.min(b.0).round() as i32, a.1.min(c.1).round() as i32);
+                let box_ = Place { x: (x, x + w), y: (y, y + h), near: [near[0] + gx * (x as f32 + 0.5 - a.0) + gy * (y as f32 + 0.5 - a.1), gx, gy] };
+                light::paint(dst, &mut depth, &box_, &n.matter, n.col, t, |sx, sy| {
+                    let k = ((sy - y) * w + sx - x) as usize;
+                    let c = cut.px[k];
+                    if c >> 24 == 0 {
+                        return None;
+                    }
+                    let (u, v) = ((sx - x) as f32 + 0.5, (sy - y) as f32 + 0.5);
+                    let (u, v) = (u / w as f32, v / h as f32);
+                    Some(Dot { c, rim: rim.map_or(0, |r| r.px[k]), relief: shade(if turned[0] { 1.0 - u } else { u }, if turned[1] { 1.0 - v } else { v }) })
+                });
             } else {
-                jobs.push(Job::Slant(p, a, b, c, col));
+                let rimmed = n.matter.rim;
+                let far = (ux + vx, uy + vy);
+                let ends = |p: [f32; 4]| (p.into_iter().fold(f32::MAX, f32::min).floor() as i32, p.into_iter().fold(f32::MIN, f32::max).ceil() as i32);
+                let (xs, ys) = (ends([0.0, ux, vx, far.0].map(|x| x + a.0)), ends([0.0, uy, vy, far.1].map(|y| y + a.1)));
+                let box_ = Place { x: xs, y: ys, near: [near[0] + gx * (xs.0 as f32 + 0.5 - a.0) + gy * (ys.0 as f32 + 0.5 - a.1), gx, gy] };
+                light::paint(dst, &mut depth, &box_, &n.matter, n.col, t, |sx, sy| {
+                    let (px, py) = (sx as f32 + 0.5 - a.0, sy as f32 + 0.5 - a.1);
+                    let (u, v) = ((px * vy - py * vx) / det, (py * ux - px * uy) / det);
+                    if !(0.0..1.0).contains(&u) || !(0.0..1.0).contains(&v) {
+                        return None;
+                    }
+                    let c = whole.px[(v * whole.h as f32) as usize * whole.w as usize + (u * whole.w as f32) as usize];
+                    let mark = rimmed && light::marked(c);
+                    Some(Dot { c: if mark { 0x8000_0000 } else { c }, rim: if mark { 0x80ff_ffff } else { 0 }, relief: shade(u, v) })
+                });
             }
-        }
-        for j in &jobs {
-            j.draw(dst);
         }
     }
+    fn relief(&mut self, file: &str) -> Option<Rc<Img>> {
+        self.reliefs.entry(file.to_string()).or_insert_with(|| Img::load(&self.dir.join(format!("{file}.png"))).map(Rc::new)).clone()
+    }
+    /// A picture at its size on the screen; its marked dots apart, if it has any.
+    fn cut(&mut self, name: &str, p: &Pic, w: i32, h: i32, turned: [bool; 2], rim: bool) -> (Rc<Img>, Option<Rc<Img>>) {
+        self.cuts
+            .entry((name.to_string(), w, h, turned))
+            .or_insert_with(|| {
+                if !rim {
+                    return (Rc::new(resized(&p.img, w, h, turned)), None);
+                }
+                let (mut own, mut marks) = (Img::new(p.img.w, p.img.h), Img::new(p.img.w, p.img.h));
+                for (k, &c) in p.img.px.iter().enumerate() {
+                    let mark = light::marked(c);
+                    own.px[k] = if mark { 0x8000_0000 } else { c };
+                    marks.px[k] = if mark { 0x80ff_ffff } else { c & 0xff00_0000 };
+                }
+                (Rc::new(resized(&own, w, h, turned)), Some(Rc::new(resized(&marks, w, h, turned))))
+            })
+            .clone()
+    }
 }
-enum Job {
-    Flat(Rc<Img>, i32, i32, [f32; 4]),
-    /// A picture lying at an angle: three of its corners.
-    Slant(Rc<Pic>, (f32, f32), (f32, f32), (f32, f32), [f32; 4]),
-    Dark((f32, f32), (f32, f32), f32, bool),
-}
-fn tinted(c: u32, k: &[u32; 4]) -> u32 {
-    let p = |s: u32, k: u32| ((c >> s & 255) * k >> 8).min(255);
-    p(24, k[3]) << 24 | p(16, k[0]) << 16 | p(8, k[1]) << 8 | p(0, k[2])
-}
-impl Job {
-    fn draw(&self, dst: &mut Img) {
-        let put = |d: &mut u32, c: u32| match c >> 24 {
-            0 => {}
-            255 => *d = c,
-            a => *d = gfx::mix(*d, c, a + (a >> 7)),
-        };
-        match self {
-            Job::Flat(s, x, y, col) => {
-                let k = col.map(|c| (c.clamp(0.0, 4.0) * 256.0) as u32);
-                let plain = k == [256; 4];
-                let (x0, x1) = ((*x).max(0), (x + s.w).min(dst.w));
-                if x0 >= x1 || k[3] == 0 {
-                    return;
-                }
-                for yy in (*y).max(0)..(y + s.h).min(dst.h) {
-                    let from = &s.px[((yy - y) * s.w + x0 - x) as usize..][..(x1 - x0) as usize];
-                    let to = &mut dst.px[(yy * dst.w + x0) as usize..][..(x1 - x0) as usize];
-                    if plain {
-                        to.iter_mut().zip(from).for_each(|(d, c)| put(d, *c));
-                    } else {
-                        to.iter_mut().zip(from).for_each(|(d, c)| put(d, tinted(*c, &k)));
-                    }
-                }
+/// A black sheet or a round shadow over what stands farther away.
+fn darken(dst: &mut Img, depth: &[f32], near: f32, a: (f32, f32), b: (f32, f32), k: f32, round: bool) {
+    let (w, h) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
+    if k <= 0.0 || w < 0.5 || h < 0.5 {
+        return;
+    }
+    let (x0, y0) = (a.0.min(b.0), a.1.min(b.1));
+    for y in (y0.round() as i32).max(0)..((y0 + h).round() as i32).min(dst.h) {
+        let v = (y as f32 + 0.5 - y0) / h * 2.0 - 1.0;
+        for x in (x0.round() as i32).max(0)..((x0 + w).round() as i32).min(dst.w) {
+            let at = (y * dst.w + x) as usize;
+            if near > depth[at] + 1e-3 {
+                continue;
             }
-            Job::Slant(p, a, b, c, col) => {
-                let k = col.map(|c| (c.clamp(0.0, 4.0) * 256.0) as u32);
-                let (ux, uy, vx, vy) = (b.0 - a.0, b.1 - a.1, c.0 - a.0, c.1 - a.1);
-                let det = ux * vy - uy * vx;
-                if det.abs() < 1e-3 {
-                    return;
-                }
-                let d = (b.0 + c.0 - a.0, b.1 + c.1 - a.1);
-                let low = |v: [f32; 4]| v.into_iter().fold(f32::MAX, f32::min).floor() as i32;
-                let top = |v: [f32; 4]| v.into_iter().fold(f32::MIN, f32::max).ceil() as i32;
-                let (xs, ys) = ([a.0, b.0, c.0, d.0], [a.1, b.1, c.1, d.1]);
-                for y in low(ys).max(0)..top(ys).min(dst.h) {
-                    for x in low(xs).max(0)..top(xs).min(dst.w) {
-                        let (px, py) = (x as f32 + 0.5 - a.0, y as f32 + 0.5 - a.1);
-                        let (u, v) = ((px * vy - py * vx) / det, (py * ux - px * uy) / det);
-                        if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) {
-                            let c = p.img.px[(v * p.img.h as f32) as usize * p.img.w as usize + (u * p.img.w as f32) as usize];
-                            put(&mut dst.px[(y * dst.w + x) as usize], tinted(c, &k));
-                        }
-                    }
-                }
+            let mut k = k;
+            if round {
+                // Darkest in the middle (`_UseGradient`; the shade's shape is estimated).
+                let u = (x as f32 + 0.5 - x0) / w * 2.0 - 1.0;
+                k *= (1.0 - (u * u + v * v)).max(0.0);
             }
-            Job::Dark(a, b, k, round) => {
-                let (w, h) = ((b.0 - a.0).abs(), (b.1 - a.1).abs());
-                if *k <= 0.0 || w < 0.5 || h < 0.5 {
-                    return;
-                }
-                let (x0, y0) = (a.0.min(b.0), a.1.min(b.1));
-                for y in (y0.round() as i32).max(0)..((y0 + h).round() as i32).min(dst.h) {
-                    let v = (y as f32 + 0.5 - y0) / h * 2.0 - 1.0;
-                    for x in (x0.round() as i32).max(0)..((x0 + w).round() as i32).min(dst.w) {
-                        let mut k = *k;
-                        if *round {
-                            // Darkest in the middle (`_UseGradient`; the shade's shape is estimated).
-                            let u = (x as f32 + 0.5 - x0) / w * 2.0 - 1.0;
-                            k *= (1.0 - (u * u + v * v)).max(0.0);
-                        }
-                        let d = &mut dst.px[(y * dst.w + x) as usize];
-                        *d = gfx::mix(*d, 0xff00_0000, (k * 256.0) as u32);
-                    }
-                }
-            }
+            dst.px[at] = gfx::mix(dst.px[at], 0xff00_0000, (k * 256.0) as u32);
         }
     }
 }

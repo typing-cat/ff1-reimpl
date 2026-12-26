@@ -38,6 +38,7 @@ mod selftest;
 mod title;
 mod trace;
 mod shop;
+mod six_light;
 mod six_opera;
 mod ui;
 mod unity;

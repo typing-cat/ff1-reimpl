@@ -113,8 +113,8 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   Set their flags first (`tools/scene.py`), then count again.
 - VI: the opera is performed (`six_opera.rs`; its stage is imported by `extract_opera.rs`): the four
   acts with their camera, cast, songs, texts and questions, a mistake and its end. Set beside the original
-  (`tests/cases/ff6/opera*.toml`). Still missing: the light (torches, spotlights, dark halls; the audience is
-  too pink), flames and stars, and Ultros hangs in the ballroom too early.
+  (`tests/cases/ff6/opera*.toml`). The light is the original's
+  (`six_light.rs`). Still missing: the torches' flames, the beams and dust of the spotlights, the stars.
 - VI: Mog's puppet swap in the opera and where split parties are placed are
   fixed code in the original. See `ff6/AUDIT.md`.
 
