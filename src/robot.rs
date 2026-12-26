@@ -255,7 +255,8 @@ impl Robot {
             let late = self.lately.get(&(map, *aim)).copied().unwrap_or(0);
             let ever = self.ever.get(&(map, *aim)).copied().unwrap_or(0);
             let base = match *aim {
-                Aim::Event(_) => 0,
+                // (one that played before may only lead out of town again)
+                Aim::Event(_) => 60 * ever.min(4),
                 // The ghost train stops with its first and third lever down
                 // and the second up (`sc_e_0214`): right ones stay as they are.
                 Aim::Act(n @ (14 | 10 | 6)) if g.d.game == 6 && map == 371 && match n {
@@ -291,7 +292,7 @@ impl Robot {
         }
         self.dull += 1;
         if std::env::var_os("FF1_TRACE").is_some() {
-            println!("[{}]     {aim:?} of {count}, {d} steps", g.frame);
+            println!("[{}]     {aim:?} of {count}, {d} steps from {},{},{}", g.frame, g.s.at.x, g.s.at.y, g.f.men[0].layer);
         }
         (self.still, self.acted) = (0, 0);
         if aim == Aim::Swap {
@@ -447,7 +448,16 @@ impl Driver for Robot {
                 _ => {}
             }
         }
-        self.goal = None;
+        // Someone stood in the way (the thieves on Zozo's stairs): it hasn't
+        // been tried yet, and while they stand there another way is chosen.
+        if let Some(goal) = self.goal.take().filter(|w| w.map == at.0 && !w.path.is_empty()) {
+            if let Some(n) = self.lately.get_mut(&(goal.map, goal.aim)) {
+                *n -= 1;
+            }
+            if let Aim::Exit(m, p) = goal.aim {
+                self.taken.entry((m, p)).and_modify(|n| *n -= 1);
+            }
+        }
         self.at = at;
         if self.dull > self.patience {
             self.stand(g, "nothing new happens");

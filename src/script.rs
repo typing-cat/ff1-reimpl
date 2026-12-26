@@ -494,8 +494,13 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
             // going down on arrival.
             if let Some(e) = g.f.ent(who).filter(|_| who != 0) {
                 let to = if (1..=3).contains(&i[2]) { i[2] as u8 - 1 } else { e.layer };
-                e.layer = e.layer.max(to);
-                e.hop = Some(crate::field::Hop { t: 0.0, secs: r[0].max(0.01), high: r[1], layer: to });
+                if r[0] > 0.0 {
+                    e.layer = e.layer.max(to);
+                    e.hop = Some(crate::field::Hop { t: 0.0, secs: r[0].max(0.01), high: r[1], layer: to });
+                } else {
+                    // (at once: the scene may end here, as after Zozo's jumps)
+                    (e.layer, e.hop) = (to, None);
+                }
             }
             if !op.s[0].is_empty() {
                 own_anim(g, who, &op.s[0], code);
