@@ -123,7 +123,8 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   through the light mine, Locke's through South Figaro, and into Sabin's. Started at the Imperial
   camp (`upto 90`) it plays on through Doma, the Phantom Train, the Falls, Mobliz, Gau on the Veldt
   and the Serpent Trench to Nikeah, the three-way split, the defence of Narshe and Zozo's town.
-  Zozo itself from its third house up over the roofs, past Dadaluma to Terra, and on into the opera.
+  Zozo itself from its third house up over the roofs, past Dadaluma to Terra, the opera
+  (its performance skipped), the rafters, Setzer's airship and Vector, into the Magitek factory.
 - Fixed there, 2026-12-25: FFVI's questions with answers of their own (110 of them: Zozo's clock,
   the Emperor's banquet, the ferries, the auction …) only offered Yes and No, so a third answer could
   never be given. All games: the box, the answer first pointed at, no button before it
@@ -134,7 +135,8 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - Fixed there, 2026-12-25: Zozo couldn't be finished. After a jump between its houses the party stood
   on the wrong layer and found the way shut, and Terra couldn't be spoken to. The opera's party now
   always has Celes and Locke in it. In the opera a stand-in of Celes barred Locke's way: only parties
-  a scene places (Narshe, the Phoenix Cave, Kefka's Tower) stand about now.
+  a scene places (Narshe, the Phoenix Cave, Kefka's Tower) stand about now. On the rafters the
+  dancers on the stage below blocked the beams.
 - Fixed there: after Gau's joining the airship his scene borrows stayed on the Veldt, and one could
   fly off with it (`LoseVehicle`; I to V: only chocobos are given up yet).
 - Fixed there: walls, locks, triggers and exits a scene hides or moves now go with it (all six

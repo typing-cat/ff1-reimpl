@@ -1176,7 +1176,15 @@ impl Game {
     }
     fn someone_at(&self, x: i32, y: i32, not: i32) -> bool {
         let lay = self.f.men.first().map_or(2, |m| m.layer);
-        self.f.ents.iter().enumerate().any(|(i, e)| i as i32 != not && e.solid && e.at(x, y) && (not >= 0 || e.layer == lay || self.map().walls.iter().filter(|w| !w.is_empty()).count() < 2))
+        let walls = &self.map().walls;
+        let one = walls.iter().filter(|w| !w.is_empty()).count() < 2;
+        // On the rafters (upper walls alone) those down on the stage aren't
+        // in the way.
+        let rafters = one && !walls[2].is_empty();
+        self.f.ents.iter().enumerate().any(|(i, e)| {
+            let met = e.layer == lay || one && !(rafters && e.layer == 0 && e.obj.kind() == 6);
+            i as i32 != not && e.solid && e.at(x, y) && (not >= 0 || met)
+        })
     }
     pub fn camera(&self) -> (i32, i32) {
         // The view stays with the party's own leader while a scene moves others.

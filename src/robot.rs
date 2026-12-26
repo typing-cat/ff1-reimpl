@@ -122,7 +122,8 @@ impl Robot {
         };
         let many = m.walls.iter().filter(|w| !w.is_empty()).count() > 1;
         let map = g.s.at.map;
-        let things: Vec<(Aim, i32, i32, bool)> = g.f.ents.iter().filter(|e| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.alpha_to > 0.0).map(|e| (Aim::Act(e.id), e.x.round() as i32, e.y.round() as i32, e.solid)).collect();
+        let things: Vec<(Aim, i32, i32, bool)> = g.f.ents.iter().filter(|e| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.obj.i("action_id") != 9 && e.alpha_to > 0.0).map(|e| (Aim::Act(e.id), e.x.round() as i32, e.y.round() as i32, e.solid)).collect();
+        let foes: Vec<(i32, i32, i32)> = g.f.ents.iter().filter(|e| e.obj.i("action_id") == 9 && e.alpha_to > 0.0).map(|e| (e.id, e.x.round() as i32, e.y.round() as i32)).collect();
         let mut sides = HashSet::new();
         let veldt = Self::wants_gau(g) && g.s.items.iter().any(|i| i.0 == MEAT);
         while let Some(s) = line.pop_front() {
@@ -144,6 +145,15 @@ impl Robot {
                     }
                 }
                 g.f.men[0].dir = old;
+            }
+            // Foes on the map are fought by walking into them (the opera's rats).
+            for &(id, x, y) in &foes {
+                if let Some(dir) = (0..4).find(|&k| (s.0 + DX[k], s.1 + DY[k]) == (x, y)).filter(|_| !done.contains(&Aim::Act(id))) {
+                    done.insert(Aim::Act(id));
+                    let mut p = way(&from, s);
+                    p.push_back(dir);
+                    aims.push((Aim::Act(id), d0 + 1, p, None));
+                }
             }
             if veldt && d0 >= 5 && g.on_veldt() && done.insert(Aim::Veldt) {
                 aims.push((Aim::Veldt, d0, way(&from, s), None));
