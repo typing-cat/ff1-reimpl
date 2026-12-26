@@ -1495,6 +1495,12 @@ impl Game {
                         self.s.ride = 1;
                     }
                 }
+                // FFVI: the airship is gone until a scene sets it out again
+                // (Gau's joining only borrows it for a look at the land).
+                "LoseVehicle" if self.d.game == 6 && matches!(op.i[0], 4 | 5) => {
+                    self.s.airship = None;
+                    self.s.airship_hidden = false;
+                }
                 // The machine the party walks in is given up (FFVI's opening
                 // gives it up and takes it again at Narshe's gate).
                 "LoseVehicle" => {
