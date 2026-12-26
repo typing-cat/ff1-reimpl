@@ -136,7 +136,8 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   on the wrong layer and found the way shut, and Terra couldn't be spoken to. The opera's party now
   always has Celes and Locke in it. In the opera a stand-in of Celes barred Locke's way: only parties
   a scene places (Narshe, the Phoenix Cave, Kefka's Tower) stand about now. On the rafters the
-  dancers on the stage below blocked the beams.
+  dancers on the stage below blocked the beams. In Vector the soldiers "caught" the party from
+  anywhere, over and over, as soon as one reached the end of his patrol.
 - Fixed there: after Gau's joining the airship his scene borrows stayed on the Veldt, and one could
   fly off with it (`LoseVehicle`; I to V: only chocobos are given up yet).
 - Fixed there: walls, locks, triggers and exits a scene hides or moves now go with it (all six

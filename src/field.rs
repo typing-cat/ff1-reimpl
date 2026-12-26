@@ -979,7 +979,7 @@ impl Game {
     }
     /// The next tile of a person's route: round and round a closed line, there
     /// and back along an open one.  A foe (action 9) that comes upon a party,
-    /// or to the end of the route, starts its script.
+    /// or in a defence to the end of the route, starts its script.
     fn follow_route(&mut self, m: &Map, i: usize) -> bool {
         let e = &self.f.ents[i];
         let is_line = |o: &Obj| o.kind() == 14 && o.i("object_id") == e.obj.i("link_object_id");
@@ -989,12 +989,14 @@ impl Game {
         let tiles = line.tiles();
         let (x, y, script) = (e.tx(), e.ty(), e.obj.i("script_id"));
         let foe = e.obj.i("action_id") == 9;
+        // (Vector's soldiers go up and down lines of the same kind)
+        let defence = self.s.flag(3, 41);
         let mut back = e.back;
         let n = tiles.len();
         let next = match tiles.iter().position(|t| (t.0 + sx, t.1 + sy) == (x, y)) {
             None => 0,
             Some(k) if line.ring => (k + 1) % n,
-            Some(k) if !back && k + 1 >= n && foe => {
+            Some(k) if !back && k + 1 >= n && foe && defence => {
                 self.f.met = Some((script, 3));
                 return true;
             }

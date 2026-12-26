@@ -277,6 +277,8 @@ impl Robot {
                     10 => !g.s.flag(1, 121),
                     _ => g.s.flag(1, 122),
                 } => 5000,
+                // (Vector's soldiers send one back: better not meet them)
+                Aim::Act(n) if ever > 0 && g.f.ents.iter().any(|e| e.id == n && e.obj.i("action_id") == 9) => 1500,
                 Aim::Act(_) => 40 + 30 * ever.min(4),
                 // Where it hasn't come in yet first; back where it just came
                 // from last.

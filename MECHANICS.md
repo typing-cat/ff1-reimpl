@@ -851,7 +851,8 @@ The third and fourth numbers name a cell; only kind 2 uses it.
 - Foes carry `action_id` 9 and `move_type` 3: they walk the polyline (object
   type 14) with the number `link_object_id`. Meeting a party, or the end of the
   route, plays their script. MapLocalVariable 0 is then the party (0 to 2), or 3
-  at the end of the route: the defence is lost.
+  at the end of the route: the defence is lost. Outside the two defences (Vector's soldiers)
+  they turn round at the end.
 - Pace: a step, then the pause of `move_interval_id` (3.15 s in the moogles'
   defence, 1.575 s at Narshe). `estimated`
 - The moogles' defence begins with party 1 at (14, 15), the others at (13, 14)
