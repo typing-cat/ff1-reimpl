@@ -1099,6 +1099,35 @@ Blows from behind (× 1.5) are written in the original but nothing found there s
   beyond the fight (`condition.until_type` 3).
 - The Fanatics' Tower forbids by condition 78 (type 670).
 
+## Scene commands: who, and how much
+
+Read from FFVI's program (`External.*`), whose engine all six share.
+
+- Who a command means: 0 the party, -1 everyone with us, else one character.
+- `RecoveryHP`/`RecoveryMP`: amount (0 = all); 1 = the fallen too, and HP raises
+  them; 1 = the petrified too (they stay stone); (MP) 1 = points, 0 = charges;
+  who. It makes no sound of its own.
+- `AddCondition`/`RemoveCondition`: the condition's *type* (`condition_type`), not
+  its row, and who. Remove 0 takes all of them (the original keeps a few, which
+  isn't read yet). What a scene lays on someone (types over 500) stays through
+  fights until a scene lifts it: Terra's lasting Trance is one (type 684).
+- `Encount`: one of up to four line-ups, even odds; a number given twice counts
+  twice. The fifth number, the way into the fight (`encount_effect`), isn't used yet.
+- `ChangeScript`: 1 plays another script and comes back, 0 plays it instead.
+- `Calc`: sets, adds, takes away; the right side is a number or a variable.
+- `Hide`/`Show`: seconds to fade, seconds before it begins; what follows doesn't wait.
+- `HideMob`: up to five people who stay in sight. The original turns the others
+  black; ours lets them fade.
+- `ShowMapTitle`: "area – place" when both are given.
+- `SetTimer`: seconds; 1 = no clock shown; 1 = stands still in fights; (fourth)
+  1 = runs on during scenes.
+- `PlayBGM`: a fifth number over 0 starts the tune again even if it is playing. It
+  is the place to start from (72.8 s once), which ours doesn't seek.
+- `LoseVehicle`: the vehicle is gone. FFVI's airships and all chocobos only so far.
+
+What monsters are born with (`monster.initial_condition`) is one condition in FFI
+and a condition *group* in the others: Haste, Shell, Protect, Float, Reflect …
+
 ## Questions in scenes (`Select`, all games, measured 2026-12-25)
 
 - The answers open by themselves once the message's last words stand; no button first.

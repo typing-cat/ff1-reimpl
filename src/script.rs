@@ -403,11 +403,12 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
                 }
             }
             if let Some(e) = g.f.ent(who) {
+                // Seconds to fade, seconds before it begins; the steps that
+                // follow don't wait for either.
                 e.alpha_to = to;
-                if r[0] > 0.0 {
-                    e.alpha_step = 1.0 / r[0];
-                    p.wait = r[0];
-                } else {
+                e.alpha_step = if r[0] > 0.0 { 1.0 / r[0] } else { 1000.0 };
+                e.alpha_wait = r[1].max(0.0);
+                if r[0] <= 0.0 && r[1] <= 0.0 {
                     e.alpha = to;
                 }
             }
@@ -794,20 +795,33 @@ impl Game {
                         pc = i[2] as usize;
                     }
                 }
-                "Calc" if op.s[0] == "ScenarioVariable" => {
-                    let k = (i[0] & 63) as usize;
-                    if self.s.svars.len() <= k {
-                        self.s.svars.resize(k + 1, 0);
-                    }
-                    self.s.svars[k] = i[1];
-                }
+                // Sets a variable, adds to it or takes from it: a number or
+                // what another variable holds.
                 "Calc" => {
-                    let to = match op.s[0].as_str() {
-                        "MapLocalVariable" => &mut self.f.vars,
-                        "AreaLocalVariable" => &mut self.f.area_vars,
-                        _ => &mut local,
+                    let w = match op.s[2].as_str() {
+                        "MapLocalVariable" => self.f.vars[(i[1] & 31) as usize],
+                        "AreaLocalVariable" => self.f.area_vars[(i[1] & 31) as usize],
+                        "ScriptLocalVariable" => local[(i[1] & 31) as usize],
+                        "ScenarioVariable" => self.s.svars.get(i[1] as usize).copied().unwrap_or(0),
+                        _ => i[1],
                     };
-                    to[(i[0] & 31) as usize] = i[1];
+                    let to = match op.s[0].as_str() {
+                        "MapLocalVariable" => &mut self.f.vars[(i[0] & 31) as usize],
+                        "AreaLocalVariable" => &mut self.f.area_vars[(i[0] & 31) as usize],
+                        "ScenarioVariable" => {
+                            let k = (i[0] & 255) as usize;
+                            if self.s.svars.len() <= k {
+                                self.s.svars.resize(k + 1, 0);
+                            }
+                            &mut self.s.svars[k]
+                        }
+                        _ => &mut local[(i[0] & 31) as usize],
+                    };
+                    match op.s[1].as_str() {
+                        "＋" => *to += w,
+                        "－" => *to -= w,
+                        _ => *to = w,
+                    }
                 }
                 "SetFlag" => {
                     self.s.flags.insert((category(&op.s[0]), i[0]));
@@ -882,8 +896,14 @@ impl Game {
                     self.s.take(i[0], i[1].max(1));
                 }
                 "AddCondition" => {
-                    for c in &mut self.s.party {
-                        c.cond.insert(i[0]);
+                    // A condition's type and who.
+                    if let Some(k) = self.d.cond_of_type(i[0]) {
+                        for c in self.s.meant(i[1]) {
+                            c.cond.insert(k);
+                            if k == KO() {
+                                c.hp = 0;
+                            }
+                        }
                     }
                 }
                 "SubtractionHP" => {
@@ -923,6 +943,8 @@ impl Game {
                 "SetTimer" => {
                     self.f.timer = Some((r[0], op.s[0].clone()));
                     (self.f.timer_hidden, self.f.timer_held) = (i[0] == 1, false);
+                    // Stands still in fights; runs on in scenes.
+                    self.f.timer_ways = (i[1] == 1, i[3] == 1);
                 }
                 "FinishTimer" | "ResetTimer" => self.f.timer = None,
                 "InvalidateTelepo" => self.s.telepo.clear(),
@@ -1179,7 +1201,11 @@ impl Game {
                     self.f.waters.retain(|w| w.0 != i[0] || w.1 != name);
                     self.f.waters.push((i[0], name, r[0], r[1], r[2], 0.0));
                 }
-                "ShowMapTitle" => self.f.title = Some((self.d.msg(&op.s[0]).to_string(), 0.0)).filter(|t| !t.0.is_empty() && self.d.has_msg(&op.s[0])),
+                // The area, the place, or "area – place" (MSG_LOCATION_STICK).
+                "ShowMapTitle" => {
+                    let names: Vec<&str> = op.s[..2].iter().filter(|s| self.d.has_msg(s)).map(|s| self.d.msg(s)).filter(|s| !s.is_empty()).collect();
+                    self.f.title = Some((names.join(" – "), 0.0)).filter(|t| !t.0.is_empty());
+                }
                 "HidePlayer" => {
                     if let Some(e) = self.f.ent(LEADER) {
                         (e.alpha, e.alpha_to) = (0.0, 0.0);
@@ -1187,7 +1213,8 @@ impl Game {
                 }
                 "HideMob" | "RestoreMob" => {
                     let to = if op.name == "HideMob" { 0.0 } else { 1.0 };
-                    for e in self.f.ents.iter_mut().filter(|e| matches!(e.obj.kind(), 6 | 17)) {
+                    // (up to five who stay in sight)
+                    for e in self.f.ents.iter_mut().filter(|e| matches!(e.obj.kind(), 6 | 17) && (e.id == 0 || !i[..5].contains(&e.id))) {
                         e.alpha_to = to;
                         e.alpha_step = 1.0 / r[0].max(0.05);
                     }
@@ -1227,12 +1254,16 @@ impl Game {
                     return End::Then(forced);
                 }
                 "ChangeScript" => {
-                    // Plays another script and comes back.
+                    // Plays another script; 1: and comes back.
                     if let Some(c) = Code::load(self, &op.s[0], self.s.at.map) {
                         match self.run_code(Rc::new(c)) {
                             End::Done => {}
                             e => return e,
                         }
+                    }
+                    // 0: in place of this one.
+                    if i[0] == 0 {
+                        return End::Done;
                     }
                 }
                 "Encount" | "EncountBoss" => {
@@ -1241,7 +1272,15 @@ impl Game {
                     // follows asks how it went (FFVI: the story goes on).
                     let asks = !op.s[0].is_empty() && Code::load(self, &op.s[0], self.s.at.map).is_some_and(|c| c.ops.iter().any(|o| o.name == "SysCall" && o.s[0] == "戦闘結果取得"));
                     self.may_lose = asks;
-                    let out = self.fight(i[0], bg, true, op.name == "EncountBoss");
+                    // One of up to four line-ups.
+                    let mut line = i[0];
+                    if op.name == "Encount" {
+                        let any: Vec<i32> = i[..4].iter().copied().filter(|&p| p > 0).collect();
+                        if any.len() > 1 {
+                            line = any[self.rng.range(0, any.len() as i32 - 1) as usize];
+                        }
+                    }
+                    let out = self.fight(line, bg, true, op.name == "EncountBoss");
                     self.may_lose = false;
                     self.battle_result = match out {
                         crate::battle::Outcome::Won => 1,
@@ -1304,25 +1343,34 @@ impl Game {
                     }
                     self.f.vars[0] = i32::from(ok);
                 }
+                // Amount (0: all), with the fallen, with the petrified, (MP)
+                // points instead of charges, who: `External.Misc`.
                 "RecoveryHP" | "RecoveryMP" => {
                     let hp = op.name == "RecoveryHP";
-                    for c in self.s.party.iter_mut().filter(|c| !c.cond.contains(&KO()) && !c.cond.contains(&STONE())) {
+                    let charges = matches!(self.d.game, 1 | 3);
+                    for c in self.s.meant(i[4]) {
+                        if c.cond.contains(&KO()) && i[1] == 0 || c.cond.contains(&STONE()) && i[2] == 0 {
+                            continue;
+                        }
+                        let more = |now: i32, most: i32| if i[0] > 0 { (now + i[0]).min(most) } else { most };
                         if hp {
-                            c.hp = if i[0] > 0 { (c.hp + i[0]).min(c.mhp) } else { c.mhp };
-                        } else {
+                            c.cond.remove(&KO());
+                            c.hp = more(c.hp, c.mhp);
+                        } else if charges {
                             for l in 0..8 {
-                                c.charges[l] = if i[0] > 0 { (c.charges[l] + i[0]).min(c.max_charges[l]) } else { c.max_charges[l] };
+                                c.charges[l] = more(c.charges[l], c.max_charges[l]);
                             }
+                        } else {
+                            c.mp = more(c.mp, c.mmp);
                         }
                     }
-                    if i[2] != 0 {
-                        self.se(934);
-                    }
                 }
+                // A condition's type (0: all of them) and who.
                 "RemoveCondition" => {
-                    for c in &mut self.s.party {
-                        c.cond.retain(|&k| (k == KO() || k == STONE()) && i[0] != 0);
-                        if i[0] == 0 && c.hp == 0 {
+                    let types = self.d.t("condition");
+                    for c in self.s.meant(i[1]) {
+                        c.cond.retain(|&k| i[0] != 0 && types.i(k, "condition_type") != i[0]);
+                        if c.hp == 0 && !c.cond.contains(&KO()) {
                             c.hp = 1;
                         }
                     }
@@ -1347,7 +1395,14 @@ impl Game {
                         Flow::Reload => End::Reload,
                     };
                 }
-                "PlayBGM" => self.music_with(i[0], r[0]),
+                "PlayBGM" => {
+                    // A place to start from: from the top again even if it
+                    // is playing (the place itself isn't sought).
+                    if r[1] > 0.0 {
+                        self.mixer().lock().unwrap().music_id = 0;
+                    }
+                    self.music_with(i[0], r[0]);
+                }
                 "StopBGM" => self.mixer().lock().unwrap().stop_music(r[0]),
                 "PauseBGM" => {
                     let m = self.mixer();

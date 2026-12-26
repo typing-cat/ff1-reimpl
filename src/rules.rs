@@ -980,6 +980,16 @@ impl State {
         }
         self.reserve = pool;
     }
+    /// Whom a scene's command means: 0 the party, -1 everyone with us, or
+    /// one character by number.
+    pub fn meant(&mut self, who: i32) -> Vec<&mut Char> {
+        let away = &self.away;
+        match who {
+            0 => self.party.iter_mut().collect(),
+            -1 => self.party.iter_mut().chain(self.reserve.iter_mut().filter(|c| !away.contains(&c.cid))).collect(),
+            n => self.party.iter_mut().chain(&mut self.reserve).filter(|c| c.cid == n).collect(),
+        }
+    }
     /// FFVI: keeps who the party now is, and where it stands, in its slot.
     pub fn store_slot(&mut self) {
         if self.slot > 0 {

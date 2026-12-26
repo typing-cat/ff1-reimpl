@@ -55,6 +55,8 @@ pub struct Robot {
     /// How often each question was answered, and the answer in mind.
     asked: HashMap<String, usize>,
     reply: Option<(String, usize)>,
+    /// What it did last: whoever asks is asked again until every answer is given.
+    last: Option<(i32, Aim)>,
     dull: u32,
     patience: u32,
     map: i32,
@@ -69,7 +71,7 @@ impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0 }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0 }
     }
     fn news(&mut self, g: &Game) {
         if g.s.at.map != self.map {
@@ -278,6 +280,7 @@ impl Robot {
             println!("[{}] nowhere to go on map {map} from {},{} layer {}", g.frame, g.s.at.x, g.s.at.y, g.f.men[0].layer);
             return false;
         };
+        self.last = Some((map, aim));
         *self.lately.entry((map, aim)).or_insert(0) += 1;
         *self.ever.entry((map, aim)).or_insert(0) += 1;
         if let Aim::Exit(m, p) = aim {
@@ -368,6 +371,11 @@ impl Driver for Robot {
                         let a = if times < n { times } else { self.rng.range(0, n as i32 - 1) as usize };
                         println!("[{}]     answers {} of {n} at {q}", g.frame, a + 1);
                         self.reply = Some((q, a));
+                        if let Some(k) = self.last.filter(|_| times + 1 < n) {
+                            self.lately.remove(&k);
+                            self.ever.remove(&k);
+                            self.sides.retain(|s, _| (s.0, s.1) != k);
+                        }
                         a
                     }
                 };

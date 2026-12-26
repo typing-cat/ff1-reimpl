@@ -178,6 +178,22 @@ impl Battle {
         }
         true
     }
+    /// Rage lends the monster's strengths and weaknesses and the conditions
+    /// it is born with (`RampageConditionFunction`).
+    pub(super) fn six_rage(&mut self, g: &Game, i: usize, monster: i32) {
+        let m = monster_unit(&g.d, monster);
+        let u = &mut self.units[i];
+        if u.tame.is_none() {
+            u.tame = Some([u.absorb.clone(), u.null.clone(), u.weak.clone(), u.resist.clone(), u.safe.clone(), u.species.clone()]);
+        }
+        (u.absorb, u.null, u.weak, u.resist, u.species) = (m.absorb, m.null, m.weak, m.resist, m.species);
+        u.safe.extend(m.safe);
+        for c in m.cond {
+            if !u.has(c.0) {
+                u.cond.push(c);
+            }
+        }
+    }
     /// The Black Belt strikes back at 75 of 100 blows from the other side
     /// (`ActUtility.GetBlackBeltCounterAct`).
     pub(super) fn six_answer(&mut self, g: &mut Game, i: usize, act: Act, before: &[(i32, Vec<(i32, i32)>, bool)]) {
@@ -222,9 +238,9 @@ impl Battle {
             }
         }
         let on = self.heroes().find(|&k| self.units[k].has(TRANCE));
-        if let Some(k) = on.filter(|_| self.trance <= 0.0 && g.s.trance_ap <= 0) {
+        if let Some(k) = on.filter(|&k| self.trance <= 0.0 && g.s.trance_ap <= 0 && !self.units[k].has(TRANCE_LASTING)) {
             self.units[k].cond.retain(|c| c.0 != TRANCE);
-        } else if on.is_some() && self.trance <= 0.0 {
+        } else if on.is_some_and(|k| !self.units[k].has(TRANCE_LASTING)) && self.trance <= 0.0 {
             self.trance = g.s.trance_ap as f32 * trance_rate(g);
         } else if on.is_none() && self.trance > 0.0 {
             // Reverted: what is left is kept.

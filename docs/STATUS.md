@@ -124,6 +124,9 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   the Emperor's banquet, the ferries, the auction …) only offered Yes and No, so a third answer could
   never be given. All games: the box, the answer first pointed at, no button before it
   (`tests/cases/ff*/question*.toml`).
+- Fixed there: Zozo's clock couldn't be solved (scripts could set a variable, not add to it);
+  scenes healed and changed only the party, never one person or the reserve; scripted fights always
+  took the first line-up; monsters from FFII on had none of the conditions they are born with.
 - Fixed there: after Gau's joining the airship his scene borrows stayed on the Veldt, and one could
   fly off with it (`LoseVehicle`; I to V: only chocobos are given up yet).
 - Fixed there: walls, locks, triggers and exits a scene hides or moves now go with it (all six

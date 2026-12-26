@@ -43,6 +43,9 @@ pub struct Unit {
     /// Conditions that come with who one is or what one wears: back again
     /// after a fall (FFV, FFVI).
     worn: Vec<i32>,
+    /// What one is without a monster's ways (Rage): absorbs, nothing from,
+    /// weak, resists, safe from, its kinds.
+    tame: Option<[Vec<i32>; 6]>,
     fell: bool,
     pub hero: Option<usize>,
     pub monster: i32,
@@ -595,6 +598,10 @@ fn six_magic(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit, ab: i32, p
 }
 /// FFVI: Terra in her other shape (condition type 621, `TranceConditions`).
 const TRANCE: i32 = 56;
+/// Laid on Terra by a scene (type 684, Phunbaba): Trance that doesn't end.
+const TRANCE_LASTING: i32 = 108;
+/// The condition types scenes lay on people and take off again (V, VI).
+const SCENE_GIVEN: [i32; 6] = [521, 522, 607, 676, 677, 684];
 /// The sheet a changed hero is drawn from: an imp, Terra in Trance.
 fn form<'a>(forms: &'a [Option<Rc<Sheet>>; 2], u: &Unit) -> Option<&'a Rc<Sheet>> {
     if u.has(IMP) {
@@ -914,6 +921,7 @@ pub struct Battle {
     /// FFVI: what the Golem still takes for the party, and the elements a
     /// Force Field keeps from everyone.
     golem: i32,
+    six_game: bool,
     warded: Vec<i32>,
     /// FFVI: heroes fighting by themselves (Rage, Dance) and the ability
     /// group their moves come from.
@@ -992,7 +1000,12 @@ fn monster_unit(d: &Data, id: i32) -> Unit {
         species: d.species(g("species")),
         adds: g("attack_plus"),
         adds_el: d.attributes(g("attack_attribute")).first().map_or(0, |a| a.0),
-        cond: if g("initial_condition") > 0 { vec![(g("initial_condition"), 0)] } else { vec![] },
+        // What it is born with: FFI names the condition, the others a group.
+        cond: match g("initial_condition") {
+            0 => vec![],
+            c if d.game == 1 => vec![(c, 0)],
+            c => d.cond_group(c).into_iter().map(|k| (k, 0)).collect(),
+        },
         boss: g("boss") != 0,
         big_death: g("disappear_type_id") > 1,
         ends: false,
@@ -1123,6 +1136,9 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
                 u.cond.push((k, 0));
             }
         }
+        if u.has(TRANCE_LASTING) {
+            u.cond.push((TRANCE, 0));
+        }
         if c.relic_fn(d, HP_HALF_MORE) {
             u.mhp = (u.mhp * 3 / 2).min(9999);
         }
@@ -1141,7 +1157,7 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
             }
         }
         // (Doom from a ring comes once.)
-        u.worn = u.cond.iter().map(|k| k.0).filter(|&k| k != DOOM[usize::from(d.game == 5)] && !c.cond.contains(&k)).collect();
+        u.worn = u.cond.iter().map(|k| k.0).filter(|&k| k != DOOM[usize::from(d.game == 5)] && (k == TRANCE_LASTING || !c.cond.contains(&k))).collect();
     }
     u
 }
@@ -1339,11 +1355,14 @@ impl Battle {
             if let Some(i) = u.hero.filter(|&i| i < keep) {
                 let c = &mut g.s.party[i];
                 c.hp = u.hp.clamp(0, c.mhp);
+                // What a scene laid on them stays until a scene lifts it.
+                let told: Vec<i32> = c.cond.iter().copied().filter(|&k| SCENE_GIVEN.contains(&g.d.i("condition", k, "condition_type"))).collect();
                 c.cond = u.cond.iter().map(|k| k.0).filter(|k| [KO(), SILENCE(), DARK(), POISON(), STONE()].contains(k)).filter(|&k| k != SILENCE() && k != DARK()).collect();
                 if g.d.game == 6 {
                     // (`condition.until_type` 3 of the common ones)
                     c.cond.extend(u.cond.iter().map(|k| k.0).filter(|&k| matches!(k, 9 | IMP | 15 | 17) && !u.worn.contains(&k)));
                 }
+                c.cond.extend(told);
                 if c.hp == 0 && !c.cond.contains(&STONE()) {
                     c.cond.insert(KO());
                 }
@@ -1503,6 +1522,7 @@ impl Battle {
             extra: Default::default(),
             twin: Vec::new(),
             golem: 0,
+            six_game: g.d.game == 6,
             warded: Vec::new(),
             auto: Vec::new(),
             flags: Vec::new(),
@@ -1531,7 +1551,7 @@ impl Battle {
     /// 76, NotTargeting) while anyone else stands.
     pub fn foes_open(&self) -> Vec<usize> {
         let up = self.foes_up();
-        let open: Vec<usize> = up.iter().copied().filter(|&i| !self.units[i].has(76)).collect();
+        let open: Vec<usize> = up.iter().copied().filter(|&i| !self.six_game || !self.units[i].has(76)).collect();
         if open.is_empty() || self.atb.is_empty() { up } else { open }
     }
     pub fn heroes_up(&self) -> Vec<usize> {
@@ -2477,18 +2497,29 @@ impl Battle {
                     }
                 }
             }
-            for u in self.units.iter_mut().filter(|u| u.has(KO())) {
-                u.fell = true;
+            for i in 0..n {
+                if self.units[i].has(KO()) {
+                    self.units[i].fell = true;
+                    // Rage and dances end there.
+                    self.auto.retain(|a| a.0 != i);
+                    if let Some(t) = self.units[i].tame.take() {
+                        let u = &mut self.units[i];
+                        [u.absorb, u.null, u.weak, u.resist, u.safe, u.species] = t;
+                    }
+                }
             }
             self.six_trance_tick(g, dt);
             // FFVI: a scene's countdown keeps running through the fight; at
             // zero the fight ends and the field plays the countdown's script.
-            if matches!(g.d.game, 5 | 6) && !g.f.timer_held {
+            if matches!(g.d.game, 5 | 6) && !g.f.timer_held && !g.f.timer_ways.0 {
                 if let Some((t, _)) = g.f.timer.as_mut() {
-                    *t -= dt;
-                    if *t <= 0.0 {
-                        *t = 0.0;
-                        return Outcome::Fled;
+                    // (one that ran out before the fight waits for its end)
+                    if *t > 0.0 {
+                        *t -= dt;
+                        if *t <= 0.0 {
+                            *t = 0.0;
+                            return Outcome::Fled;
+                        }
                     }
                 }
             }
@@ -2773,6 +2804,8 @@ impl Battle {
     /// FFVI: a move from an ability group by its rates (Rage, Dance), at a
     /// foe, or at the hero for moves on one's own side.
     fn auto_move(&mut self, g: &mut Game, i: usize, grp: i32) -> Act {
+        // An imp only strikes.
+        let grp = if self.units[i].has(IMP) { -1 } else { grp };
         let t = g.d.t("ability_random_group");
         let rows: Vec<i32> = t.ids.iter().copied().filter(|&r| t.i(r, "group_id") == grp).collect();
         let foes = self.foes_open();
@@ -2980,6 +3013,7 @@ impl Battle {
                 let names: Vec<String> = list.iter().map(|&m| crate::data::strip(g.d.msg(g.d.s("monster", m, "mes_id_name")))).collect();
                 let pick = self.pick_names(g, &names)?;
                 let grp = g.d.i("monster", list[pick], "rage_ability_random_group_id");
+                self.six_rage(g, me, list[pick]);
                 self.auto.retain(|a| a.0 != me);
                 self.auto.push((me, grp));
                 Some(self.auto_move(g, me, grp))
@@ -3259,7 +3293,7 @@ impl Battle {
                 self.pop(i, n.to_string(), GREEN);
                 hurt = true;
             }
-            if self.units[i].has(29) {
+            if g.d.game == 1 && self.units[i].has(29) {
                 // Beasts that knit their wounds.
                 let n = (self.units[i].mhp / 20).max(1);
                 let u = &mut self.units[i];
@@ -3302,21 +3336,28 @@ impl Battle {
     fn inflict(&mut self, d: &Data, i: usize, c: i32) {
         let u = &mut self.units[i];
         if !u.has(c) {
+            let kind = |k: i32| d.i("condition", k, "condition_type");
+            // What one already is keeps some out (`condition_group_id`).
+            if c != KO() && u.cond.iter().any(|k| d.cond_group(d.i("condition", k.0, "condition_group_id")).contains(&c)) {
+                return;
+            }
             // Haste and slow undo one another.
-            match c {
-                15 => u.cond.retain(|k| k.0 != 16 && k.0 != 17),
-                16 | 17 if u.has(15) => {
+            match (d.game, kind(c)) {
+                (1, 15) => u.cond.retain(|k| k.0 != 16 && k.0 != 17),
+                (1, 16 | 105) if u.has(15) => {
                     u.cond.retain(|k| k.0 != 15);
                     return;
                 }
+                (5 | 6, 15) => u.cond.retain(|k| kind(k.0) != 16),
+                (5 | 6, 16) => u.cond.retain(|k| kind(k.0) != 15),
                 _ => {}
             }
             u.fell |= c == KO();
             u.cond.push((c, 0));
-        } else if matches!(c, 19..=22 | 12..=14) && u.cond.iter().filter(|k| k.0 == c).count() < 4 {
+        } else if d.game <= 2 && matches!(c, 19..=22 | 12..=14) && u.cond.iter().filter(|k| k.0 == c).count() < 4 {
             u.cond.push((c, 0));
         }
-        if c == 30 {
+        if d.game == 1 && c == 30 {
             u.mhp += 200;
             u.hp += 200;
         }
@@ -3324,7 +3365,6 @@ impl Battle {
             u.hp = 0;
             u.cond = vec![(KO(), 0)];
         }
-        let _ = d;
     }
 
     /// What a foe does this time.

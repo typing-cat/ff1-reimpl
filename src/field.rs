@@ -102,6 +102,7 @@ pub struct Ent {
     pub alpha: f32,
     pub alpha_to: f32,
     pub alpha_step: f32,
+    pub alpha_wait: f32,
     pub obj: Obj,
     /// Dots right and down of its tile: some are put between two tiles, and
     /// stay so until a scene places them anew.
@@ -154,6 +155,7 @@ impl Ent {
             alpha: 1.0,
             alpha_to: 1.0,
             alpha_step: 1000.0,
+            alpha_wait: 0.0,
             nudge: (0.0, 0.0),
             obj: Obj::default(),
             solid: false,
@@ -219,7 +221,9 @@ impl Ent {
                 self.hop = None;
             }
         }
-        if self.alpha != self.alpha_to {
+        if self.alpha_wait > 0.0 {
+            self.alpha_wait -= dt;
+        } else if self.alpha != self.alpha_to {
             let d = (self.alpha_to - self.alpha).clamp(-self.alpha_step * dt, self.alpha_step * dt);
             self.alpha += d;
         }
@@ -327,6 +331,8 @@ pub struct Field {
     pub timer_hidden: bool,
     /// The countdown holds still ("pause the timer", during scenes).
     pub timer_held: bool,
+    /// It stands still in fights; it runs on in scenes (SetTimer).
+    pub timer_ways: (bool, bool),
     pub picked: i32,
     pub blanks: Blanks,
     pub title: Option<(String, f32)>,
@@ -634,11 +640,11 @@ impl Game {
         let walked = if new { 0 } else { self.f.walked };
         // A countdown goes on from map to map (FFVI's escapes from the Opera
         // House rafters, the Floating Continent and Kefka's Tower).
-        let (timer, timer_hidden, timer_held) = (self.f.timer.take(), self.f.timer_hidden, self.f.timer_held);
+        let (timer, timer_hidden, timer_held, timer_ways) = (self.f.timer.take(), self.f.timer_hidden, self.f.timer_held, self.f.timer_ways);
         if new {
             (0..3).for_each(|n| m.tune_water(n, None, 0));
         }
-        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, area_vars, hole: (1.0, 1.0, 0.0), ..Field::default() };
+        self.f = Field { map: Some(m.clone()), title, fade, blanks, walked, need: 0, timer, timer_hidden, timer_held, timer_ways, area_vars, hole: (1.0, 1.0, 0.0), ..Field::default() };
         self.f.fade_to = (fade.1, 1000.0);
         // Still aboard the airship: the view from it from the start.
         if self.s.ride == 3 {
@@ -811,6 +817,13 @@ impl Game {
     }
     pub fn field_update(&mut self) {
         let dt = self.dt;
+        // A countdown that runs on through scenes; its script waits for
+        // the party to be free again.
+        if self.f.event && self.f.timer_ways.1 && !self.f.timer_held {
+            if let Some((t, _)) = self.f.timer.as_mut() {
+                *t = (*t - dt).max(0.0);
+            }
+        }
         crate::script::run_jobs(self);
         self.fly_on(dt);
         for e in self.f.ents.iter_mut().chain(self.f.men.iter_mut()) {
