@@ -231,12 +231,12 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - Fixed 2026-12-25, II, IV, V, VI: a spell of an element that monster or armour takes in heals,
   and one it is immune to does nothing. Blows with an element (weapons) don't ask yet.
 - 79 values in `mechanics.json` are `estimated`. Most are VI's and V's.
-- VI: some worn gear raises max HP by an eighth in the original (seen on three heroes, probably their hats); ours adds nothing.
+- Fixed 2026-12-26, VI: hats, belts and orbs raise maximum HP or MP, in the menu too (until then only the Muscle Belt, in fights).
 - VI: random start of the time gauges, Steal's chances, casting time and
   Control's odds aren't measured.
 
 **9 The games' own**
 - VI (Blitz's buttons, Slot's reels, dances on their ground, the Coliseum hero's choices and the monsters' "one of three" moves are in since 2026-12-26, read from the code; not yet beside the original; all 1071 formations
   fought in ours, two too long for the time limit, one of them (469, the Fiend) the same as before the change):
-  weapons that cast or change a blow; equipment that teaches. Details: `ff6/AUDIT.md`.
+  weapons that cast or change a blow. Gear teaches magic since 2026-12-26. Details: `ff6/AUDIT.md`.
 - IV active time, III jobs, II growth by use and keywords: not begun.

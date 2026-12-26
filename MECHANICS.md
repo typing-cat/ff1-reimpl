@@ -774,7 +774,7 @@ See `docs/ff6/BATTLE.md`.
 ## FFVI: parties, relics, rows, openings and scenes (2026-12-24, third pass)
 
 - **Parties.** パーティ編成：２/３パーティ forms two or three parties (MSG_SYSTEM_326–328). Each slot keeps its members and where it was left. X or the scripts' ChangePartySlot and OrganizePartySlot switch between them.
-- **Relics.** There are two relic places. The amounts follow the SNES rules (estimated): Earring and Hero's Ring +25 % magic, Gigas Glove and Hero's Ring +25 % physical, Hyper Wrist vigor × 1.5, Gauntlet × 1.5, Master's Scroll four blows at half, Thief's Bracer steal × 2, Ward Bangle half the encounters, Molulu's Charm none, Tintinnabulum 1/32 max HP a step, Growth Egg × 2 experience, Dragon Horn 2–4 falls, Sprint Shoes run speed, HP/MP +50 %, MP half or 1. The auto-statuses come from `wear_condition_group_id`.
+- **Relics.** There are two relic places. The amounts follow the SNES rules (estimated): Earring and Hero's Ring +25 % magic, Gigas Glove and Hero's Ring +25 % physical, Hyper Wrist vigor × 1.5, Gauntlet × 1.5, Master's Scroll four blows at half, Thief's Bracer steal × 2, Ward Bangle half the encounters, Molulu's Charm none, Tintinnabulum 1/32 max HP a step, Growth Egg × 2 experience, Dragon Horn 2–4 falls, Sprint Shoes run speed, MP half or 1. Maximum HP rises by 1/8 (Green Beret), 1/4 (Red Cap) or 1/2 (Muscle Belt), MP likewise (Priest's Miter, Minerva Bustier, Crystal Orb): from the items' own texts; how several add up is estimated. The auto-statuses come from `wear_condition_group_id`.
 - **Rows.** The back row halves the damage of blows, given and taken, unless the weapon reaches (`weapon.back_flag`).
 - **Openings.** `monster_party.battle_pattern1-6` allow normal, back, surrounded, side and first strike; a formation that allows one always opens with it. The weights are 240/8/8/8/16 (estimated); the Alarm Earring removes back and surrounded, and the Gale Hairpin doubles first strike.
 - **Casting time.** `ability_wait` × 0.1 s (estimated).
@@ -858,6 +858,10 @@ The third and fourth numbers name a cell; only kind 2 uses it.
 - The moogles' defence begins with party 1 at (14, 15), the others at (13, 14)
   and (15, 14) (original, 2026-12-25).
 - Trance is offered once the scene in the esper world has added state 56.
+
+## Gear that teaches (FFVI)
+
+`learning.csv` type 4: worn gear (content id) teaches a spell at `value2` points for each Magic AP, out of 100, as magicite does: Flame, Ice and Thunder Shield their second spell (5), Tortoise Shield, Saucer and Reed Cloak Imp (1), Paladin's Shield Ultima (1), Force Shield Shell (5), Cursed Ring Banish (5).
 
 ## FFVI's orders
 

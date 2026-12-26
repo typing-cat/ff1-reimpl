@@ -106,6 +106,8 @@ pub struct Char {
     pub esper: i32,
     /// FFVI: how far each spell is learnt from magicite, out of 100.
     pub learning: std::collections::BTreeMap<i32, i32>,
+    /// FFVI: what worn gear adds to `mhp` and `mmp`, which include it.
+    pub worn_bonus: (i32, i32),
     /// FFV: ABP in each job, the abilities learnt (content ids: commands
     /// and support abilities), and those set in the job's free places
     /// (0 an empty place).
@@ -535,13 +537,18 @@ impl Char {
     /// newly learnt.  Each spell gains AP × its rate (`learning`, kind 2),
     /// and is known at 100.
     pub fn learn_from_esper(&mut self, d: &Data, ap: i32) -> Vec<i32> {
-        if self.esper == 0 || ap <= 0 {
+        if ap <= 0 {
             return vec![];
         }
-        let stone = esper_content(d, self.esper);
+        let stone = if self.esper == 0 { 0 } else { esper_content(d, self.esper) };
         let t = d.t("learning");
         let mut got = vec![];
-        for r in t.ids.iter().copied().filter(|&r| t.i(r, "type_id") == 2 && t.i(r, "value1") == stone) {
+        // (type 4: some gear teaches too, as the Paladin's Shield does Ultima)
+        for r in t.ids.iter().copied().filter(|&r| match t.i(r, "type_id") {
+            2 => stone > 0 && t.i(r, "value1") == stone,
+            4 => d.game == 6 && self.gear.contains(&t.i(r, "value1")),
+            _ => false,
+        }) {
             let ab = d.i("content", t.i(r, "content_id"), "type_value");
             if self.known.contains(&ab) {
                 continue;
@@ -632,8 +639,10 @@ pub mod relic {
     pub const GENJI_GLOVE: i32 = 252;
     pub const MASTERS_SCROLL: i32 = 253;
     pub const MERIT_AWARD: i32 = 254;
-    pub const HP_HALF_MORE: i32 = 288;
-    pub const MP_HALF_MORE: i32 = 289;
+    /// Gear that raises maximum HP or MP: the passive ability, and how many
+    /// eighths (from the items' own texts: 1/8, 25 %, 50 %).
+    pub const MORE_HP: [(i32, i32); 3] = [(245, 1), (286, 2), (288, 4)];
+    pub const MORE_MP: [(i32, i32); 3] = [(244, 1), (287, 2), (289, 4)];
     pub const MP_HALF: i32 = 291;
     pub const MP_ONE: i32 = 292;
 }
@@ -653,6 +662,21 @@ impl Char {
     /// with this value (Genji Glove 252, Gold Hairpin 291 …).
     pub fn relic_fn(&self, d: &Data, v: i32) -> bool {
         d.game == 6 && self.gear.iter().any(|&g| matches!(d.kind(g), Kind::Armor(a) if d.functions(d.i("armor", a, "wear_function_group_id")).iter().any(|f| f[0] == 62 && f[1] == v)))
+    }
+    /// FFVI: maximum HP and MP follow the gear worn. Several pieces add up
+    /// (estimated).
+    pub fn fit_worn(&mut self, d: &Data) {
+        if d.game != 6 {
+            return;
+        }
+        let eighths = |list: &[(i32, i32)]| list.iter().filter(|m| self.relic_fn(d, m.0)).map(|m| m.1).sum::<i32>();
+        let (hp, mp) = (self.mhp - self.worn_bonus.0, self.mmp - self.worn_bonus.1);
+        let more = ((hp * eighths(&relic::MORE_HP) / 8).min(9999 - hp).max(0), (mp * eighths(&relic::MORE_MP) / 8).min(999 - mp).max(0));
+        if more != self.worn_bonus {
+            self.worn_bonus = more;
+            (self.mhp, self.mmp) = (hp + more.0, mp + more.1);
+            (self.hp, self.mp) = (self.hp.min(self.mhp), self.mp.min(self.mmp));
+        }
     }
     /// What a spell costs this member: FFVI's Gold Hairpin halves it and
     /// the Celestriad makes it 1.

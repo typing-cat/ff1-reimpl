@@ -1161,9 +1161,6 @@ fn hero_unit(d: &Data, c: &Char, i: usize) -> Unit {
         if u.has(TRANCE_LASTING) {
             u.cond.push((TRANCE, 0));
         }
-        if c.relic_fn(d, HP_HALF_MORE) {
-            u.mhp = (u.mhp * 3 / 2).min(9999);
-        }
     }
     // Lasting conditions worn gear puts on (`wear_condition_group_id`:
     // FFVI's Protect Ring and Angel Wings' Float, FFV's Hermes' Sandals'

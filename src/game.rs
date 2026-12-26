@@ -232,6 +232,9 @@ impl Game {
         }
         self.began = Instant::now();
         self.frame += 1;
+        for c in &mut self.s.party {
+            c.fit_worn(&self.d);
+        }
         self.time += self.dt;
         self.s.secs += self.dt as f64;
         if let Some(mut dr) = self.driver.take() {
