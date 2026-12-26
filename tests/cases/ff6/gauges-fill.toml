@@ -1,0 +1,31 @@
+system = "battle rules"
+about = "Whether the gauges go on filling while a blow is shown (time goes on in the original)"
+at = [21, 1]
+party = "5:10 2:10 6:10"
+checks = []
+open = ["picture"]
+steps = """
+battle 442
+until command 30
+press action
+wait 0.4
+press action
+shot g0
+wait 0.4
+shot g1
+wait 0.4
+shot g2
+wait 0.4
+shot g3
+wait 0.4
+shot g4
+wait 0.4
+shot g5
+wait 0.4
+shot g6
+wait 0.4
+shot g7
+wait 0.4
+shot g8
+wait 0.4
+"""

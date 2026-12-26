@@ -25,6 +25,10 @@ const RIDER_UP: f32 = 24.0;
 /// FFVI's battle scripts.
 #[path = "six_moves.rs"]
 mod six_moves;
+#[path = "six_states.rs"]
+mod six_states;
+#[path = "six_time.rs"]
+mod six_time;
 #[path = "story_fight.rs"]
 mod story;
 
@@ -47,6 +51,11 @@ pub struct Unit {
     /// weak, resists, safe from, its kinds.
     tame: Option<[Vec<i32>; 6]>,
     fell: bool,
+    /// FFVI: what time has done to it; stopped, asleep or frozen.
+    clock: six_time::Clock,
+    still: bool,
+    zombie: bool,
+    ghost: bool,
     pub hero: Option<usize>,
     pub monster: i32,
     pub name: String,
@@ -183,10 +192,10 @@ impl Unit {
         self.cond.iter().any(|c| d.i("condition", c.0, "condition_type") == 409)
     }
     pub fn undead(&self) -> bool {
-        self.species.contains(&1)
+        self.zombie || self.species.contains(&1)
     }
     pub fn can_act(&self) -> bool {
-        self.up() && !self.hidden && !self.held() && !self.has(SLEEP()) && !self.has(PARALYSIS())
+        self.up() && !self.hidden && !self.still && !self.held() && !self.has(SLEEP()) && !self.has(PARALYSIS())
     }
     /// Sum of a lasting battle bonus.
     pub fn bonus(&self, d: &Data, what: i32) -> i32 {
@@ -399,6 +408,9 @@ fn six_physical(d: &Data, rng: &mut crate::rng::Rng, a: &Unit, t: &Unit) -> Hit 
     let hero = a.hero.is_some();
     let two = a.six.bp2 > 0;
     let lv = a.lv.max(1);
+    if six_states::no_blow_lands(d, t) {
+        return out;
+    }
     let sure = a.six.four || a.six.sure || is(t, &[7, 11, 17, 603]);
     for hand in 0..if two { 2 } else { 1 } {
         let (bp, arm) = if hand == 0 { (a.six.bp, a.six.arm) } else { (a.six.bp2, a.six.arm2) };
@@ -922,6 +934,8 @@ pub struct Battle {
     /// Force Field keeps from everyone.
     golem: i32,
     six_game: bool,
+    /// Seconds of the fight not yet dealt with (`six_pass`).
+    passed: f32,
     warded: Vec<i32>,
     /// FFVI: heroes fighting by themselves (Rage, Dance) and the ability
     /// group their moves come from.
@@ -1523,6 +1537,7 @@ impl Battle {
             twin: Vec::new(),
             golem: 0,
             six_game: g.d.game == 6,
+            passed: 0.0,
             warded: Vec::new(),
             auto: Vec::new(),
             flags: Vec::new(),
@@ -1564,6 +1579,7 @@ impl Battle {
     // ---- picture --------------------------------------------------------
     pub fn draw(&mut self, g: &mut Game) {
         g.screen = self.screen;
+        self.six_fill(g);
         g.probe.insert("foe_hp", self.foes().map(|i| self.units[i].hp.max(0)).sum());
         let lo = &mut g.lo;
         // Everyone stands in the middle 320 columns; on a wider screen only
@@ -1670,7 +1686,8 @@ impl Battle {
                 } else if let Some(im) = dyed.as_mut().filter(|_| u.fade < 1.0) {
                     fx_paint::crumble(im, u.fade * 1.15);
                 }
-                lo.blit(dyed.as_ref().unwrap_or(p), x + sway.0.round() as i32, u.y - p.h - above - sway.1.round() as i32);
+                let hollow = u.ghost.then(|| six_states::outline(dyed.as_ref().unwrap_or(p)));
+                lo.blit(hollow.as_ref().or(dyed.as_ref()).unwrap_or(p), x + sway.0.round() as i32, u.y - p.h - above - sway.1.round() as i32);
                 crate::trace::body("foe", i, &u.name, (x, u.y - p.h, p.w, p.h), u.fade, false);
             } else if let Some(s) = form(&self.forms, u).or(self.sheets.get(u.hero.unwrap()).and_then(|s| s.as_ref())) {
                 let pose = if self.story.staged {
@@ -1706,7 +1723,7 @@ impl Battle {
                 };
                 if let Some(&(sx, sy, w, h)) = s.rects.get(pose).or_else(|| s.rects.get("Default_00")) {
                     let x = u.x - w / 2 + u.shift as i32;
-                    let o = Opt { flip: u.flip || self.story.turned && pose == "Default_00", alpha: (clear * 256.0) as u32, ..O };
+                    let o = Opt { flip: u.flip || self.story.turned && pose == "Default_00", alpha: (clear * if u.ghost { 90.0 } else { 256.0 }) as u32, ..O };
                     if let Some(m) = &self.mech {
                         let k = if walking && m.rects.contains_key(pose) { pose } else { "WalkL_01" };
                         if let Some(&(mx, my, mw, mh)) = m.rects.get(k) {
@@ -1807,6 +1824,12 @@ impl Battle {
             }
         }
         self.pops.retain(|p| p.t < POP_SECS);
+        // Doom's count over the head.
+        for u in self.units.iter().filter(|u| u.up() && !u.hidden) {
+            if let Some(n) = u.clock.doom {
+                g.hi.text_c(u.x * 2, (u.y - u.h.max(24)) * 2 - 16, &n.to_string(), WHITE);
+            }
+        }
         if let Some((i, n)) = self.struck {
             let u = &self.units[i];
             let n = n.to_string();
@@ -2027,7 +2050,7 @@ impl Battle {
     }
     /// Lets time pass with the picture running.
     fn pause(&mut self, g: &mut Game, secs: f32) {
-        self.speed = if g.auto_battle { 2.0 } else { [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize] };
+        self.speed = six_time::pace(g);
         let mut t = 0.0;
         while t < secs {
             self.draw(g);
@@ -2300,6 +2323,7 @@ impl Battle {
         let mut n = self.units.len();
         self.atb = (0..n)
             .map(|i| match (self.units[i].hero.is_some(), first, ambushed) {
+                (hero, ..) if self.six_game => Battle::six_start(g, hero, first, ambushed),
                 (true, true, _) | (false, _, true) => 1.0,
                 (true, _, true) | (false, true, _) => 0.0,
                 _ => g.rng.range(0, 60) as f32 / 100.0,
@@ -2415,7 +2439,10 @@ impl Battle {
             if let Some(&i) = ready.first() {
                 let k = self.units[i].hero.unwrap();
                 let auto = self.auto.iter().find(|a| a.0 == i).map(|a| a.1);
-                let act = if self.units[i].has(CONFUSE()) {
+                let act = if self.six_game && self.six_will(g, i).is_some() {
+                    // (chosen as it is carried out)
+                    Some(Act::Nothing)
+                } else if !self.six_game && self.units[i].has(CONFUSE()) {
                     Some(Act::Attack(i))
                 } else if g.d.game == 6 && self.units[i].has(OWN_WAY) {
                     Some(self.six_umaro(g, i))
@@ -2468,16 +2495,30 @@ impl Battle {
             // Time passes.
             self.draw(g);
             g.end_frame();
-            let pace = if g.auto_battle { 2.0 } else { [1.0, 1.5, 2.0][g.settings.battle_speed.clamp(0, 2) as usize] };
-            let dt = g.dt * pace;
+            let dt = g.dt * six_time::pace(g);
+            let gone = self.passed;
+            if self.six_pass(g) {
+                self.pause(g, 0.4);
+                if let Some(o) = self.over(g) {
+                    return o;
+                }
+                // (someone else may stand there now)
+                continue;
+            }
             for i in 0..n {
                 let u = &self.units[i];
                 if !u.can_act() || u.away || queue.iter().any(|q| q.0 == i) || ready.contains(&i) {
                     continue;
                 }
-                let rate = (u.agi.clamp(0, 255) + 20) as f32 / 411.0;
-                self.atb[i] = (self.atb[i] + dt * rate).min(1.0);
+                // (FFVI's fill as they are drawn: `six_fill`)
+                if !self.six_game {
+                    let rate = (u.agi.clamp(0, 255) + 20) as f32 / 411.0;
+                    self.atb[i] = (self.atb[i] + dt * rate).min(1.0);
+                }
                 if self.atb[i] >= 1.0 {
+                    if std::env::var_os("FF1_TRACE").is_some() {
+                        eprintln!("  full {:.1} {}", self.clock, u.name);
+                    }
                     if u.hero.is_some() {
                         ready.push(i);
                     } else {
@@ -2487,7 +2528,9 @@ impl Battle {
             }
             // Poison, regeneration and waking up go by time, as rounds would.
             since_tick += dt;
-            self.clock += dt;
+            if !self.six_game {
+                self.clock += dt;
+            }
             // Raised again: what is worn works again.
             for u in self.units.iter_mut().filter(|u| u.up() && !u.worn.is_empty() && u.fell) {
                 u.fell = false;
@@ -2508,7 +2551,7 @@ impl Battle {
                     }
                 }
             }
-            self.six_trance_tick(g, dt);
+            self.six_trance_tick(g, gone);
             // FFVI: a scene's countdown keeps running through the fight; at
             // zero the fight ends and the field plays the countdown's script.
             if matches!(g.d.game, 5 | 6) && !g.f.timer_held && !g.f.timer_ways.0 {
@@ -2526,8 +2569,10 @@ impl Battle {
             if since_tick >= 6.0 {
                 since_tick = 0.0;
                 self.round += 1;
-                if let Some(o) = self.end_of_round(g) {
-                    return o;
+                if !self.six_game {
+                    if let Some(o) = self.end_of_round(g) {
+                        return o;
+                    }
                 }
             }
         }
@@ -2833,7 +2878,8 @@ impl Battle {
         let cmd = cmds[g.rng.range(0, cmds.len() as i32 - 1) as usize];
         let group = if cmd == 7 { 1 } else { g.d.i("command", cmd, "ability_group_id") };
         let c = &g.s.party[k];
-        let known: Vec<i32> = c.known.iter().copied().filter(|&a| g.d.i("ability", a, "ability_group_id") == group && (cmd != 7 || c.mp >= c.mp_cost(&g.d, g.d.i("ability", a, "use_value")))).collect();
+        // (nor does one leave or stop time without meaning to: Teleport, Quick)
+        let known: Vec<i32> = c.known.iter().copied().filter(|&a| !(g.d.game == 6 && matches!(a, 82 | 83)) && g.d.i("ability", a, "ability_group_id") == group && (cmd != 7 || c.mp >= c.mp_cost(&g.d, g.d.i("ability", a, "use_value")))).collect();
         match cmd {
             10 => Act::Steal { target: foe, mug: false },
             11 => Act::Steal { target: foe, mug: true },
@@ -3109,10 +3155,12 @@ impl Battle {
         }
     }
     fn over(&mut self, g: &mut Game) -> Option<Outcome> {
+        self.six_dead(g);
         if let Some(o) = self.side_over(g) {
             return Some(o);
         }
-        if self.heroes_up().is_empty() {
+        // (zombies don't count: `condition.game_over_target`)
+        if self.heroes_up().iter().all(|&k| self.units[k].zombie) {
             self.pause(g, 0.6);
             // Being blown away (Snort) isn't falling: condition 3 is no
             // `game_over_target`. The fight is over as if they had run
@@ -3323,6 +3371,9 @@ impl Battle {
         self.over(g)
     }
     fn hurt(&mut self, i: usize, n: i32) {
+        if self.six_game {
+            return self.six_hurt(i, n);
+        }
         let u = &mut self.units[i];
         u.hp = (u.hp - n).clamp(0, u.mhp.max(u.hp));
         if u.hp == 0 {
@@ -3334,6 +3385,9 @@ impl Battle {
         }
     }
     fn inflict(&mut self, d: &Data, i: usize, c: i32) {
+        if self.six_game {
+            return self.six_inflict(d, i, c);
+        }
         let u = &mut self.units[i];
         if !u.has(c) {
             let kind = |k: i32| d.i("condition", k, "condition_type");
@@ -3348,8 +3402,8 @@ impl Battle {
                     u.cond.retain(|k| k.0 != 15);
                     return;
                 }
-                (5 | 6, 15) => u.cond.retain(|k| kind(k.0) != 16),
-                (5 | 6, 16) => u.cond.retain(|k| kind(k.0) != 15),
+                (5, 15) => u.cond.retain(|k| kind(k.0) != 16),
+                (5, 16) => u.cond.retain(|k| kind(k.0) != 15),
                 _ => {}
             }
             u.fell |= c == KO();
@@ -3375,7 +3429,10 @@ impl Battle {
         }
         let w: Vec<i32> = heroes.iter().map(|&h| [100, 50, 25, 25][self.units[h].hero.unwrap().min(3)]).collect();
         let target = heroes[g.rng.weighted(&w)];
-        if self.units[i].has(CONFUSE()) {
+        if let Some(a) = if self.six_game { self.six_will(g, i) } else { None } {
+            return a;
+        }
+        if !self.six_game && self.units[i].has(CONFUSE()) {
             let all: Vec<usize> = (0..self.units.len()).filter(|&k| k != i && self.units[k].up()).collect();
             return Act::Attack(all[g.rng.range(0, all.len() as i32 - 1) as usize]);
         }
@@ -3871,7 +3928,9 @@ impl Battle {
     /// Carries one action out.
     fn act(&mut self, g: &mut Game, i: usize, act: Act, no_escape: bool) -> Option<Outcome> {
         let hero = self.units[i].hero;
-        let act = if hero.is_some() && self.units[i].has(CONFUSE()) {
+        let act = if self.six_game && hero.is_some() {
+            self.six_will(g, i).unwrap_or(act)
+        } else if hero.is_some() && self.units[i].has(CONFUSE()) {
             let all: Vec<usize> = (0..self.units.len()).filter(|&k| k != i && self.units[k].up()).collect();
             Act::Attack(all[g.rng.range(0, all.len() as i32 - 1) as usize])
         } else {
@@ -3916,6 +3975,7 @@ impl Battle {
                     self.banner.clear();
                     let t = if self.units[target].up() { target } else { self.foes_open().first().copied()? };
                     let h = physical(&g.d, &mut g.rng, &a, &self.units[t]);
+                    self.six_struck(g, t, h.hits > 0);
                     self.land(g, t, h.hits, h.dmg * 2);
                     self.step_out(g, i, false);
                 } else {
@@ -3947,6 +4007,7 @@ impl Battle {
                         self.pause(g, 0.3);
                     }
                     let h = physical(&g.d, &mut g.rng, &a, &self.units[t]);
+                    self.six_struck(g, t, h.hits > 0);
                     self.land(g, t, h.hits.max(1), h.dmg);
                 }
                 self.units[i].fade = 1.0;
@@ -3980,6 +4041,7 @@ impl Battle {
                 self.banner.clear();
                 if rows.is_empty() {
                     let h = physical(&g.d, &mut g.rng, &self.units[i], &self.units[target]);
+                    self.six_struck(g, target, h.hits > 0);
                     self.land(g, target, h.hits, h.dmg);
                 } else {
                     let w: Vec<i32> = rows.iter().map(|r| r.1).collect();
@@ -4014,6 +4076,7 @@ impl Battle {
                     // (a monster's vigor, which its table doesn't hold)
                     self.units[i].six.vig = 56 + g.rng.range(0, 7);
                     let h = physical(&g.d, &mut g.rng, &self.units[i], &self.units[to]);
+                    self.six_struck(g, to, h.hits > 0);
                     self.land(g, to, h.hits, h.dmg);
                 } else {
                     self.cast(g, i, ab, to, None);
@@ -4269,6 +4332,7 @@ impl Battle {
             eprintln!("  blow {} on {}: {} x{}{}", self.units[i].name, self.units[t].name, h.dmg, h.hits, if h.crit { " critical" } else { "" });
         }
         self.landed = h.hits > 0;
+        self.six_struck(g, t, h.hits > 0);
         if let (Some(p), true) = (self.units[i].hero, h.mp > 0) {
             g.s.party[p].mp = (g.s.party[p].mp - h.mp).max(0);
         }
@@ -4511,6 +4575,10 @@ impl Battle {
             self.six_quiet(g, i, ab, &targets);
             return;
         }
+        let targets = self.six_reflect(g, i, ab, targets);
+        if targets.is_empty() {
+            return;
+        }
         self.aim = (targets.len() == 1 && self.units[targets[0]].hero.is_none()).then(|| targets[0]);
         self.step_out(g, i, true);
         self.banner = shown.unwrap_or_else(|| g.d.ability_name(ab));
@@ -4545,6 +4613,9 @@ impl Battle {
         self.step_out(g, i, false);
         self.wait(g, BETWEEN_SECS);
         if g.d.game == 6 {
+            for &t in &targets {
+                self.six_spelled(g, t, ab);
+            }
             self.six_once(g, i, ab, fg, &targets);
         }
     }
@@ -4813,6 +4884,7 @@ impl Battle {
                     if g.d.game == 6 && h.hits > 0 && self.dog_blocks(g, i, t) {
                         h.hits = 0;
                     }
+                    self.six_struck(g, t, h.hits > 0);
                     if h.hits == 0 {
                         self.pop(t, g.d.sys(40).to_string(), GREY);
                     } else {

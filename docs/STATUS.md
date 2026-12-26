@@ -178,6 +178,13 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   Black Belt, the rings that cast Shell and Protect, imps, Ultima Weapon and Valiant Knife. Open:
   Rage lends the monster's resistances, imps on the field, Interceptor's own pictures.
 - Fixed there: the fight crashed when Gau turned up on the Veldt with auto-battle on.
+- VI, new 2026-12-25 (system 8; MECHANICS.md, "Time in FFVI's fights" and "FFVI's conditions"):
+  gauges at the original's pace, running on while moves are shown; Haste, Slow, Stop, Sleep, Regen,
+  Sap, poison, Doom, Reflect, Image, Invisible, Berserk, Zombie and Confuse do what they should, last
+  as long as they should and undo each other. Each was tried in a fight of ours; of the original
+  only the running gauges were watched. Open: Reraise, pincer starts, the five battle speeds (ours: three),
+  time running on the first command list, an imp monster's sure critical, foes using Rippler, and the
+  same rules for V.
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
   whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,
   and in II to V range 6 spells (Cure among them) only offered foes. Healing harms the

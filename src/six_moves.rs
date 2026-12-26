@@ -20,7 +20,7 @@ pub(super) fn hits(d: &Data, rng: &mut crate::rng::Rng, t: &Unit, ab: i32) -> bo
     let rate = move_i(d, ab, "accuracy_rate").min(255);
     // A scroll thrown always hits.
     let sure = move_flags(d, ab).contains(&1) || ab < 0 && d.i("item", -ab, "throw_flag") != 0;
-    if rate == 255 || sure || t.has(SLEEP()) || t.has(PARALYSIS()) {
+    if rate == 255 || sure || six_states::open_to_magic(d, t) {
         return true;
     }
     let open = (256 - t.st.meva * 2).clamp(1, 255);

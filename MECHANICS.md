@@ -751,11 +751,10 @@ start-at offset (r[1], 72.8 s in the advertising demo).
 
 ## FFVI's active-time battle, commands and Steal (2026-12-24)
 
-- **Gauges.** Each hero fills at (speed + 20)/411 of a gauge per second, × 1, 1.5 or 2 by battle speed. This was measured on the original: Locke, speed 40, refills in about 6.85 s after his action ends. Monsters fill the same way.
-- **Wait mode.** Time stops in submenus and target choice, and flows on the main command list.
-- **Start.** A first strike starts full, a back attack empty. Otherwise the start is random, 0–60 % (not measured).
+- **Gauges, start, conditions over time:** "Time in FFVI's fights" below. FFV still fills at (speed + 20)/411 of a gauge per second, × 1, 1.5 or 2 by battle speed; starts 0 to 60 % full.
+- **Wait mode.** Time stops in submenus and target choice, and flows on the main command list. (Ours stops it on the command list too.)
 - **Gauge art.** `ui_common_atbgauge01` (frame), `02` (fill), `03` (full).
-- **End of round.** Poison and other end-of-round rules come every 6 s.
+- **End of round.** FFV: poison and other end-of-round rules come every 6 s.
 - **Commands.** Each hero's come from `character_status.command_id1-6`. `release_type` 3 means only in Magitek armor or Trance; 5 means hidden there. Unfinished commands are greyed out (issue #32).
 - **Steal.** The chance is level + 50 − the target's level, out of 100 (128 or more always works). The rare item (`steal_content_id1`) comes 1 time in 8, otherwise the common one (`id2`). A monster can be robbed once, and Mug attacks first. These are the SNES rules.
 - **Monster AI.** Each StartTable…EndTable is one turn, and the turns come in order. Conditions are taken as not met (issue #34).
@@ -1074,6 +1073,43 @@ Trance and Berserk don't count. Valiant Knife (11): the HP lost × 1.2 on top, a
 Neither minds Protect, defence, the target's row or Defend.
 Blows from behind (× 1.5) are written in the original but nothing found there switches them on
 (estimated: never). Bare hands hit with 100 (estimated).
+
+## Time in FFVI's fights, read from the original (`BattleProgressATBFF6`, 2026-12-25; `six_time.rs`)
+
+- A gauge gains 5.4545 × ((agility − weight of the gear)/21 + 1) × speed % a second,
+  half more with Haste, half less with Slow, nothing while stopped, asleep or
+  frozen. Monsters: divided by 1.2. Locke at 40 with 6 of gear: 7.0 s (measured: 6.85 s).
+- Start: 50 to 80 % for both sides; a first strike 100/0, an ambush 0/100.
+  Pincers (20 to 50 / 50 to 80) aren't done.
+- Time goes on while moves are shown (seen in the original too, case `gauges-fill`:
+  Locke's gauge fills while Number 024 strikes). It is real time × the battle speed.
+- How long a condition lasts (`condition.until_type`, `until_value`): 7 seconds
+  (Stop 30, Reflect 60); 9 seconds or a blow (Sleep 30; the gauge is empty then); 8 a
+  blow (Confuse); 16 a chance in % at every blow (Image 25); 19 magic
+  (Invisible); 2 and 3 last; 15 (frozen, 60) seconds, `estimated`.
+- Poison: 1/16 of the most HP every 16 s (Haste 8, Slow 32), twice to the weak, half
+  to the resistant, healing who absorbs it. Regen and Sap: every 6 s, most HP/1000 ×
+  vitality (monsters: level, `estimated`) × 0.9 to 1.1; Regen at most 255, twice in
+  Trance, harms the undead; Sap half as much, at most 127. The first comes after half the time.
+- Doom counts from `until_value` (40), one every 2 s (Haste 1.33, Slow 4); at 0 one
+  falls (`estimated`). Stop halts all of these.
+
+## FFVI's conditions, read from the original (2026-12-25; `six_states.rs`)
+
+- **Undoing.** `condition_group_id`: what a condition keeps out while it lasts.
+  `erase_condition_group_id` leads to `erase_condition_group`, by `type_id`: 3 the new one
+  removes these (Haste and Slow), 4 both vanish (Imp on an imp, Sap and Regen), 5 it
+  removes all but these (KO, Petrify), 6 while it lasts these can't come.
+- **Invisible** (604): no blow lands, magic always does and ends it (songs and the like don't).
+  Drawn as an outline. **Image** (14): no blow lands.
+- **Reflect** (413): moves with `invalid_reflection` 0 go back to a caster from the other
+  side, or from one's own side to anyone opposite; never twice; not off the invisible.
+- **Berserk** (410): attacks a random opponent. **Confuse** (12): a hero gives any order
+  he could, the sides changed over (ours: neither Teleport nor Quick; the original
+  excepts Quick only); a monster has a line in its script for it.
+  **Zombie** (34): attacks anyone else, counts as undead and as fallen, can't
+  fall. The original sets its HP to 0, ours to 1. A side of nothing but zombies has lost.
+- What stays through a fall: petrified, imp, zombie, Reraise and what scenes gave.
 
 ## FFVI's heroes with ways of their own, read from the original (2026-12-25)
 
