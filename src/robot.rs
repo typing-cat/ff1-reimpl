@@ -44,6 +44,10 @@ pub struct Robot {
     seen: HashMap<i32, i32>,
     /// The entrances used since the story moved on, and the map before this.
     taken: HashMap<(i32, i32), i32>,
+    /// Where it stood on coming in.
+    came: (i32, i32),
+    /// Frames spent waiting for a door to come free.
+    queued: i32,
     from: i32,
     /// How often it acted on each thing looking each way.
     sides: HashMap<(i32, Aim, usize), i32>,
@@ -93,7 +97,7 @@ impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, turn: 0, via: None, stuck: 0, swapped: 0, doors: HashMap::new(), first: true, caught: true, rest: 0, pick: 0, stood: HashMap::new(), compass: None }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), came: (-1, -1), queued: 0, from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), asked: HashMap::new(), reply: None, last: None, dull: 0, patience, map: -1, script: String::new(), acted: 0, turn: 0, via: None, stuck: 0, swapped: 0, doors: HashMap::new(), first: true, caught: true, rest: 0, pick: 0, stood: HashMap::new(), compass: None }
     }
     /// A floor that comes and goes (the Cave to the Sealed Gate): each time it
     /// has changed, on to the firm ground nearest the way out that can be
@@ -153,7 +157,13 @@ impl Robot {
     }
     fn news(&mut self, g: &Game) {
         if g.s.at.map != self.map {
+            // (a door counts once it has been gone through, not when a fight
+            // on the way to it turned the robot elsewhere)
+            if let Some((_, Aim::Exit(m, p))) = self.last.filter(|l| l.0 == self.map) {
+                *self.taken.entry((m, p)).or_insert(0) += 1;
+            }
             self.from = self.map;
+            self.came = (g.s.at.x, g.s.at.y);
             self.map = g.s.at.map;
             *self.seen.entry(self.map).or_insert(0) += 1;
             println!("[{}] map {} ({}) at {},{}", g.frame, self.map, g.d.s("map", self.map, "map_name"), g.s.at.x, g.s.at.y);
@@ -477,8 +487,20 @@ impl Robot {
         if !hold && self.turn < 30 && aims.len() > 1 {
             aims.retain(|a| a.0 != Aim::Swap);
         }
+        // The door it was making for is shut off, by people passing (the
+        // thieves on Zozo's stairs): it gives them a while.
+        if let Some((_, door @ Aim::Exit(m, p))) = self.last.filter(|l| l.0 == map) {
+            if self.queued < 400 && !self.taken.contains_key(&(m, p)) && !aims.iter().any(|a| a.0 == door) {
+                self.queued += 1;
+                return true;
+            }
+        }
+        self.queued = 0;
         let best = aims.into_iter().min_by_key(|(aim, d, _, look)| {
-            let late = self.lately.get(&(map, *aim)).copied().unwrap_or(0);
+            let mut late = self.lately.get(&(map, *aim)).copied().unwrap_or(0);
+            if matches!(aim, Aim::Exit(m, p) if !self.taken.contains_key(&(*m, *p))) {
+                late = (late - 3).max(0);
+            }
             let ever = self.ever.get(&(map, *aim)).copied().unwrap_or(0);
             let base = match *aim {
                 // One it stands on mostly leads back where it came from; one
@@ -498,7 +520,7 @@ impl Robot {
                 Aim::Act(_) => 40 + 30 * ever.min(4),
                 // Where it hasn't come in yet first; back where it just came
                 // from last.
-                Aim::Exit(m, p) if !self.taken.contains_key(&(m, p)) => 60 + if m == self.from { 40 } else { 0 },
+                Aim::Exit(m, p) if !self.taken.contains_key(&(m, p)) => 60 + if m != self.from { 0 } else if *d <= 2 && (g.s.at.x, g.s.at.y) == self.came { 240 } else { 40 },
                 Aim::Exit(m, p) => 80 + 40 * self.taken.get(&(m, p)).copied().unwrap_or(0) + 10 * self.seen.get(&m).copied().unwrap_or(0).min(6) + if m == self.from { 150 } else { 0 } + if *d <= 2 { 60 } else { 0 },
                 Aim::Board => 60,
                 // Off a floor switch only as another party: this one holds it.
@@ -533,9 +555,6 @@ impl Robot {
         self.last = Some((map, aim));
         *self.lately.entry((map, aim)).or_insert(0) += 1;
         *self.ever.entry((map, aim)).or_insert(0) += 1;
-        if let Aim::Exit(m, p) = aim {
-            *self.taken.entry((m, p)).or_insert(0) += 1;
-        }
         if let Some(l) = look {
             *self.sides.entry((map, aim, l)).or_insert(0) += 1;
         }
@@ -649,7 +668,12 @@ impl Driver for Robot {
                     if self.pick == 6 && crate::compass::wants_three(&g.d, g.s.at.map, &g.trace_script) {
                         self.pick = 8;
                     }
-                    [pad::OK, pad::RIGHT, pad::OK, pad::DOWN, pad::OK, pad::LEFT, pad::OK, pad::MENU][(self.pick - 1) % 8]
+                    // (with one or two left that takes them back again: one goes)
+                    if self.pick > 8 {
+                        [pad::OK, pad::MENU][self.pick % 2]
+                    } else {
+                        [pad::OK, pad::RIGHT, pad::OK, pad::DOWN, pad::OK, pad::LEFT, pad::OK, pad::MENU][(self.pick - 1) % 8]
+                    }
                 }
                 _ if self.rng.range(0, 9) == 0 => pad::DOWN,
                 _ => pad::OK,
@@ -715,9 +739,6 @@ impl Driver for Robot {
         if let Some(goal) = self.goal.take().filter(|w| w.map == at.0 && !w.path.is_empty()) {
             if let Some(n) = self.lately.get_mut(&(goal.map, goal.aim)) {
                 *n -= 1;
-            }
-            if let Aim::Exit(m, p) = goal.aim {
-                self.taken.entry((m, p)).and_modify(|n| *n -= 1);
             }
         }
         self.at = at;

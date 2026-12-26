@@ -124,7 +124,7 @@ impl Game {
     /// someone is chosen.  The chosen walk on in the order they were taken.
     /// `fixed` are in it whatever the player does (Celes and Locke for the opera).
     pub fn party_select(&mut self, fixed: &[i32]) {
-        self.party_select_in("MSG_SYSTEM_326", &[], fixed);
+        self.party_select_in("MSG_SYSTEM_326", &[], fixed, 0);
     }
     /// FFVI's two and three parties ("Please form two parties."): each is
     /// chosen in turn from those not yet in one, and kept in its slot; the
@@ -134,8 +134,8 @@ impl Game {
         let key = format!("MSG_SYSTEM_{}", 325 + n.clamp(1, 3));
         let mut slots: Vec<(Vec<i32>, Option<crate::rules::Place>)> = Vec::new();
         let mut taken: Vec<i32> = Vec::new();
-        for _ in 0..n {
-            self.party_select_in(&key, &taken, &[]);
+        for k in 0..n {
+            self.party_select_in(&key, &taken, &[], n - 1 - k);
             let cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
             taken.extend(&cids);
             slots.push((cids, None));
@@ -146,7 +146,8 @@ impl Game {
         let (s, d) = (&mut self.s, &self.d);
         s.take_party(d, &first);
     }
-    fn party_select_in(&mut self, key: &str, taken: &[i32], fixed: &[i32]) {
+    /// `later`: parties still to be formed after this one; someone stays for each.
+    fn party_select_in(&mut self, key: &str, taken: &[i32], fixed: &[i32], later: usize) {
         let keep = self.screen;
         self.screen = "formation";
         let mut away = self.s.away.clone();
@@ -212,7 +213,7 @@ impl Game {
                         chosen.remove(p);
                     }
                     self.back_sound();
-                } else if chosen.len() < 4 {
+                } else if chosen.len() < 4 && chosen.len() + 1 + later <= here.len() {
                     chosen.push(sel);
                     self.ok_sound();
                 }

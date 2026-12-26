@@ -192,7 +192,11 @@ impl Battle {
         if self.has_type(&g.d, i, CONFUSE_T) {
             let k = me?;
             // Any order one could give, with the sides changed over.
+            // (for this one move: nobody goes on dancing, raging or casting
+            // after it; the choice is made again as it is carried out)
+            let kept = (self.auto.clone(), self.twin.clone(), self.danced.clone(), self.units[i].clone());
             let own = self.own_mind(g, k);
+            (self.auto, self.twin, self.danced, self.units[i]) = kept;
             let swap = |g: &mut Game, t: usize| if self.units[t].hero.is_some() { any(g, others.clone()) } else { any(g, friends.clone()) }.unwrap_or(i);
             let act = match own {
                 Act::Attack(t) => Act::Attack(swap(g, t)),

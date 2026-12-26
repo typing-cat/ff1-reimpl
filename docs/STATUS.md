@@ -144,6 +144,9 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   battle (parties at level 60, automatic fights) and the ending up to the title. All of the World of
   Ruin's side stories have been seen through too, each from a set state: every ScenarioFlag2 that a script
   sets. The Phoenix Cave's solution for two parties is kept as `tests/tours/ff6/phoenix-cave.txt`.
+- The robot plays from the opening past the defence of Narshe, and from Zozo on into the opera
+  (2026-12-26). One run from the opening to the end is still to come.
+- Fixed there, 2026-12-26: the three-party screen could leave the last party empty.
 - Fixed there, 2026-12-26 (found by a review): a save loaded on Cid's island let him die, or gave him his
   health back; Deathgaze went missing after boarding the Falcon on the ground. Open: a save from before
   v0.7 made during Cid's illness has no clock, and he dies in it.
@@ -233,6 +236,7 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   Control's odds aren't measured.
 
 **9 The games' own**
-- VI: Blitz takes no button input; Dance has no terrain or stumbling; Slot shows words for pictures; the Coliseum hero's choices are estimated;
+- VI (Blitz's buttons, Slot's reels, dances on their ground, the Coliseum hero's choices and the monsters' "one of three" moves are in since 2026-12-26, read from the code; not yet beside the original; all 1071 formations
+  fought in ours, two too long for the time limit, one of them (469, the Fiend) the same as before the change):
   weapons that cast or change a blow; equipment that teaches. Details: `ff6/AUDIT.md`.
 - IV active time, III jobs, II growth by use and keywords: not begun.

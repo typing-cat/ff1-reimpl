@@ -779,7 +779,7 @@ See `docs/ff6/BATTLE.md`.
 - **Openings.** `monster_party.battle_pattern1-6` allow normal, back, surrounded, side and first strike; a formation that allows one always opens with it. The weights are 240/8/8/8/16 (estimated); the Alarm Earring removes back and surrounded, and the Gale Hairpin doubles first strike.
 - **Casting time.** `ability_wait` × 0.1 s (estimated).
 - **Desperation attacks.** 1 in 16 when Attacking below 1/8 HP, once a battle.
-- **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. The Slot reels turn a symbol every 0.09 s. All of these are estimated.
+- **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. Both are estimated. Blitz, Slot, Dance: "FFVI's orders".
 - **Scenes.** The dizzy sway, the ride times and the staff roll's pace are estimated (see mechanics.json).
 
 
@@ -859,13 +859,41 @@ The third and fourth numbers name a cell; only kind 2 uses it.
   and (15, 14) (original, 2026-12-25).
 - Trance is offered once the scene in the esper world has added state 56.
 
+## FFVI's orders
+
+Read from the original's code, 2026-12-26 (`src/six_orders.rs`).
+
+**Blitz** (`BattleInfomationController`). Pick the technique, then press its buttons, which stay on show, then OK. No time limit. A wrong button starts over; OK too early is move 255, "Incorrect blitz command input!". A diagonal takes either of its two directions. No target is asked for. Auto-battle repeats the technique without buttons.
+
+| Move | Buttons |
+|---|---|
+| 132 | ← → ← |
+| 133 | ↓ ↙ ← |
+| 134 | R L ↓ ↑ |
+| 135 | ← ↙ ↓ ↘ → |
+| 136 | R L R L ↓ ↑ |
+| 137 | ↑ ↗ → ↘ ↓ ↙ ← |
+| 138 | R L ↑ ↓ → ← |
+| 139 | ← ↖ ↑ ↗ → ↘ ↓ ↙ ← |
+
+**Slot** (`SlotInfomationData`, `BattleSlotController`). Sixteen symbols a reel, 0.071 s each, turning from the last to the first (D diamond, C chocobo, B bar, A airship, H Bahamut):
+`7CDACDBDHCDADBAH`, `7CHDACHDCABDCABD`, `7HACBDCAHDCABDCD`. A stopped reel rests on the next symbol.
+Reels 2 and 3 may help: 1 time in N they look 5 symbols ahead for the first reel's. N for reel 2 / 3: D 1/1, C 1/1, B 256/2, A 256/2, H 64/4, 7 8/32. Reel 3 only helps if 1 and 2 match; if it doesn't help and would match by itself, it slips one further.
+Wins: DDD 213, CCC 211, BBB 214, AAA 212, HHH 112, 777 216 (the foes die), 77B 215 (the party dies), anything else 210. Back only before the first stop. Auto-battle draws the win: 213 31.25 %, 210 25, 211 18.75, 212 9.375, 214 6.25, 215 6.055, 112 3.125, 216 0.195.
+
+**Dance** (`ActSelectDance`, `DanceActFunction`). `learning.csv` type 3 names the grounds (`battle_background_asset`) each dance is at home on. There, a step comes from `ability_random_group` 1–8 (37/37/19/7); elsewhere from 37–44, where every other step is 262, "Stumbled!", which ends the dance. A step that works elsewhere brings the dance's own ground (1, 4, 3, 44, 12, 36, 11, 19 for 164–171; effects 1013–1020), and it is at home from then on. Fights that began on 38, 49, 8, 42, 33, 14 or 50 keep their picture. Mog learns the dance of the ground a fight is won on, as it is at the end.
+
+**One move of a group** (`BattleFunction46`). Function 46 draws a move from `ability_random_group` number `value1`: most monsters' "one of three" (1056–1092 and others) and the slot machine's BAR (group 9, an esper). With `value3` 1 it takes a new target. Move 696 is doing nothing.
+
+**The Coliseum** (`ActSelectColosseum`). Even odds among the hero's usable commands out of 1, 7, 8, 10, 11, 12, 14–18, 21, 22, 23, 25, 30, 31, then among the techniques, tools or spells (types 1 and 2, no espers). Never 82, 138, 141, 158, 163. Nothing to use, or Mimic: a blow.
+
 ## The Coliseum (FFVI)
 
 - What can be bet, whom it brings and what is won are in `src/coliseum.rs`, read
   from the original's code (driver order `colosseum`). 105 bets have their own
   fight; all others bring Typhon and an Elixir. The Ichigeki's prize is secret.
-- One hero of the party fights alone and chooses their own orders: any usable
-  command with even odds (`estimated`). The bet is gone whatever happens.
+- One hero of the party fights alone and chooses their own orders ("FFVI's
+  orders" above). The bet is gone whatever happens.
 - A lost fight ends the game only if the scene after it doesn't ask how it went.
 
 ## The world and the airship (FFVI), measured (2026-12-25, `bird` and `birdlog`)

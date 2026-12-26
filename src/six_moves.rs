@@ -198,6 +198,7 @@ impl Battle {
     /// (`ActUtility.GetBlackBeltCounterAct`).
     pub(super) fn six_answer(&mut self, g: &mut Game, i: usize, act: Act, before: &[(i32, Vec<(i32, i32)>, bool)]) {
         let dog = self.dog.take();
+        let drew_blow = std::mem::take(&mut self.drew_blow);
         if i >= self.units.len() || self.units[i].hero.is_some() {
             return;
         }
@@ -213,7 +214,7 @@ impl Battle {
             Act::Attack(_) => true,
             Act::Cast { ab, .. } => g.d.functions(g.d.i("ability", ab, "battle_function_group_id")).iter().any(|f| f[0] == 2),
             _ => false,
-        };
+        } || drew_blow;
         for k in self.heroes_up() {
             let hit = before.get(k).is_some_and(|b| self.units[k].hp < b.0) || self.landed && act == Act::Attack(k);
             if blow && hit && self.units[k].has(48) && self.units[k].can_act() && self.units[i].up() && !self.units[i].hidden && g.rng.range(0, 99) < 75 {
@@ -560,14 +561,6 @@ impl Battle {
                 }
                 38 if matches!(f[1], 66 | 69 | 28 | 45) => {}
                 38 => self.inflict(&g.d, i, f[1]),
-                46 => {
-                    let k = format!("MSG_SYSTEM_{:03}", f[1]);
-                    if g.d.has_msg(&k) && !g.d.msg(&k).contains('(') {
-                        self.banner = g.d.msg(&k).to_string();
-                        self.wait(g, 1.2);
-                        self.banner.clear();
-                    }
-                }
                 _ => {}
             }
         }
