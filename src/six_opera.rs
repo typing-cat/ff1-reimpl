@@ -245,6 +245,25 @@ fn times(a: &M, b: &M) -> M {
     std::array::from_fn(|i| std::array::from_fn(|j| (0..3).map(|k| a[i][k] * b[k][j]).sum::<f32>() + if j == 3 { a[i][3] } else { 0.0 }))
 }
 /// Shrunk or grown with every dot's exact share.
+/// The colour between the four dots around a place, weighted by how solid they are.
+fn between(s: &Img, at: (f32, f32)) -> u32 {
+    let (x, y) = (at.0.floor(), at.1.floor());
+    let (fx, fy) = (((at.0 - x) * 16.0) as u32, ((at.1 - y) * 16.0) as u32);
+    let dot = |dx: i32, dy: i32| s.px[((y as i32 + dy).clamp(0, s.h - 1) * s.w + (x as i32 + dx).clamp(0, s.w - 1)) as usize];
+    let four = [(dot(0, 0), (16 - fx) * (16 - fy)), (dot(1, 0), fx * (16 - fy)), (dot(0, 1), (16 - fx) * fy), (dot(1, 1), fx * fy)];
+    if four.iter().all(|f| f.0 == four[0].0) {
+        return four[0].0;
+    }
+    let (mut a, mut c) = (0, [0u32; 3]);
+    for (p, k) in four {
+        let k = (p >> 24) * k;
+        a += k;
+        c[0] += (p >> 16 & 255) * k;
+        c[1] += (p >> 8 & 255) * k;
+        c[2] += (p & 255) * k;
+    }
+    if a < 128 { 0 } else { (a / 256) << 24 | (c[0] / a) << 16 | (c[1] / a) << 8 | c[2] / a }
+}
 fn resized(s: &Img, w: i32, h: i32, flip: [bool; 2]) -> Img {
     if w > s.w && h > s.h {
         let mut o = Img::new(w, h);
@@ -306,6 +325,10 @@ pub struct Stage {
     /// The pictures cut to size, with the draw they were last used in and how often.
     cuts: HashMap<Cut, (Rc<Img>, Option<Rc<Img>>, u32, u32)>,
     drawn: u32,
+    /// Sizes asked for: when last, and in how many pictures running.
+    asked: HashMap<Cut, (u32, u32)>,
+    /// The pictures are being cut before the part starts.
+    early: bool,
     reliefs: HashMap<String, Option<Rc<Img>>>,
 }
 /// Dots of cut pictures kept at most (4 bytes each).
@@ -315,6 +338,8 @@ impl Stage {
     /// first, then whatever the last picture didn't show.
     fn tidy(&mut self) {
         self.drawn += 1;
+        let now = self.drawn;
+        self.asked.retain(|_, a| a.0 + 1 >= now);
         let dots = |c: &HashMap<Cut, (Rc<Img>, Option<Rc<Img>>, u32, u32)>| c.values().map(|e| e.0.px.len() * (1 + usize::from(e.1.is_some()))).sum::<usize>();
         let last = self.drawn - 1;
         if dots(&self.cuts) > KEPT {
@@ -326,7 +351,7 @@ impl Stage {
     }
     fn new(dir: std::path::PathBuf) -> Stage {
         let rows = std::fs::read(dir.join("pictures.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        Stage { dir, rows, pics: HashMap::new(), cuts: HashMap::new(), drawn: 0, reliefs: HashMap::new() }
+        Stage { dir, rows, pics: HashMap::new(), cuts: HashMap::new(), drawn: 0, asked: HashMap::new(), early: false, reliefs: HashMap::new() }
     }
     fn pic(&mut self, name: &str) -> Option<Rc<Pic>> {
         if let Some(p) = self.pics.get(name) {
@@ -419,19 +444,31 @@ impl Stage {
                     continue;
                 }
                 let turned = [ux < 0.0, vy < 0.0];
-                let (cut, rim) = self.cut(name, &p, w, h, turned, n.matter.rim);
+                let exact = self.steady(name, w, h, turned);
+                // Otherwise out of a copy halved until it is just larger.
+                let (mut cw, mut ch) = (p.img.w, p.img.h);
+                while !exact && cw / 2 >= w && ch / 2 >= h {
+                    (cw, ch) = (cw / 2, ch / 2);
+                }
+                let (cut, rim) = if exact { self.cut(name, &p, w, h, turned, n.matter.rim) } else { self.cut(name, &p, cw, ch, turned, n.matter.rim) };
                 let (cut, rim) = (&*cut, rim.as_deref());
+                let (zx, zy) = (cw as f32 / w as f32, ch as f32 / h as f32);
                 let (x, y) = (a.0.min(b.0).round() as i32, a.1.min(c.1).round() as i32);
                 let box_ = Place { x: (x, x + w), y: (y, y + h), near: [near[0] + gx * (x as f32 + 0.5 - a.0) + gy * (y as f32 + 0.5 - a.1), gx, gy] };
                 light::paint(dst, &mut depth, &box_, &n.matter, n.col, t, |sx, sy| {
-                    let k = ((sy - y) * w + sx - x) as usize;
-                    let c = cut.px[k];
+                    let (c, edge) = if exact {
+                        let k = ((sy - y) * w + sx - x) as usize;
+                        (cut.px[k], rim.map_or(0, |r| r.px[k]))
+                    } else {
+                        let at = (((sx - x) as f32 + 0.5) * zx - 0.5, ((sy - y) as f32 + 0.5) * zy - 0.5);
+                        (between(cut, at), rim.map_or(0, |r| between(r, at)))
+                    };
                     if c >> 24 == 0 {
                         return None;
                     }
                     let (u, v) = ((sx - x) as f32 + 0.5, (sy - y) as f32 + 0.5);
                     let (u, v) = (u / w as f32, v / h as f32);
-                    Some(Dot { c, rim: rim.map_or(0, |r| r.px[k]), relief: shade(if turned[0] { 1.0 - u } else { u }, if turned[1] { 1.0 - v } else { v }) })
+                    Some(Dot { c, rim: edge, relief: shade(if turned[0] { 1.0 - u } else { u }, if turned[1] { 1.0 - v } else { v }) })
                 });
             } else {
                 let rimmed = n.matter.rim;
@@ -456,6 +493,21 @@ impl Stage {
         self.reliefs.entry(file.to_string()).or_insert_with(|| Img::load(&self.dir.join(format!("{file}.png"))).map(Rc::new)).clone()
     }
     /// A picture at its size on the screen; its marked dots apart, if it has any.
+    /// Whether a picture of this size is ready or worth cutting: it has been
+    /// the same for a while. One that grows or shrinks is a new size at
+    /// every frame.
+    fn steady(&mut self, name: &str, w: i32, h: i32, turned: [bool; 2]) -> bool {
+        let key = (name.to_string(), w, h, turned);
+        if self.early || self.cuts.contains_key(&key) {
+            return true;
+        }
+        let now = self.drawn;
+        let a = self.asked.entry(key).or_insert((now, 0));
+        if a.0 != now {
+            *a = (now, a.1 + 1);
+        }
+        a.1 >= 20
+    }
     fn cut(&mut self, name: &str, p: &Pic, w: i32, h: i32, turned: [bool; 2], rim: bool) -> (Rc<Img>, Option<Rc<Img>>) {
         let now = self.drawn;
         let had = self.cuts
@@ -601,14 +653,18 @@ impl Game {
         let mut since = 0.0f32;
         let (mut chosen, mut late, mut fails) = ([None; 3], None::<f32>, None::<&str>);
         let mut shot = Img::new(self.hi.w, self.hi.w * 9 / 16);
+        // On a slow machine a picture stays for more than one frame.
+        let mut rest = 0;
         let mut before: Option<Vec<u32>> = None;
         for &id in parts {
             let Some(part) = Part::load(&st.dir, id) else { continue };
             let secs = SECS.iter().find(|s| s.0 == id).map_or(0.0, |s| s.1);
             // The big pictures cut to size before it starts, not while it runs.
+            st.early = true;
             for k in 0..=(secs as i32) {
                 st.draw(&part, id, k as f32, &mut shot);
             }
+            st.early = false;
             let (mut t, mut clock) = (0.0f32, 0.0f32);
             let (mut said, mut tuned, mut answered) = (0, 0, [None; 3]);
             let words: Vec<_> = WORDS.iter().filter(|w| w.0 == id).collect();
@@ -640,8 +696,14 @@ impl Game {
                     self.music(tunes[tuned].2);
                     tuned += 1;
                 }
-                st.draw(&part, id, t, &mut shot);
-                if let Some(b) = before.as_ref().filter(|b| t < 0.5 && b.len() == shot.px.len()) {
+                rest -= 1;
+                let anew = rest < 0;
+                if anew {
+                    let began = std::time::Instant::now();
+                    st.draw(&part, id, t, &mut shot);
+                    rest = if sure { 0 } else { (began.elapsed().as_millis() as i32 / 14).min(3) };
+                }
+                if let Some(b) = before.as_ref().filter(|b| anew && t < 0.5 && b.len() == shot.px.len()) {
                     gfx::mix_in(&mut shot, b, 1.0 - t / 0.5);
                 }
                 self.opera_picture(&shot, 0.0);

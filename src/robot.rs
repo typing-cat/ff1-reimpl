@@ -25,6 +25,12 @@ enum Aim {
     Fly(i32, i32),
 }
 const MEAT: i32 = 24;
+/// Who the story asks for: from one flag of FFVI's first set to the next,
+/// nobody gets on without them (the Imperial Base's guards look for Terra).
+/// They are fetched aboard the airship, where the party is formed anew.
+const ASKED_FOR: [(i32, i32, i32); 1] = [(216, 217, 1)];
+/// The airship's deck and rooms.
+const ABOARD: std::ops::RangeInclusive<i32> = 119..=124;
 struct Goal {
     map: i32,
     aim: Aim,
@@ -329,6 +335,9 @@ impl Robot {
         }
         aims
     }
+    fn lacks_someone(g: &Game) -> bool {
+        g.d.game == 6 && ASKED_FOR.iter().any(|w| g.s.flag(1, w.0) && !g.s.flag(1, w.1) && !g.s.party.iter().any(|c| c.cid == w.2) && g.s.reserve.iter().any(|c| c.cid == w.2))
+    }
     /// Between Mobliz and the Crescent Mountain, with a place free for Gau.
     fn wants_gau(g: &Game) -> bool {
         g.d.game == 6 && g.s.flag(1, 125) && !g.s.flag(1, 126) && g.s.party.len() < 4
@@ -375,7 +384,7 @@ impl Robot {
         to.sort_by_key(|t| t.0);
         self.dull += 1;
         let inside = self.lately.get(&(map, Aim::Inside)).copied().unwrap_or(0) * 200 + 50;
-        if g.six_view() && to.first().is_none_or(|t| t.0 > inside) {
+        if g.six_view() && (Self::lacks_someone(g) || to.first().is_none_or(|t| t.0 > inside)) {
             *self.lately.entry((map, Aim::Inside)).or_insert(0) += 1;
             Test::press(g, pad::MENU);
             return;
@@ -399,18 +408,19 @@ impl Robot {
             }
         }
     }
-    /// What a scene leads to: (the story goes on, another map).
-    fn promise(&mut self, g: &Game, script: i32) -> (bool, bool) {
+    /// What a scene leads to: (the story goes on, another map, a new party).
+    fn promise(&mut self, g: &Game, script: i32) -> (bool, bool, bool) {
         let name = g.d.s("script", script, "script_name").to_string();
         let c = self.compass.get_or_insert_with(|| crate::compass::Compass::new(&g.d));
         let story = c.sets(g.s.at.map, &name).any(|n| !g.s.flag(1 + (n / 256) as u8, n % 256));
-        let mut away = false;
+        let (mut away, mut forms) = (false, false);
         let mut names = vec![name];
         let mut k = 0;
         while k < names.len().min(6) {
             if let Some(c) = crate::script::Code::load(g, &names[k], g.s.at.map) {
                 for o in &c.ops {
                     away |= o.name == "ChangeMap";
+                    forms |= o.s.iter().any(|s| s.starts_with("パーティ編成"));
                     for s in o.s.iter().filter(|s| s.starts_with("sc_e_")) {
                         if !names.contains(s) {
                             names.push(s.clone());
@@ -420,7 +430,7 @@ impl Robot {
             }
             k += 1;
         }
-        (story, away)
+        (story, away, forms)
     }
     fn choose(&mut self, g: &mut Game) -> bool {
         if self.swapped > 0 && g.frame < self.swapped + 40 {
@@ -464,7 +474,7 @@ impl Robot {
         let asks = |n: i32| g.d.game == 6 && g.d.s("script", n, "script_name") == "sc_e_0831";
         aims.retain(|a| !matches!(a.0, Aim::Act(n) if out(n)) && !matches!(a.0, Aim::Event(n) if asks(n)));
         self.doors.entry(map).or_default().extend(aims.iter().filter_map(|a| if let Aim::Exit(m, p) = a.0 { Some((m, p)) } else { None }));
-        let leads: HashMap<Aim, (bool, bool)> = aims
+        let leads: HashMap<Aim, (bool, bool, bool)> = aims
             .iter()
             .filter_map(|(aim, ..)| {
                 let script = match *aim {
@@ -496,6 +506,7 @@ impl Robot {
             }
         }
         self.queued = 0;
+        let lacks = Self::lacks_someone(g);
         let best = aims.into_iter().min_by_key(|(aim, d, _, look)| {
             let mut late = self.lately.get(&(map, *aim)).copied().unwrap_or(0);
             if matches!(aim, Aim::Exit(m, p) if !self.taken.contains_key(&(*m, *p))) {
@@ -520,7 +531,7 @@ impl Robot {
                 Aim::Act(_) => 40 + 30 * ever.min(4),
                 // Where it hasn't come in yet first; back where it just came
                 // from last.
-                Aim::Exit(m, p) if !self.taken.contains_key(&(m, p)) => 60 + if m != self.from { 0 } else if *d <= 2 && (g.s.at.x, g.s.at.y) == self.came { 240 } else { 40 },
+                Aim::Exit(m, p) if !self.taken.contains_key(&(m, p)) => 60 + if m != self.from { 0 } else if *d <= 4 && (g.s.at.x - self.came.0).abs() + (g.s.at.y - self.came.1).abs() <= 3 { 240 } else { 40 },
                 Aim::Exit(m, p) => 80 + 40 * self.taken.get(&(m, p)).copied().unwrap_or(0) + 10 * self.seen.get(&m).copied().unwrap_or(0).min(6) + if m == self.from { 150 } else { 0 } + if *d <= 2 { 60 } else { 0 },
                 Aim::Board => 60,
                 // Off a floor switch only as another party: this one holds it.
@@ -530,15 +541,23 @@ impl Robot {
                 Aim::Veldt => return *d,
                 _ => 160,
             };
+            // To the one who forms the party, through the ship's rooms.
+            let fetch = match *aim {
+                _ if !lacks || !ABOARD.contains(&map) => 0,
+                Aim::Act(_) if leads.get(aim).is_some_and(|l| l.2) => -900,
+                Aim::Exit(m, _) if !ABOARD.contains(&m) => 900,
+                Aim::Exit(..) => -300,
+                _ => 0,
+            };
             // From another side than the last times.
             let side = look.map_or(0, |l| self.sides.get(&(map, *aim, l)).copied().unwrap_or(0));
             // What moves the story on first; what leads away like an exit.
             let pull = match leads.get(aim) {
-                Some((true, _)) if late == 0 && ever < 6 => -400,
-                Some((false, true)) if matches!(aim, Aim::Act(_)) => 60,
+                Some((true, ..)) if late == 0 && ever < 6 => -400,
+                Some((false, true, _)) if matches!(aim, Aim::Act(_)) => 60,
                 _ => 0,
             } - if let Aim::Exit(m, _) = aim { 100 * ways[m] } else { 0 };
-            base + pull + late * 400 + side * 60 + d
+            base + fetch + pull + late * 400 + side * 60 + d
         });
         let Some((aim, d, path, look)) = best else {
             // (a timer brings what comes next, as the air force's attacks)

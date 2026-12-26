@@ -144,8 +144,10 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   battle (parties at level 60, automatic fights) and the ending up to the title. All of the World of
   Ruin's side stories have been seen through too, each from a set state: every ScenarioFlag2 that a script
   sets. The Phoenix Cave's solution for two parties is kept as `tests/tours/ff6/phoenix-cave.txt`.
-- The robot plays from the opening past the defence of Narshe, and from Zozo on into the opera
-  (2026-12-26). One run from the opening to the end is still to come.
+- The robot plays from the opening through Zozo and the opera; from Zozo through the opera, Vector
+  and the Magitek factory to the meeting at Narshe; and from there (set state, Terra fetched aboard
+  the airship) through the Sealed Gate and the banquet (2026-12-26). One run from the opening to
+  the end is still to come.
 - Fixed there, 2026-12-26: the three-party screen could leave the last party empty.
 - Fixed there, 2026-12-26 (found by a review): a save loaded on Cid's island let him die, or gave him his
   health back; Deathgaze went missing after boarding the Falcon on the ground. Open: a save from before
@@ -231,8 +233,9 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - Fixed 2026-12-25, II, IV, V, VI: a spell of an element that monster or armour takes in heals,
   and one it is immune to does nothing. Blows with an element (weapons) don't ask yet.
 - 79 values in `mechanics.json` are `estimated`. Most are VI's and V's.
-- Fixed 2026-12-26, VI: the opera kept every picture it had cut to size, up to 12 GB; now it stays near 200 MB. Its slow zooms still cut
-  every picture anew each frame (about 10 ms a frame on the laptop): too slow for the H700.
+- Fixed 2026-12-26, VI: the opera kept every picture it had cut to size, up to 12 GB; now it stays near 200 MB. Slow
+  zooms are drawn from halved copies (89 to 27 ms a frame on the busy laptop, 12 without a zoom),
+  and a slow machine leaves out pictures while the music goes on. Not yet tried on the H700.
 - Fixed 2026-12-26, VI: hats, belts and orbs raise maximum HP or MP, in the menu too (until then only the Muscle Belt, in fights).
 - VI: random start of the time gauges, Steal's chances, casting time and
   Control's odds aren't measured.
