@@ -68,6 +68,8 @@ def run(n, items, orders, end, secs, start=START):
             yield i, got[i], True
         if ended:
             return
+        if not names and "panicked" not in out:
+            return              # the time was up while the program started
         if not names:
             yield items[0], ["panicked before it began: " + out[-200:]], True
             items = items[1:]
@@ -130,7 +132,8 @@ def main():
         # sc_b_ belong to fights and run with them
         items = sorted({b for b, _ in scripts(n) if not b.startswith("sc_b_")})
         def orders(i):
-            return ["strong", "frail", f"script {i}", "wait 2", "until walk 12000"]
+            # fights that belong to a scene are fought by themselves
+            return ["strong", "undying", "auto 1", "frail", f"script {i}", "wait 2", "until walk 12000"]
         each = 12
     elif kind == "maps":
         items = [r["id"] for r in table(n, "map") if r["map_name"] not in ("", "None")]
@@ -166,7 +169,7 @@ def main():
     def work(chunk):
         # FFVI's fights from a town: its world map is slow to draw, and a long
         # wait there looked like a fight without an end
-        return list(run(n, chunk, orders, end, each, "21:1" if (n, kind) == (6, "fights") else START))
+        return list(run(n, chunk, orders, end, each, "21:1" if n == 6 and kind in ("fights", "scripts") else START))
     with ThreadPoolExecutor(WORKERS) as ex:
         for res in ex.map(work, chunks):
             for i, lines, _ in res:

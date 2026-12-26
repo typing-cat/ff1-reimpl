@@ -7,6 +7,7 @@ mod battle;
 mod bird;
 mod coliseum;
 mod collection;
+mod crew;
 mod data;
 mod defeat;
 mod extract;
@@ -26,6 +27,7 @@ mod menu;
 mod minimap;
 mod platform;
 mod rng;
+mod robot;
 mod sead;
 mod rules;
 mod save;
@@ -227,7 +229,10 @@ fn main() {
         return;
     }
     let tour = std::env::var_os("FF1_TOUR").and_then(|f| std::fs::read_to_string(f).ok());
-    let quiet = a.shot.is_some() || a.test.is_some() || tour.is_some();
+    let story = std::env::var("FF1_STORY").ok().and_then(|v| v.parse::<u64>().ok());
+    // Played by the program itself, without a window.
+    let alone = a.test.is_some() || tour.is_some() || story.is_some();
+    let quiet = a.shot.is_some() || alone;
     // The self-test plays without a window, so it never gets in the player's way.
     // The screen settings are shared by every game; test runs use the plain
     // 640x480 unless FF1_SIZE (0-2) asks for a wider one.
@@ -236,10 +241,10 @@ fn main() {
     if let Some(k) = std::env::var("FF1_SIZE").ok().and_then(|v| v.parse::<u8>().ok()) {
         display.size = k.min(2);
     }
-    let opened = if a.test.is_some() || tour.is_some() { Err("self-test".to_string()) } else { platform::Platform::open(a.full, quiet, display) };
+    let opened = if alone { Err("self-test".to_string()) } else { platform::Platform::open(a.full, quiet, display) };
     let mut p = match opened {
         Ok(p) => p,
-        Err(_) if a.test.is_some() || tour.is_some() => platform::Platform::headless(),
+        Err(_) if alone => platform::Platform::headless(),
         Err(e) if quiet => {
             eprintln!("{e}; drawing off-screen");
             platform::Platform::headless()
@@ -353,7 +358,7 @@ fn main() {
         if quiet || a.at.is_some() {
             // Test runs never touch the player's own saves.
             dirs.saves = std::env::temp_dir().join(format!("ff1-test-{}", std::process::id()));
-            p.unthrottled = a.test.is_some() || tour.is_some();
+            p.unthrottled = alone;
         }
         let mut g = Game::new(d, p, dirs);
         if let Some(s) = &a.shot {
@@ -364,6 +369,10 @@ fn main() {
             // The same tour plays the same way every time.
             g.rng = rng::Rng::new(20_261_225);
             g.driver = Some(Box::new(selftest::Tour::new(t)));
+        }
+        if let Some(n) = story {
+            g.rng = rng::Rng::new(20_261_225);
+            g.driver = Some(Box::new(robot::Robot::new(n)));
         }
         if let Some(t) = &a.test {
             g.rng = rng::Rng::new(20_261_220);

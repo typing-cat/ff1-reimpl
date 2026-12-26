@@ -175,11 +175,10 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Scene scripts' SysCalls
 
-52 of 80 kinds handled; 28 not named in the code.
+53 of 80 kinds handled; 27 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 霧を非表示に | 24 | 24 | sc_e_0017.json, sc_e_0091_1.json, sc_map_20020.json |
 | 消費アイテム選択肢表示 | 33 | 21 | sc_e_0023.json, sc_e_0030.json, sc_e_0064.json |
 | シーフがいるか | 13 | 13 | sc_key_20130_1.json, sc_key_20130_2.json, sc_key_30131_1_1.json |
 | だいじなもの選択肢表示 | 6 | 6 | sc_e_0035.json, sc_e_0051.json, sc_e_0063.json |
@@ -265,7 +264,7 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Scene scripts' SysCalls
 
-50 of 119 kinds handled; 69 not named in the code.
+52 of 119 kinds handled; 67 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
@@ -308,8 +307,8 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 | バハムートを習得 | 1 | 1 | sc_e_0125_1.json |
 | ファイアを習得 | 1 | 1 | sc_e_0019.json |
 | フィールドキャラ変更:パラディンセシル | 1 | 1 | sc_e_0029_3.json |
-| フェードアウト：霧 | 1 | 1 | sc_e_0007.json |
-| … 29 more | | | |
+| ホバー船に乗る | 1 | 1 | sc_e_0016_1.json |
+| … 27 more | | | |
 
 ### Battle scripts (14 files)
 
@@ -458,7 +457,7 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Monster AI (383 files)
 
-42 of 50 kinds handled; 8 not named in the code.
+43 of 50 kinds handled; 7 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
@@ -467,7 +466,6 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 | SysCallBattleAI | 6 | 5 | sc_ai_013_sucker.json, sc_ai_014_octokraken.json, sc_ai_071_lamia.json |
 | ActForConditionTargetV2FinalAttack | 2 | 2 | sc_ai_123_hellraiser.json, sc_ai_308_purobolos.json |
 | ForceExitOnSave | 2 | 2 | sc_ai_217_gilgamesh.json, sc_ai_398_mover.json |
-| ActForConditionTargetOnTurn | 2 | 1 | sc_ai_366_calofisteri.json |
 | IsAttackType | 1 | 1 | sc_ai_315_gilgamesh.json |
 | TargetSumJump | 1 | 1 | sc_ai_352_wendigo.json |
 
@@ -507,21 +505,15 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Scene scripts' SysCalls
 
-395 of 406 kinds handled; 11 not named in the code.
+401 of 406 kinds handled; 5 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
+| 魔大陸遠景２のみ表示 | 3 | 3 | sc_e_0315_4.json, sc_e_0607_2.json, sc_e_1031.json |
 | PauseEscapeManipulate | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
 | ResumeEscapeManipulate | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| AndYou表示 | 1 | 1 | sc_e_1030_0.json |
-| GPSの対象をブラックジャック号に | 1 | 1 | sc_e_bjinboard_1.json |
-| RTS：マップスクリプト実行 | 1 | 1 | sc_sht_corps_after.json |
+| 魔大陸遠景１のみ表示 | 3 | 2 | sc_e_0594_1.json, sc_map_30600.json |
 | sc_b_0036のイベント起動 | 1 | 1 | sc_b_0036_battle.json |
-| アドバタイズデモからタイトル遷移 | 1 | 1 | sc_e_0001_4.json |
-| コンティニュー表示 | 1 | 1 | sc_e_0258_1.json |
-| 現在マップのBGM再生 | 1 | 1 | sc_sht_corps_after.json |
-| 謎の幻獣戦バトルUI初期化 | 1 | 1 | sc_e_0012.json |
-| 謎の幻獣戦バトルUI表示 | 1 | 1 | sc_e_0012_b.json |
 
 ### Battle scripts (53 files)
 
@@ -545,12 +537,11 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Monster AI (430 files)
 
-70 of 72 kinds handled; 2 not named in the code.
+71 of 72 kinds handled; 1 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
 | SyncAI | 447 | 430 | sc_ai_000_guard.json, sc_ai_001_imperialsoldier.json, sc_ai_002_templar.json |
-| ActForConditionTargetOnTurn | 1 | 1 | sc_ai_163_level80magic.json |
 
 ### Battle functions (function_group ids used by abilities and items)
 
@@ -570,7 +561,7 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 - FF1: scene 0 (+11 SysCalls), battle scripts 1 (+3 SysCalls), AI 1, functions 2 not handled
 - FF2: scene 0 (+37 SysCalls), battle scripts 3 (+15 SysCalls), AI 1, functions 3 not handled
-- FF3: scene 1 (+28 SysCalls), battle scripts 2 (+4 SysCalls), AI 1, functions 9 not handled
-- FF4: scene 2 (+69 SysCalls), battle scripts 4 (+5 SysCalls), AI 7, functions 17 not handled
-- FF5: scene 1 (+11 SysCalls), battle scripts 9 (+33 SysCalls), AI 8, functions 17 not handled
-- FF6: scene 1 (+11 SysCalls), battle scripts 4 (+2 SysCalls), AI 2, functions 7 not handled
+- FF3: scene 1 (+27 SysCalls), battle scripts 2 (+4 SysCalls), AI 1, functions 9 not handled
+- FF4: scene 2 (+67 SysCalls), battle scripts 4 (+5 SysCalls), AI 7, functions 17 not handled
+- FF5: scene 1 (+11 SysCalls), battle scripts 9 (+33 SysCalls), AI 7, functions 17 not handled
+- FF6: scene 1 (+5 SysCalls), battle scripts 4 (+2 SysCalls), AI 1, functions 7 not handled

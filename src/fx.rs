@@ -1841,7 +1841,7 @@ fn grown(p: &System, o: &Dot) -> V3 {
 pub struct Batch {
     pub look: Look,
     pub tris: std::ops::Range<usize>,
-    key: (i32, i32, f32, usize),
+    pub key: (i32, i32, f32, usize),
 }
 /// Everything of one layer, back to front.
 #[derive(Default)]

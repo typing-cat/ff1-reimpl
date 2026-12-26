@@ -23,19 +23,14 @@ fn low(v: f32) -> i32 {
 /// Hands strips of a picture `w` dots wide to every core; `job` gets a
 /// strip's first row and its dots.
 pub fn strips(px: &mut [u32], w: usize, job: impl Fn(i32, &mut [u32]) + Sync) {
-    let hands = std::thread::available_parallelism().map_or(1, |n| n.get()).min(4);
+    let hands = crate::crew::hands();
     let tall = (px.len() / w).div_ceil(hands * 3);
     let queue = std::sync::Mutex::new(px.chunks_mut(tall * w).enumerate());
     let work = || loop {
         let Some((k, part)) = queue.lock().unwrap().next() else { return };
         job((k * tall) as i32, part);
     };
-    std::thread::scope(|s| {
-        for _ in 1..hands {
-            s.spawn(work);
-        }
-        work();
-    });
+    crate::crew::all(&work);
 }
 /// Adds up a slowly growing distance without losing its small part.
 fn drift(time: f32, speed: f32, turn: f64) -> f32 {

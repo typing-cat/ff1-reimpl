@@ -103,6 +103,9 @@ namespace AnimLogger
                 // 249 = on the ground layer, 149 = on the upper one. Without
                 // it the party would stand on no layer and meet no walls.
                 case "gotocell": return Goto(num(1, 0), 0, new Vector3(num(2, 0), num(3, 0), num(5, 249)), num(4, 0));
+                // In memory only: nothing is saved while the driver plays.
+                case "encounters": UserDataManager.Instance().CheatSettingsData.IsEnableEncount = num(1, 1) != 0; return "encounters " + num(1, 1);
+                case "vehicle": return Vehicle(num(1, 4), num(2, 1), num(3, 0), num(4, 0));
                 case "battle": return Battle(num(1, 0), num(2, 0));
                 case "get": return "get " + rest(1) + " = " + Get(w);
                 case "flags": return Flags(rest(1));
@@ -452,6 +455,35 @@ namespace AnimLogger
             else d.NextMapData(map, point);
             fc.eventHandle.EventGotoMap(d, false, false);
             return "goto map " + map + (cell.HasValue ? " cell " + cell.Value.x + "," + cell.Value.y : " point " + point);
+        }
+
+        // vehicle TYPE MAP X Y: leaves a vehicle there, as the scripts' SetVehicle
+        // does (types: master/transportation.csv; cells as in the scripts).
+        static string Vehicle(int type, int map, int x, int y)
+        {
+            var fc = Field(out _);
+            if (fc == null) return "vehicle: no field map";
+            // The games differ in this call's types: found by name, each
+            // argument made as this game wants it.
+            foreach (var m in typeof(Last.Map.FieldController).GetMethods())
+            {
+                if (m.Name != "TransportationEnabled") continue;
+                var ps = m.GetParameters();
+                var args = new object[ps.Length];
+                for (int i = 0; i < ps.Length; i++)
+                {
+                    var t = ps[i].ParameterType;
+                    if (t == typeof(bool)) { args[i] = true; continue; }
+                    if (t == typeof(int)) { args[i] = i == 0 ? type : map; continue; }
+                    if (!t.IsGenericType) return "vehicle: unknown argument " + t;
+                    var of = t.GetGenericArguments()[0];
+                    object v = of == typeof(Vector2) ? new Vector2(x, y) : of == typeof(Vector3) ? new Vector3(x, y, 0) : of.IsEnum ? Enum.Parse(of, "GroundLayer") : (object)2;
+                    args[i] = Activator.CreateInstance(t, v);
+                }
+                m.Invoke(fc, args);
+                return "vehicle " + type + " on map " + map + " at " + x + "," + y;
+            }
+            return "vehicle: this game has no such call";
         }
 
         static string Battle(int id, int bg)

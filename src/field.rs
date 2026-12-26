@@ -1208,6 +1208,9 @@ impl Game {
         }
     }
     pub fn draw_field(&mut self) {
+        if self.blind {
+            return;
+        }
         if self.f.map.is_none() {
             self.hi.clear(0xff000000);
             return;
@@ -1575,7 +1578,7 @@ impl Game {
                     v.y = (v.y - fx::MIDDLE.1) * k + lo.h as f32 / 2.0;
                     v.c[3] *= e.alpha;
                 }
-                crate::fx_paint::paint(&scene, &mut lo, Some(&mut Vec::new()));
+                crate::fx_paint::paint_veiled(&scene, &mut lo);
             }
         }
         if self.f.wash.1 > 0.0 {
@@ -2293,7 +2296,7 @@ impl Game {
     pub fn terrain(&self) -> i32 {
         self.map().terrain_at(self.s.at.x, self.s.at.y)
     }
-    fn can_step(&self, dir: usize) -> Step {
+    pub fn can_step(&self, dir: usize) -> Step {
         self.can_step_from((self.s.at.x, self.s.at.y), dir)
     }
     /// Whether the party, standing on a tile, could step off it one way.
@@ -2423,7 +2426,7 @@ impl Game {
     }
     /// The slant a step takes where it runs onto slanting stairs, if the way
     /// is free.
-    fn up_stairs(&self, dir: usize) -> Option<(usize, usize)> {
+    pub fn up_stairs(&self, dir: usize) -> Option<(usize, usize)> {
         let (m, at, layer) = (self.map(), (self.s.at.x, self.s.at.y), self.man().layer);
         if m.world {
             return None;
@@ -3107,9 +3110,18 @@ impl Game {
                     return Flow::Go;
                 }
                 // Off the chocobo: it waits where it was left.
+                // FFVI has a scene for it: the rider jumps down, the bird cries
+                // and runs off.
+                5 if self.d.game == 6 => {
+                    let map = self.s.at.map;
+                    let flow = self.run_script("sc_e_cnlanding", map);
+                    self.s.ride = 1;
+                    let tune = self.field_music();
+                    self.music(tune);
+                    return flow;
+                }
                 5 => {
-                    // FFVI's runs off home (as on the SNES, estimated).
-                    self.s.chocobo = Some((self.s.at.x, self.s.at.y)).filter(|_| self.d.game != 6);
+                    self.s.chocobo = Some((self.s.at.x, self.s.at.y));
                     self.s.chocobo_map = self.s.at.map;
                     self.s.ride = 1;
                     let tune = self.field_music();
@@ -3305,7 +3317,7 @@ fn shadow(lo: &mut gfx::Img, lens: &crate::flight::Lens, s: &gfx::Img, (rx, ry, 
     let (w, h) = ((rw as f32 * k).round() as i32, ((b.1 - a.1) * rh as f32 / 8.0).round() as i32);
     lo.stretch(s, rx, ry, rw, rh, (x - w as f32 / 2.0).round() as i32, (y - h as f32 / 2.0).round() as i32, w, h, Opt { alpha: 140, ..O });
 }
-enum Step {
+pub enum Step {
     No,
     Go,
     Ride(i32),

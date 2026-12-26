@@ -22,6 +22,17 @@ orders without a window, as fast as it can (all orders: `Tour` in
 `src/selftest.rs`). `FF1_TRACE=1` prints scripts and whatever isn't handled.
 Use `cargo build --profile fast` for testing: built in seconds, nearly as fast.
 
+
+## Playing the story by itself
+
+`FF1_STORY=<frames> target/fast/ff1 --play 6` starts a new game and walks on by the game's own
+rules (`src/robot.rs`): it prefers what it hasn't tried since a story flag last changed, fights by
+itself (nobody falls, every blow fells) and prints each map, scene and flag. It stops when a scene
+hangs for three minutes or when nothing new happens, and says where. Maps aren't drawn meanwhile.
+
+- `FF1_TRACE=1` also prints each choice; `FF1_SEED=n` chooses otherwise;
+- `FF1_PATIENCE=n` how many tries without a new flag before it gives up (400).
+
 ## Cases
 
 `tests/cases/ffN/NAME.toml`; the format is at the top of `sidebyside.py`. The

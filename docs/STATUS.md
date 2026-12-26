@@ -33,12 +33,17 @@ All there are / with something to look at:
 
 | | VI | V | IV | III | II | I |
 |---|---|---|---|---|---|---|
-| Scene scripts | 2637 / 484 | 2467 / 633 | 885 / 282 | 810 / 219 | 514 / 131 | 492 / 30 |
+| Scene scripts | 2637 / 5 (*) | 2467 / 633 | 885 / 282 | 810 / 219 | 514 / 131 | 492 / 30 |
 | Maps | 649 / 102 | 643 / 160 | 353 / 113 | 361 / 114 | 347 / 178 | 130 / 2 |
 | Formations | 1071 / 9 | 658 / 1 | 476 / 1 | 568 / 0 | 1183 / 0 | 830 / 0 |
 
 What the numbers do and don't say:
 
+- (*) VI again later on 2026-12-25, with longer limits and the fights inside scenes
+  fought: every scene reaches its end but `sc_e_1031_2`, which waits for the 196th
+  second of the ending's music, and what leads to `sc_map_30501_2`, a file that
+  doesn't exist in the original either. The landing calls ours has code of its own for
+  still print "not handled" when their scene is started by hand.
 - **Scripts** were started from a new game with no story behind them. Many stop
   because the people or flags they need aren't there. The commands "not handled"
   are real gaps. Lists: `../../reference/runs/ffN/all-*.txt`.
@@ -66,7 +71,10 @@ By system. A finding goes here, not into the fix of something else.
 
 Layers over and under the map are drawn since 2026-12-25. Still open there:
 - the cost of filmed layers on the H700 isn't measured.
-- the place-name box (system 10); the boarding signs over vehicles on the world maps aren't drawn.
+- the place-name box (system 10); the boarding signs over vehicles on the world maps aren't drawn
+  (the original puts the vehicle's own sign over the hero standing on it; not photographed).
+- VI: getting off a chocobo plays the game's scene (`sc_e_cnlanding`) since 2026-12-25; whether
+  the rider stands before or behind the bird meanwhile isn't compared.
 
 - VI, fixed 2026-12-25: the Serpent Trench and the mine cart started their stretch
   over for ever, because area variables were lost on a map change inside the area.
@@ -100,6 +108,11 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   Set their flags first (`tools/scene.py`), then count again.
 - VI: Mog's puppet swap in the opera and where split parties are placed are
   fixed code in the original. See `ff6/AUDIT.md`.
+
+**2 Story progress**
+- `FF1_STORY` plays the story by itself (tools/README.md). VI, 2026-12-25: from the opening to
+  scenario flag 67 with nobody's help: Narshe, Figaro and its dive, Mt. Kolts, the raft and all
+  three separate ways. It stops there because it doesn't find on; not yet looked into.
 
 **3 Field sprites**
 

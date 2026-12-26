@@ -366,7 +366,7 @@ namespace AnimLogger
                 case "layers": _layers = a(1) == "listener" ? 1 : a(1) == "system" ? 2 : 3; Out("layers " + _layers); break;
                 case "echo": Out(rest(1)); break;
                 case "quit": Out("quitting"); Application.Quit(); break;
-                case "startat": case "party": case "slot": case "op": case "syscall": case "static": case "owned": case "foehp": case "colosseum": case "bird": case "birdlog": case "strong": case "gil": case "item": case "goto": case "gotocell":
+                case "startat": case "party": case "slot": case "op": case "syscall": case "static": case "owned": case "foehp": case "colosseum": case "bird": case "birdlog": case "strong": case "gil": case "item": case "goto": case "gotocell": case "vehicle": case "encounters":
                 case "battle": case "get": case "flags": case "guards": case "presets":
                     Out(AnimLogger.State.Run(w[0].ToLowerInvariant(), w, rest));
                     _until = Time.unscaledTime + 0.3f;

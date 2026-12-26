@@ -122,6 +122,8 @@ pub struct Game {
     pub music_began: f32,
     /// With FF1_TRACE: the script and command being played.
     pub at_op: String,
+    /// Nobody looks (the story robot): maps aren't drawn.
+    pub blind: bool,
     /// More than one game is ready, so the title screen can go back to the choice.
     pub other_games: bool,
 }
@@ -189,6 +191,7 @@ impl Game {
             after_fight: None,
             music_began: 0.0,
             at_op: String::new(),
+            blind: false,
             other_games: false,
         };
         g.volumes();
