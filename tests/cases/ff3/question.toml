@@ -1,0 +1,10 @@
+system = "scene scripts"
+about  = "A question: the message and Yes / No"
+at     = [7, 1]
+checks = []
+open   = ["picture"]
+steps  = """
+script sc_e_0210
+wait 5
+shot asked
+"""

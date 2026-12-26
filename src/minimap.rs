@@ -99,16 +99,16 @@ fn light(m: &Img) -> Vec<u8> {
 impl Chart {
     /// For the corner: at most `REACH` dots across, less in small places.
     pub fn small(m: &Map) -> Chart {
-        let side = (m.w.max(m.h) * 16).clamp(SIDE * 2, REACH);
+        let side = (m.range.2.max(m.range.3) * 16).clamp(SIDE * 2, REACH);
         Chart::new(m, SIDE as f32 / side as f32)
     }
     /// For the large view: all of the place.
     pub fn whole(m: &Map) -> Chart {
-        let (w, h) = ((m.w * 16) as f32, (m.h * 16) as f32);
+        let (w, h) = ((m.range.2 * 16) as f32, (m.range.3 * 16) as f32);
         Chart::new(m, ((SHEET.0 - 2 * RIM) as f32 / w).min((SHEET.1 - 2 * RIM) as f32 / h).min(1.0))
     }
     fn new(m: &Map, scale: f32) -> Chart {
-        let (mw, mh) = (m.w * 16, m.h * 16);
+        let (left, up, mw, mh) = (m.range.0 * 16, m.range.1 * 16, m.range.2 * 16, m.range.3 * 16);
         let (w, h) = (((mw as f32 * scale) as i32).max(1), ((mh as f32 * scale) as i32).max(1));
         let cut = |k: i32, all: i32, n: i32| (k as i64 * all as i64 / n as i64) as i32;
         let mut o = Img::new(w, h);
@@ -120,7 +120,7 @@ impl Chart {
             let mut band = Img::new(mw, cut(end, mh, h) - y0);
             band.clear(0xff000000);
             for l in 0..4 {
-                m.draw_layer(&mut band, l, 0, y0, 0, &|_, _| -1);
+                m.draw_layer(&mut band, l, left, up + y0, 0, &|_, _| -1);
             }
             for y in top..end {
                 let (a, b) = (cut(y, mh, h) - y0, cut(y + 1, mh, h) - y0);
@@ -157,6 +157,9 @@ impl Chart {
     }
     /// Puts paper, chart, signs and the party on the screen at `x`, `y`.
     pub fn show(&self, d: &mut Img, p: &Paper, signs: &Signs, m: &Map, (x, y): (i32, i32), at: (f32, f32), dir: Option<u8>) {
+        // Places on the chart count from the corner of the map's own part.
+        let (left, up) = ((m.range.0 * 16) as f32, (m.range.1 * 16) as f32);
+        let at = (at.0 - left, at.1 - up);
         let (cx, cy) = self.corner(p, at);
         d.blit(&p.edge, x - (p.edge.w - p.w) / 2, y - (p.edge.h - p.h) / 2);
         d.blit(&p.sheet, x, y);
@@ -204,7 +207,7 @@ impl Chart {
         for o in m.objs.iter().filter(|o| o.kind() == 18) {
             let kind = o.i("minimap_icon_type");
             if let Some(i) = SIGNS.iter().find(|s| s.1 == kind).and_then(|s| signs.0.get(s.0)) {
-                put(i, place((o.x * 16 + 8) as f32, (o.y * 16 + 8) as f32));
+                put(i, place((o.x * 16 + 8) as f32 - left, (o.y * 16 + 8) as f32 - up));
             }
         }
         if let (Some(i), Some(dir)) = (signs.0.get("party"), dir) {

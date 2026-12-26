@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use std::collections::{BTreeMap, HashMap};
 
 /// Bumped whenever what is written here changes.
-pub const FORMAT: &str = "8";
+pub const FORMAT: &str = "10";
 
 const OBJECT: i32 = 1;
 const CAMERA: i32 = 20;
@@ -488,11 +488,48 @@ impl One<'_> {
                             "c1": rgba(s.at("DamageColor1")), "c2": rgba(s.at("DamageColor2")), "cweight": num(s.at("DamageWeight").f()), "cspeed": num(s.at("DamageSpeed").f()),
                             "shake": c.at("shakerType").i(), "each": num(c.at("Duration").f()), "over": rgba(s.at("OverrideTargetColor")),
                             "invert": num(e.at("backGroundProperty").at("NegaPosiWeight").f())});
+                        // What it did stays when its time is over.
+                        if e.at("isNotReset").i() == 1 {
+                            r["keep"] = json!(1);
+                        }
+                        // Dissolve: a picture says which dots go first, a
+                        // curve how much is left.
+                        if v.at("currentType").i() == 36 {
+                            let t = e.at("dissolveProperty").at("texture").link().0;
+                            if let Some(n) = self.pics.names.get(&t).cloned() {
+                                self.pics.used.insert(n.clone(), t);
+                                r["melt"] = json!([n, keys(e.at("dissolveProperty").at("alpha"))]);
+                            }
+                        }
+                        // MoveCharaProg: away from its place along curves.
+                        if v.at("currentType").i() == 14 {
+                            let m = e.at("moveProperty");
+                            r["sway"] = json!({"x": keys(m.at("x")), "y": keys(m.at("y")), "far": [num(m.at("maxPosition").at("x").f()), num(m.at("maxPosition").at("y").f())],
+                                "round": m.at("x").at("m_PostInfinity").i()});
+                        }
                         if v.at("currentType").i() == 11 {
                             // something thrown from one side to the other
                             r["fly"] = json!({"x": keys(w.at("animationCurveX")), "y": keys(w.at("animationCurveY")), "from": w.at("startPositionType").i(),
                                 "to": w.at("endPositionType").i(), "turn": w.at("isTurn").i()});
                             self.flying.push((me, w.at("curvePrefab").link().0));
+                        }
+                        // What a story fight has someone do: a pose, or a move
+                        // from one place to another along curves.
+                        let kind = v.at("currentType").i();
+                        if matches!(kind, 16 | 32) {
+                            r["pose"] = json!([e.at("motion").i(), e.at("isSpriteReverse").i(), e.at("isNotReset").i(), e.at("changeMotion").i()]);
+                        }
+                        let path = match kind {
+                            24 | 35 => e.at("moveCharaV2Property"),
+                            28 => e.at("targetMoveProperty"),
+                            44 => e.at("moveCharaV2IgnoreSelfTargetProperty"),
+                            _ => v.at("none"),
+                        };
+                        if matches!(kind, 24 | 28 | 35 | 44) {
+                            let two = |k: &str| json!([num(path.at(k).at("x").f()), num(path.at(k).at("y").f())]);
+                            r["go"] = json!({"x": keys(path.at("x")), "y": keys(path.at("y")), "from": path.at("startTargetType").i(), "to": path.at("endTargetType").i(),
+                                "a": two("startDirectPosition"), "b": two("endDirectPosition"), "a2": two("startInjectionPosition"), "b2": two("endInjectionPosition"),
+                                "high": num(path.at("parabolaValue").f()), "at": path.at("endPositionType").i(), "keep": e.at("isNotReset").i()});
                         }
                         let l = self.nodes[me].as_object_mut().unwrap().entry("react").or_insert(json!([]));
                         l.as_array_mut().unwrap().push(r);

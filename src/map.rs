@@ -131,12 +131,43 @@ pub struct Obj {
     pub off: (f32, f32),
     /// 0 bottom, 1 ground, 2 upper.
     pub layer: u8,
+    /// The corners of a drawn line (a route people walk), in tiles.
+    pub path: Vec<(i32, i32)>,
+    /// The line closes (a polygon): its walkers go round and round.
+    pub ring: bool,
     num: HashMap<String, i32>,
     txt: HashMap<String, String>,
 }
 impl Obj {
+    /// A person made by the program: its kind, what it does when met and
+    /// the script it plays.
+    pub fn person(action: i32, script: i32) -> Obj {
+        let num = [("object_type", 6), ("action_id", action), ("script_id", script), ("accept_action_direction", 15)];
+        Obj { layer: 2, num: num.iter().map(|(k, v)| (k.to_string(), *v)).collect(), ..Obj::default() }
+    }
     pub fn i(&self, k: &str) -> i32 {
         self.num.get(k).copied().unwrap_or(0)
+    }
+    /// Whether the data says no; saying nothing isn't no.
+    pub fn no(&self, k: &str) -> bool {
+        self.num.get(k) == Some(&0)
+    }
+    /// The tiles a drawn line leads over, one after another.
+    pub fn tiles(&self) -> Vec<(i32, i32)> {
+        let mut out: Vec<(i32, i32)> = Vec::new();
+        let back = self.path.first().filter(|_| self.ring && self.path.first() != self.path.last());
+        for &(x, y) in self.path.iter().chain(back) {
+            let Some(&(a, b)) = out.last() else {
+                out.push((x, y));
+                continue;
+            };
+            let n = (x - a).abs().max((y - b).abs());
+            out.extend((1..=n).map(|k| (a + (x - a) * k / n, b + (y - b) * k / n)));
+        }
+        if back.is_some() {
+            out.pop();
+        }
+        out
     }
     pub fn s(&self, k: &str) -> &str {
         self.txt.get(k).map_or("", |s| s.as_str())
@@ -150,6 +181,10 @@ impl Obj {
     }
     pub fn kind(&self) -> i32 {
         self.i("object_type")
+    }
+    /// The same thing on another layer.
+    pub fn on(&self, layer: u8) -> Obj {
+        Obj { layer, ..self.clone() }
     }
     pub fn covers(&self, x: i32, y: i32) -> bool {
         x >= self.x && x < self.x + self.w.max(1) && y >= self.y && y < self.y + self.h.max(1)
@@ -168,12 +203,17 @@ pub enum Cover {
     Mixed,
 }
 
+/// See `field::Regions::ms`.
+pub const HELD: i32 = -100;
+
 pub struct Map {
     pub id: i32,
     pub dir: PathBuf,
     pub w: i32,
     pub h: i32,
     pub wrap: bool,
+    /// One of the worlds, walked in small (`Data::is_world`).
+    pub world: bool,
     sheet: Img,
     cols: i32,
     cover: Vec<Cover>,
@@ -187,17 +227,27 @@ pub struct Map {
     pub blocked_for: Vec<Vec<u8>>,
     pub encounter_cells: Vec<i32>,
     pub objs: Vec<Obj>,
-    far: Option<Far>,
+    pub far: Vec<Pane>,
+    pub near: Vec<Pane>,
+    /// The part of the sheet that is this place (FFVI's MapRange), in tiles:
+    /// left, top, width, height. Nothing shows beyond it.
+    pub range: (i32, i32, i32, i32),
     sea: Option<Sea>,
     pool: Option<Pool>,
     /// How the water of the lowest layer and of the others looks.
     looks: Option<[Look; 2]>,
+    /// What scenes made of it (command Water), layer by layer: its look and
+    /// how many dots higher it stands.
+    tuned: std::sync::RwLock<[(Option<Look>, i32); 3]>,
     /// Each tile's colour on average, with how much of it is solid as its
     /// alpha: seen from far off in the view from the air.
     means: Vec<u32>,
     /// What shows where there is no map (the tile group's `backdrop`).
     /// Scripts may change it (BackdropColor).
     pub backdrop: std::sync::atomic::AtomicU32,
+    /// How many of a figure's lowest rows count as its body here (the tile
+    /// group's `body_threshold`; only some of FFVI's maps set it).
+    body: Option<i32>,
     /// Hidden passages (`hidden_passage.json`): which passage each place
     /// belongs to (0 none), the two-picture tiles that draw them (first
     /// picture hidden, second see-through), and the passage the party is in.
@@ -226,17 +276,114 @@ impl Small {
         (((x - px) * 2 + 1) * w / (pw * 2), ((y - py) * 2 + 1) * h / (ph * 2))
     }
 }
-struct Far {
+/// A picture behind or over the whole map (FarBGLayer, NearBGLayer): skies and
+/// hills; clouds, their shadows, rain, the dark round a lamp.
+pub struct Pane {
+    /// 1 and up, as scenes call them (遠景１, 近景１).
+    pub n: u8,
     img: Img,
+    /// The sheet's size, and how the picture fills it: a left and a right (top
+    /// and bottom) edge used once, the middle repeated between them.
+    size: (i32, i32),
+    across: (i32, i32, i32),
+    down: (i32, i32, i32),
+    /// It goes round without end (auto_scroll).
+    auto: bool,
     speed: (f32, f32),
     /// How fast it follows the view, across and down (0 stays put).
     follow: (f32, f32),
-    /// Where the layer is put on the map (its offset).
+    /// Where the layer is put (its offset).
     at: (f32, f32),
-    /// It repeats down the screen too (taller than the picture).
-    tall: bool,
+    /// Which of nine points of the view it hangs from, row by row, where it
+    /// doesn't follow the view.
+    pivot: i32,
+    /// It darkens by its colour, whatever its alpha (blend_type 2).
+    dark: bool,
+    /// How solid it is round the party; solid beyond this picture's edge.
+    mask: Option<Img>,
+    /// The effect that fills the sheet instead of a picture (its map object):
+    /// mist, sparks, filmed on 512 by 512 dots.
+    pub film: i32,
+    /// Whether it shows before any scene says so.
+    pub on: bool,
 }
 
+impl Pane {
+    fn read(dir: &Path, l: &Value, name: &str) -> Option<Pane> {
+        let props = |k: &str| l["properties"].as_array().into_iter().flatten().find(|q| q["name"] == k).map(|q| &q["value"]);
+        let num = |k: &str| props(k).map_or(0.0, |v| v.as_f64().unwrap_or(f64::from(u8::from(v.as_bool().unwrap_or(false)))) as f32);
+        let word = |k: &str| props(k).and_then(|v| v.as_str()).unwrap_or("");
+        let file = |p: &str| p.rsplit('/').next().unwrap_or("").to_lowercase();
+        let first = word("textures").split(',').next().unwrap_or("");
+        let film = if num("screen_effect") > 0.0 { num("asset_id") as i32 } else { 0 };
+        let img = if film > 0 { Img::new(512, 512) } else { Img::load(&dir.join(file(if first.is_empty() { l["image"].as_str().unwrap_or("") } else { first })))? };
+        let mask = Some(word("mask_asset")).filter(|m| !m.is_empty()).and_then(|m| Img::load(&dir.join(format!("{}.png", m.to_lowercase()))));
+        let when = |k: &str, on: &str| if num(on) > 0.0 { num(k) } else { 0.0 };
+        let n = |k: &str| num(k) as i32;
+        let or = |a: i32, b: i32| if a > 0 { a } else { b };
+        Some(Pane {
+            n: name.trim_start_matches(|c: char| !c.is_ascii_digit()).parse().unwrap_or(1),
+            size: (or(n("width"), img.w), or(n("height"), img.h)),
+            across: (n("h_left_width"), or(n("h_center_width"), img.w), n("h_right_width")),
+            down: (n("v_top_height"), or(n("v_center_height"), img.h), n("v_bottom_height")),
+            auto: num("auto_scroll") > 0.0,
+            speed: (when("h_speed", "auto_scroll"), when("v_speed", "auto_scroll")),
+            follow: (when("h_manual_speed_scale", "h_manual_scroll"), when("v_manual_speed_scale", "v_manual_scroll")),
+            // Filmed ones start at the map's corner whatever their offset says
+            // (FFII maps 184 and 187: no seam where it would put one).
+            at: if film > 0 { (0.0, 0.0) } else { (l["offsetx"].as_f64().unwrap_or(0.0) as f32, l["offsety"].as_f64().unwrap_or(0.0) as f32) },
+            pivot: n("pivot_type"),
+            dark: num("blend_type") == 2.0,
+            mask,
+            film,
+            on: props("active").and_then(|v| v.as_bool()).unwrap_or(true),
+            img,
+        })
+    }
+    /// The picture's column for one of the sheet's; -1 beyond its edges.
+    fn column(&self, k: i32) -> i32 {
+        let (l, c, r) = self.across;
+        let w = self.size.0;
+        let u = if l + r == 0 {
+            k.rem_euclid(c)
+        } else if k < 0 || k >= w {
+            return -1;
+        } else if k < l {
+            k
+        } else if k >= w - r {
+            l + c + k - (w - r)
+        } else {
+            l + (k - l) % c
+        };
+        u % self.img.w
+    }
+    /// Whether it repeats up and down without end.
+    fn round(&self) -> bool {
+        self.auto && self.speed.1 != 0.0 || self.down.0 + self.down.2 == 0 && self.size.1 > self.img.h
+    }
+    /// The same for rows; the middle repeats from the lower edge up. A picture
+    /// behind the map goes on with its edge where our taller view passes it.
+    fn row(&self, k: i32, near: bool) -> i32 {
+        let (t, c, b) = self.down;
+        let h = self.size.1;
+        let round = self.round();
+        let k = if round {
+            k
+        } else if near && !(0..h).contains(&k) {
+            return -1;
+        } else {
+            k.clamp(0, h - 1)
+        };
+        let u = if k < t && !round {
+            k
+        } else if k >= h - b && !round {
+            t + c + k - (h - b)
+        } else {
+            t + c - 1 - (h - b - 1 - k).rem_euclid(c)
+        };
+        u.rem_euclid(self.img.h)
+    }
+}
 fn data16(l: &Value) -> Vec<u16> {
     l["data"].as_array().map_or(Vec::new(), |a| a.iter().map(|v| v.as_i64().unwrap_or(0) as u16).collect())
 }
@@ -246,6 +393,7 @@ fn read(p: &Path) -> Option<Value> {
 
 /// Wall numbers: 1 shut on all sides, 2 top, 3 right, 4 bottom, 5 left,
 /// 6 top and bottom, 7 left and right.  Sides count 0 up, 1 right, 2 down, 3 left.
+/// 8 to 11 line slanting stairs and are never stood on (`stair`).
 pub fn edge(wall: u8, side: usize) -> bool {
     match wall {
         0 => false,
@@ -253,7 +401,22 @@ pub fn edge(wall: u8, side: usize) -> bool {
         2..=5 => side == wall as usize - 2,
         6 => side % 2 == 0,
         7 => side % 2 == 1,
+        8..=11 => true,
         _ => false,
+    }
+}
+/// The tiles along slanting stairs (FFVI only): a step towards one goes on
+/// slantwise, over the stairs.  10 lies above and 8 below stairs that rise to
+/// the right, 11 above and 9 below those that rise to the left; from its other
+/// two sides each is a wall (all sixteen ways measured in the original).
+/// Answers the sideways and the up or down half of the step.
+pub fn stair(wall: u8, dir: usize) -> Option<(usize, usize)> {
+    match (wall, dir) {
+        (8, 1) | (10, 0) => Some((1, 0)),
+        (8, 2) | (10, 3) => Some((3, 2)),
+        (9, 2) | (11, 1) => Some((1, 2)),
+        (9, 3) | (11, 0) => Some((3, 0)),
+        _ => None,
     }
 }
 
@@ -275,6 +438,8 @@ pub fn read_objs(p: &Path) -> Vec<Obj> {
             b.off = (f("x").rem_euclid(16.0), f("y").rem_euclid(16.0));
             b.w = (f("width") / 16.0).round() as i32;
             b.h = (f("height") / 16.0).round() as i32;
+            b.ring = o["polyline"].is_null() && !o["polygon"].is_null();
+            b.path = o[if b.ring { "polygon" } else { "polyline" }].as_array().into_iter().flatten().map(|p| (((f("x") + js(p, "x")) / 16.0).floor() as i32, ((f("y") + js(p, "y")) / 16.0).floor() as i32)).collect();
             for q in o["properties"].as_array().into_iter().flatten() {
                 let k = q["name"].as_str().unwrap_or("").to_string();
                 match &q["value"] {
@@ -328,6 +493,7 @@ impl Map {
             w,
             h,
             wrap: d.i("map", id, "loop_type") == 3,
+            world: d.is_world(id),
             cols,
             cover: Vec::new(),
             layers: Default::default(),
@@ -339,12 +505,16 @@ impl Map {
             blocked_for: Vec::new(),
             encounter_cells: Vec::new(),
             objs: Vec::new(),
-            far: None,
+            far: Vec::new(),
+            near: Vec::new(),
+            range: (0, 0, w, h),
             sea: None,
             pool: None,
             looks: None,
+            tuned: Default::default(),
             means: Vec::new(),
             backdrop: std::sync::atomic::AtomicU32::new(0xff000000),
+            body: None,
             passage: Vec::new(),
             passage_tiles: Default::default(),
             reveal: Default::default(),
@@ -386,10 +556,6 @@ impl Map {
                 m.layers[i] = vec![0; (w * h) as usize];
             }
         }
-        let far = d.root.join("map").join("far");
-        if id == 1 {
-            m.sea = Sea::load(&far);
-        }
         if m.water.iter().any(|l| l.iter().any(|&t| t != 0)) {
             m.pool = Pool::load(&d.root.join("effect"));
         }
@@ -413,6 +579,18 @@ impl Map {
             m.encounter_cells = v["cells"].as_array().into_iter().flatten().map(|c| c.as_str().and_then(|s| s.parse().ok()).or(c.as_i64().map(|i| i as i32)).unwrap_or(0)).collect();
         }
         m.objs = read_objs(&dir.join("entity_default.json"));
+        if let Some(o) = m.objs.iter().find(|o| o.kind() == 27 && o.w > 0 && o.h > 0) {
+            m.range = (o.x.max(0), o.y.max(0), o.w.min(w - o.x.max(0)), o.h.min(h - o.y.max(0)));
+            let (l, t, rw, rh) = m.range;
+            for s in m.layers.iter_mut().chain(m.water.iter_mut()) {
+                for (i, v) in s.iter_mut().enumerate() {
+                    let (x, y) = (i as i32 % w, i as i32 / w);
+                    if x < l || y < t || x >= l + rw || y >= t + rh {
+                        *v = 0;
+                    }
+                }
+            }
+        }
         if let Some(v) = read(&dir.join("hidden_passage.json")) {
             m.read_passages(&v);
         }
@@ -422,6 +600,9 @@ impl Map {
         let name = l["name"].as_str().unwrap_or("");
         let op = op * l["opacity"].as_f64().unwrap_or(1.0) as f32;
         // "#aarrggbb", the colour around the map.
+        for q in l["properties"].as_array().into_iter().flatten().filter(|q| q["name"] == "body_threshold") {
+            self.body = q["value"].as_i64().map(|v| v as i32);
+        }
         for q in l["properties"].as_array().into_iter().flatten().filter(|q| q["name"] == "backdrop") {
             if let Some(c) = q["value"].as_str().and_then(|v| u32::from_str_radix(v.trim_start_matches('#'), 16).ok()) {
                 self.backdrop.store(c | 0xff000000, std::sync::atomic::Ordering::Relaxed);
@@ -435,26 +616,14 @@ impl Map {
                     self.water[i] = data16(l);
                 }
             }
-            "group" if name == "WaterGroup" => self.looks = Some([true, false].map(|b| Look::read(&l["properties"], b))),
-            "imagelayer" if name.starts_with("FarBG") && self.id != 1 => {
-                let mut p: HashMap<&str, f32> = HashMap::new();
-                let mut tex = String::new();
-                for q in l["properties"].as_array().into_iter().flatten() {
-                    let k = q["name"].as_str().unwrap_or("");
-                    p.insert(k, q["value"].as_f64().unwrap_or(0.0) as f32);
-                    if k == "textures" {
-                        tex = q["value"].as_str().unwrap_or("").split(',').next().unwrap_or("").into();
-                    }
-                }
-                if tex.is_empty() {
-                    tex = l["image"].as_str().unwrap_or("").into();
-                }
-                let f = tex.rsplit('/').next().unwrap_or("").to_lowercase();
-                if let Some(img) = Img::load(&d.root.join("map").join("far").join(f)) {
-                    let g = |k: &str| p.get(k).copied().unwrap_or(0.0);
-                    let at = (l["offsetx"].as_f64().unwrap_or(0.0) as f32, l["offsety"].as_f64().unwrap_or(0.0) as f32);
-                    let tall = p.get("height").map_or(true, |&h| h > img.h as f32 && g("v_center_height") < h);
-                    self.far = Some(Far { img, speed: (g("h_speed"), g("v_speed")), follow: (g("h_manual_speed_scale"), g("v_manual_speed_scale")), at, tall });
+            "group" if name == "WaterGroup" => self.looks = Some([true, false].map(|b| Look::read(&l["properties"], b, d.game))),
+            // The worlds' sea: its light map and colours are the map's own.
+            "imagelayer" if name.starts_with("FarBG") && l["image"].as_str().is_some_and(|i| i.to_lowercase().contains("water_controller")) => {
+                self.sea = Sea::load(&d.root.join("map").join("far"), l["image"].as_str().unwrap_or(""), &l["properties"]);
+            }
+            "imagelayer" => {
+                if let Some(p) = Pane::read(&d.root.join("map").join("far"), l, name) {
+                    if name.starts_with("Near") { &mut self.near } else { &mut self.far }.push(p);
                 }
             }
             _ => {}
@@ -525,6 +694,34 @@ impl Map {
             self.passage[i] = near.unwrap_or(0);
         }
     }
+    /// Rows of a figure's picture that nearly solid tiles cover here; what is
+    /// above them, the original draws after those tiles.
+    pub fn body_rows(&self, game: u8, h: i32) -> i32 {
+        self.body.unwrap_or(if game == 6 { h / 4 } else { body_rows(h) }).clamp(0, h)
+    }
+    /// Whether a layer is wholly solid at a dot of the map as it is drawn.
+    /// Tiles meant to let heads show over them have a slightly lower alpha
+    /// (mostly 252).
+    pub fn solid_dot(&self, n: usize, x: i32, y: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32, by: &crate::field::Slide) -> bool {
+        let (x, y) = (x + by.at.0.floor() as i32, y - by.at.1.floor() as i32);
+        let x = if by.v.0 != 0.0 { x.rem_euclid(self.w * 16) } else { x };
+        let y = if by.v.1 != 0.0 { y.rem_euclid(self.h * 16) } else { y };
+        let (tx, ty) = (x.div_euclid(16), y.div_euclid(16));
+        let Some(i) = self.idx(tx, ty) else { return false };
+        let Some(&t) = self.layers[n].get(i) else { return false };
+        if self.opened(t, i) {
+            return false;
+        }
+        let Some(t) = self.shown(t, ms, tx, ty, open) else { return false };
+        match self.cover.get(t as usize) {
+            Some(Cover::Solid) => true,
+            Some(Cover::Mixed) => {
+                let (sx, sy) = self.tile_at(t);
+                self.sheet.px[((sy + y.rem_euclid(16)) * self.sheet.w + sx + x.rem_euclid(16)) as usize] >> 24 == 255
+            }
+            _ => false,
+        }
+    }
     /// The hidden passage a place is in (0 none).
     pub fn passage_at(&self, x: i32, y: i32) -> u16 {
         self.idx(x, y).and_then(|i| self.passage.get(i)).copied().unwrap_or(0)
@@ -560,14 +757,19 @@ impl Map {
         w.get(i).copied().unwrap_or(1)
     }
     pub fn wall(&self, x: i32, y: i32, layer: u8) -> bool {
-        self.wall_kind(x, y, layer) == 1
+        matches!(self.wall_kind(x, y, layer), 1 | 8..=11)
+    }
+    /// Whether a step runs onto slanting stairs, and which way they lead.
+    pub fn stairs(&self, x: i32, y: i32, dir: usize, layer: u8) -> Option<(usize, usize)> {
+        use crate::field::{DX, DY};
+        stair(self.wall_kind(x + DX[dir], y + DY[dir], layer), dir)
     }
     /// Whether a step in a direction runs into a wall or a closed edge.
     pub fn step_blocked(&self, x: i32, y: i32, dir: usize, layer: u8) -> bool {
         use crate::field::{DX, DY};
         let to = self.wall_kind(x + DX[dir], y + DY[dir], layer);
         let from = self.wall_kind(x, y, layer);
-        edge(to, (dir + 2) % 4) || (from != 1 && edge(from, dir))
+        edge(to, (dir + 2) % 4) || (!matches!(from, 1 | 8..=11) && edge(from, dir))
     }
     pub fn hurts(&self, x: i32, y: i32) -> bool {
         self.idx(x, y).and_then(|i| self.damage.get(i)).is_some_and(|&v| v != 0)
@@ -577,47 +779,82 @@ impl Map {
         self.blocked_for.get(ride as usize - 1).and_then(|l| l.get(i)).copied().unwrap_or(0) != 0
     }
 
-    /// `shift` is how far a scene has slid the picture (FFVI's layer
-    /// scrolls); None leaves it out.
-    pub fn draw_far(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool, shift: Option<(f32, f32)>) {
+    /// `shift` is how far a scene has slid the pictures (FFVI's layer
+    /// scrolls).
+    pub fn draw_far(&self, dst: &mut Img, camx: i32, camy: i32, time: f32, rough: bool, shift: (f32, f32), show: &dyn Fn(&Pane) -> bool) {
         dst.clear(self.backdrop.load(std::sync::atomic::Ordering::Relaxed));
-        if let (Some(shift), Some(f)) = (shift, &self.far) {
-            let (iw, ih) = (f.img.w, f.img.h);
-            if f.follow == (0.0, 0.0) && f.speed == (0.0, 0.0) && shift == (0.0, 0.0) {
-                // A painted view that stays put: keep it centred.
-                dst.blit(&f.img, (dst.w - iw) / 2, (dst.h - ih) / 2);
-            } else {
-                // Measured in FFVI's opening (maps 609 and 178): with the
-                // view's corner at (x, y) on the map, the picture's corner is
-                // at -(s·(x - offset x)) across and offset y - s·y down.  The
-                // original's view is 320 by 180; ours is taller, so the same
-                // picture shows at the middle of the screen.
-                let lift = (dst.h - 180) as f32 / 2.0;
-                let x0 = camx as f32 + (dst.w - 320) as f32 / 2.0;
-                let y0 = camy as f32 + lift;
-                let ox = (f.follow.0 * (x0 - f.at.0) - (dst.w - 320) as f32 / 2.0 - time * f.speed.0 - shift.0) as i32;
-                let oy = (f.follow.1 * y0 - f.at.1 - lift - time * f.speed.1 - shift.1) as i32;
-                let mut y = if f.tall { -oy.rem_euclid(ih) } else { -oy };
-                while y < dst.h {
-                    let mut x = -ox.rem_euclid(iw);
-                    while x < dst.w {
-                        dst.blit(&f.img, x, y);
-                        x += iw;
-                    }
-                    if !f.tall {
-                        break;
-                    }
-                    y += ih;
-                }
-            }
+        for p in self.far.iter().filter(|p| show(p)) {
+            self.draw_pane(dst, p, camx, camy, time, shift, None, None);
         }
-        if let (1, Some(sea)) = (self.id, &self.sea) {
+        if let Some(sea) = &self.sea {
             let covered = |x: i32, y: i32| {
                 let Some(i) = self.idx(x, y) else { return false };
                 // Changing tiles may leave gaps later, so they don't count.
                 self.layers[..2].iter().any(|l| l[i].checked_sub(1).is_some_and(|t| self.cover.get(t as usize) == Some(&Cover::Solid) && !self.anims.contains_key(&t)))
             };
             sea.draw(dst, camx, camy, time, rough, &covered);
+        }
+    }
+    /// Lays a picture under or over the map. The original's view is 320 by
+    /// 180; its corner on the map's own part times `follow` is the picture's
+    /// place there, and the picture moves right and up by its speeds in dots a
+    /// second (measured in FFVI, maps 609, 178, 66 and 334). Our view is
+    /// taller: the same picture shows in its middle. `hole` is where the
+    /// party stands on the screen and how wide its mask is opened.
+    pub fn draw_pane(&self, dst: &mut Img, p: &Pane, camx: i32, camy: i32, time: f32, shift: (f32, f32), hole: Option<((f32, f32), f32)>, film: Option<&Img>) {
+        if p.film > 0 && film.is_none() {
+            return;
+        }
+        let (sx, sy) = ((dst.w - 320) as f32 / 2.0, (dst.h - 180) as f32 / 2.0);
+        let (x0, y0) = ((camx - self.range.0 * 16) as f32 + sx, (camy - self.range.1 * 16) as f32 + sy);
+        // Filmed mist doesn't slide in a room smaller than the view.
+        let (x0, y0) = if p.film > 0 { (x0.max(0.0), y0.max(0.0)) } else { (x0, y0) };
+        let hang = |k: i32, view: i32, size: i32| k as f32 / 2.0 * (view - size) as f32;
+        let own = |follow: f32, at: f32| if follow == 0.0 { at } else { follow * at };
+        let ox = p.follow.0 * x0 - own(p.follow.0, p.at.0) - if p.follow.0 == 0.0 { hang(p.pivot % 3, 320, p.size.0) } else { 0.0 } - sx - time * p.speed.0 - shift.0;
+        let oy = p.follow.1 * y0 - p.at.1 - if p.follow.1 == 0.0 { hang(p.pivot / 3, 180, p.size.1) } else { 0.0 } - sy + time * p.speed.1 - shift.1;
+        let (ox, mut oy) = (ox.floor() as i32, oy.floor() as i32);
+        let near = self.near.iter().any(|n| std::ptr::eq(n, p));
+        // A picture behind the map that is tall enough covers our taller view.
+        if !near && !p.round() && p.size.1 >= dst.h {
+            oy = oy.clamp(0, p.size.1 - dst.h);
+        }
+        let cols: Vec<i32> = (0..dst.w).map(|x| p.column(x + ox)).collect();
+        for y in 0..dst.h {
+            let r = p.row(y + oy, near);
+            if r < 0 {
+                continue;
+            }
+            let row = &film.unwrap_or(&p.img).px[(r * p.img.w) as usize..((r + 1) * p.img.w) as usize];
+            let line = &mut dst.px[(y * dst.w) as usize..((y + 1) * dst.w) as usize];
+            for (x, (d, &u)) in line.iter_mut().zip(&cols).enumerate() {
+                if u < 0 {
+                    continue;
+                }
+                let c = row[u as usize];
+                if p.film > 0 {
+                    crate::fx_paint::put_sheet(d, c);
+                    continue;
+                }
+                let mut a = c >> 24;
+                if a == 0 {
+                    continue;
+                }
+                let k = match (&p.mask, hole) {
+                    (Some(m), Some((at, wide))) if wide > 0.0 => {
+                        let f = |v: f32, at: f32, n: i32| (((v + 0.5 - at) / wide + n as f32 / 2.0) as i32).clamp(0, n - 1);
+                        m.px[(f(y as f32, at.1, m.h) * m.w + f(x as f32, at.0, m.w)) as usize] >> 24
+                    }
+                    _ => 255,
+                };
+                *d = if p.dark {
+                    let f = |s: u32| ((*d >> s & 255) * (255 * 255 - k * (255 - (c >> s & 255))) / (255 * 255)) << s;
+                    0xff000000 | f(16) | f(8) | f(0)
+                } else {
+                    a = a * k / 255;
+                    if a == 255 { c } else { crate::gfx::mix(*d, c, a + (a >> 7)) | 0xff000000 }
+                };
+            }
         }
     }
     /// Draws one tile layer.  `open` tells which doors, chests and changing
@@ -629,6 +866,22 @@ impl Map {
         }
         if n < 3 && !self.water[n].is_empty() {
             self.draw_water(dst, n, camx, camy, ms, open);
+        }
+    }
+    /// A layer that a scene slides: off its place, and round and round while
+    /// it moves by itself.
+    #[allow(clippy::too_many_arguments)]
+    pub fn draw_slid(&self, dst: &mut Img, n: usize, camx: i32, camy: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32, by: &crate::field::Slide) {
+        let (x, y) = (camx + by.at.0.floor() as i32, camy - by.at.1.floor() as i32);
+        if by.v == (0.0, 0.0) || self.wrap {
+            return self.draw_layer(dst, n, x, y, ms, open);
+        }
+        let (w, h) = (self.w * 16, self.h * 16);
+        let (x, y) = (if by.v.0 != 0.0 { x.rem_euclid(w) } else { x }, if by.v.1 != 0.0 { y.rem_euclid(h) } else { y });
+        for ky in 0..=if by.v.1 != 0.0 { (dst.h - 1) / h + 1 } else { 0 } {
+            for kx in 0..=if by.v.0 != 0.0 { (dst.w - 1) / w + 1 } else { 0 } {
+                self.draw_layer(dst, n, x - kx * w, y - ky * h, ms, open);
+            }
         }
     }
     /// Just the tiles of a layer that cover hidden passages: shut ones stay
@@ -655,11 +908,25 @@ impl Map {
             return Some(a.frames[usize::from(p != 0 && p == self.reveal.load(std::sync::atomic::Ordering::Relaxed))].0);
         }
         let since = open(tx, ty);
-        if a.frames[0].1 <= 1 {
+        if a.frames[0].1 <= 1 && since > HELD {
             return Some(a.frames[usize::from(since > 0)].0);
         }
+        if since <= HELD {
+            // On the border of two pictures the earlier one shows
+            // (`MapTileUVData.GetCurrentTileId`).
+            let at = (HELD - since) as u64 * a.total as u64;
+            let mut end = 0;
+            let f = a.frames.iter().find(|f| {
+                end += f.1 as u64 * 1_000_000;
+                at <= end
+            });
+            return f.or(a.frames.last()).map(|f| f.0);
+        }
         // Ground tied to an event changes once and stays; the rest loops.
-        let mut k = if since >= 0 { (since as u32).min(a.total - 1) } else { ms % a.total };
+        let mut k = match since {
+            0.. => (since as u32).min(a.total - 1),
+            _ => ms % a.total,
+        };
         for f in &a.frames {
             if k < f.1 {
                 return Some(f.0);
@@ -705,9 +972,37 @@ impl Map {
     }
     /// Towns and caves mark their water with tiles of their own, which lie over
     /// the ground of the same layer.
+    /// The water settings as the map has them, for layer `n`.
+    pub fn look(&self, n: usize) -> Option<Look> {
+        self.looks.as_ref().map(|l| l[usize::from(n > 0)].clone())
+    }
+    /// Sets the water of a layer; none puts the map's own back.
+    pub fn tune_water(&self, n: usize, look: Option<Look>, up: i32) {
+        self.tuned.write().unwrap()[n] = (look, up);
+    }
     fn draw_water(&self, dst: &mut Img, n: usize, camx: i32, camy: i32, ms: u32, open: &dyn Fn(i32, i32) -> i32) {
         let (Some(pool), Some(looks)) = (&self.pool, &self.looks) else { return };
+        let (own, up) = self.tuned.read().unwrap()[n].clone();
+        let look = own.unwrap_or_else(|| looks[usize::from(n > 0)].clone());
         let mut wet = Vec::new();
+        // Water moved up or down lies over other ground than its own.
+        if up != 0 {
+            let mut masks = Vec::new();
+            for ty in (camy + up).div_euclid(16)..=(camy + up + dst.h - 1).div_euclid(16) {
+                for tx in camx.div_euclid(16)..=(camx + dst.w - 1).div_euclid(16) {
+                    let Some(m) = self.idx(tx, ty).and_then(|i| self.water[n][i].checked_sub(1)) else { continue };
+                    masks.push((tx * 16 - camx, ty * 16 - camy - up, self.tile_at(m)));
+                }
+            }
+            for ty in camy.div_euclid(16)..=(camy + dst.h - 1).div_euclid(16) {
+                for tx in camx.div_euclid(16)..=(camx + dst.w - 1).div_euclid(16) {
+                    let Some(g) = self.idx(tx, ty).and_then(|i| self.shown(self.layers[n][i], ms, tx, ty, open)) else { continue };
+                    wet.push(Wet { x: tx * 16 - camx, y: ty * 16 - camy, mask: (0, 0), ground: self.tile_at(g) });
+                }
+            }
+            pool.draw(dst, &self.sheet, &look, &wet, Some(&masks), (camx, camy), ms as f32 / 1000.0);
+            return;
+        }
         for ty in camy.div_euclid(16)..=(camy + dst.h - 1).div_euclid(16) {
             for tx in camx.div_euclid(16)..=(camx + dst.w - 1).div_euclid(16) {
                 let Some(i) = self.idx(tx, ty) else { continue };
@@ -717,7 +1012,7 @@ impl Map {
             }
         }
         if !wet.is_empty() {
-            pool.draw(dst, &self.sheet, &looks[usize::from(n > 0)], &wet, (camx, camy), ms as f32 / 1000.0);
+            pool.draw(dst, &self.sheet, &look, &wet, None, (camx, camy), ms as f32 / 1000.0);
         }
     }
     /// The tiles one place of the map shows, top layer first (the view from
@@ -793,11 +1088,16 @@ pub const FOREST_BODY: f32 = 0.375;
 /// How solid that lower part stays there.
 pub const FOREST_ALPHA: f32 = 0.5625;
 
+/// Rows of a picture that high whose middle lies within its lower share: the
+/// original draws them apart from the rest ("body" and "head").
+pub fn body_rows(h: i32) -> i32 {
+    ((FOREST_BODY * h as f32 - 0.5).ceil().max(0.0) as i32).min(h)
+}
+
 /// A figure standing in the trees: its feet and legs show faintly through them.
 pub fn draw_frame_in_trees(dst: &mut Img, s: &Sheet, f: &Frame, x: f32, y: f32, o: Opt) {
     let (rx, ry, w, h) = f.rect;
-    // Rows whose middle lies within the lower share of the picture.
-    let low = ((FOREST_BODY * h as f32 - 0.5).ceil().max(0.0) as i32).min(h);
+    let low = body_rows(h);
     let px = (x + f.ox).round() as i32 + (16 - w) / 2;
     let py = (y - f.oy).round() as i32 + 16 - h;
     let alpha = (o.alpha as f32 * f.alpha) as u32;
@@ -805,4 +1105,19 @@ pub fn draw_frame_in_trees(dst: &mut Img, s: &Sheet, f: &Frame, x: f32, y: f32, 
     dst.part(&s.img, rx, ry, w, h - low, px, py, Opt { flip, alpha, ..o });
     let faint = (alpha as f32 * FOREST_ALPHA) as u32;
     dst.part(&s.img, rx, ry + h - low, w, low, px, py + h - low, Opt { flip, alpha: faint, ..o });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{edge, stair};
+    /// Measured in FFVI's original: each stair tile turns two of the four
+    /// steps onto the stairs, and is a wall to the other two.
+    #[test]
+    fn stairs_turn_the_step() {
+        let ways: Vec<_> = (8..=11).map(|w| [0, 1, 2, 3].map(|d| stair(w, d))).collect();
+        let (ur, dl, dr, ul) = (Some((1, 0)), Some((3, 2)), Some((1, 2)), Some((3, 0)));
+        assert_eq!(ways, [[None, ur, dl, None], [None, None, dr, ul], [ur, None, None, dl], [ul, dr, None, None]]);
+        assert!((8..=11).all(|w| (0..4).all(|d| edge(w, d))));
+        assert!((0..8).all(|w| (0..4).all(|d| stair(w, d).is_none())));
+    }
 }

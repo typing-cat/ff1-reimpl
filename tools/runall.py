@@ -5,6 +5,7 @@ what goes wrong (steps 1 and 2 of docs/GUIDE.md).
   python3 -I tools/runall.py GAME scripts [NAME ...]   every scene script to its end
   python3 -I tools/runall.py GAME maps [ID ...]        every map: loads, shows something, hero not in a wall of black
   python3 -I tools/runall.py GAME battles [ID ...]     every formation: opens, nobody off the screen or on top of another
+  python3 -I tools/runall.py GAME fights [ID ...]      every formation fought by itself to its end (the party can't fall)
 
 Options: --part K/N does one part of N (run parts side by side), --secs S stops
 after S seconds and says how far it got (default 55). Without a story behind
@@ -47,7 +48,7 @@ def problems(lines):
             yield re.sub(r"^.*(not handled:|TIMED OUT|panicked|no end)", r"\1", l).strip()
 
 
-def run(n, items, orders, end, secs):
+def run(n, items, orders, end, secs, start=START):
     """Plays items one after another; when one brings the program down, the
     rest go on in a new one. Yields (item, output lines, finished)."""
     items = list(items)
@@ -58,7 +59,7 @@ def run(n, items, orders, end, secs):
         left = end - time.time()
         if left < 3:
             return
-        code, out = tour(n, todo + ["say ITEM -"], START, timeout=min(secs * len(items) + 5, left), env={"FF1_TRACE": "1"})
+        code, out = tour(n, todo + ["say ITEM -"], start, timeout=min(secs * len(items) + 5, left), env={"FF1_TRACE": "1"})
         got = split(out)
         ended = "-" in got
         got.pop("-", None)
@@ -67,6 +68,8 @@ def run(n, items, orders, end, secs):
             yield i, got[i], True
         if ended:
             return
+        if not names and "panicked" not in out:
+            return              # the time was up while the program started
         if not names:
             yield items[0], ["panicked before it began: " + out[-200:]], True
             items = items[1:]
@@ -74,7 +77,7 @@ def run(n, items, orders, end, secs):
         last = names[-1]
         if end - time.time() < 3 and code == -1:
             return                                # out of time, not its fault
-        why = [l for l in got[last] if "panicked" in l] or ["no end: ran out of time" if code == -1 else f"panicked (code {code})"]
+        why = [l for l in got[last] if "panicked" in l] or ["no end: ran out of time" if code == -1 else "ended at the title screen (a lost fight, or the ending)" if code == 0 else f"panicked (code {code})"]
         yield last, got[last] + why, True
         items = items[items.index(last) + 1:]
 
@@ -119,7 +122,7 @@ def main():
             i = args.index(k)
             opt[k] = args[i + 1]
             del args[i:i + 2]
-    if len(args) < 2 or args[1] not in ("scripts", "maps", "battles"):
+    if len(args) < 2 or args[1] not in ("scripts", "maps", "battles", "fights"):
         sys.exit(__doc__)
     n, kind, only = int(args[0]), args[1], args[2:]
     secs = float(opt.get("--secs", 55))
@@ -129,13 +132,23 @@ def main():
         # sc_b_ belong to fights and run with them
         items = sorted({b for b, _ in scripts(n) if not b.startswith("sc_b_")})
         def orders(i):
-            return ["strong", "frail", f"script {i}", "wait 2", "until walk 3600"]
-        each = 6
+            # fights that belong to a scene are fought by themselves
+            return ["strong", "undying", "auto 1", "frail", f"script {i}", "wait 2", "until walk 12000"]
+        each = 12
     elif kind == "maps":
         items = [r["id"] for r in table(n, "map") if r["map_name"] not in ("", "None")]
         def orders(i):
             return [f"goto {i} 1", "wait 2", "until walk 3600", "wait 40", f"shot {tmp.name}/{i}.png", "where"]
         each = 5
+    elif kind == "fights":
+        items = [r["id"] for r in table(n, "monster_party")]
+        four = ["party 1:40 5:40 6:40 3:40"] if n == 6 else []
+        def orders(i):
+            # twenty seconds as it comes, then the foes are nearly done for,
+            # and the ones no blow finds fall by themselves; FFVI's last
+            # battle (472) has four rounds
+            return ["strong", "until walk 1200", *four, "strong", "undying", "auto 1", f"battle {i}", "await battle 600", "wait 1200", "foehp 1", "wait 2400", "fell 0", "wait 1500", "fell 0", *(["wait 2400", "fell 0"] * 2 if (n, i) == (6, "472") else []), "until walk 9000", "where"]
+        each = 40
     else:
         items = [r["id"] for r in table(n, "monster_party")]
         def orders(i):
@@ -149,12 +162,14 @@ def main():
         items, tag = items[k - 1::m], f"-{k}"
     end = time.time() + secs
     # a formation is one short run of its own: a fight has no way out but its end
-    size = 1 if kind == "battles" else 6
+    size = 1 if kind in ("battles", "fights") else 6
     chunks = [items[i:i + size] for i in range(0, len(items), size)]
     done, found, count = set(), defaultdict(list), Counter()
 
     def work(chunk):
-        return list(run(n, chunk, orders, end, each))
+        # FFVI's fights from a town: its world map is slow to draw, and a long
+        # wait there looked like a fight without an end
+        return list(run(n, chunk, orders, end, each, "21:1" if n == 6 and kind in ("fights", "scripts") else START))
     with ThreadPoolExecutor(WORKERS) as ex:
         for res in ex.map(work, chunks):
             for i, lines, _ in res:

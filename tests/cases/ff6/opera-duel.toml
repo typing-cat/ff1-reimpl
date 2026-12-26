@@ -1,0 +1,47 @@
+system = "scene scripts"
+about  = "The opera, third act: the duel, sung"
+at     = [21, 1]
+party  = "7:20 2:20"
+checks = []
+open   = ["picture"]
+steps  = """
+goto 576 1
+wait 2
+script sc_e_0330_1
+wait 2.00
+shot t002
+wait 5.00
+shot t007
+wait 5.00
+shot t012
+wait 5.00
+shot t017
+wait 5.00
+shot t022
+wait 5.00
+shot t027
+wait 5.00
+shot t032
+wait 5.00
+shot t037
+wait 5.00
+shot t042
+wait 5.00
+shot t047
+wait 5.00
+shot t052
+wait 5.00
+shot t057
+wait 5.00
+shot t062
+wait 5.00
+shot t067
+wait 5.00
+shot t072
+wait 5.00
+shot t077
+wait 5.00
+shot t082
+wait 5.00
+shot t087
+"""

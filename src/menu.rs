@@ -122,8 +122,9 @@ impl Game {
     /// party or waiting (not those who have gone their own way) is listed;
     /// OK takes or puts back a hero, up to four, and Menu is done once
     /// someone is chosen.  The chosen walk on in the order they were taken.
-    pub fn party_select(&mut self) {
-        self.party_select_in("MSG_SYSTEM_326", &[]);
+    /// `fixed` are in it whatever the player does (Celes and Locke for the opera).
+    pub fn party_select(&mut self, fixed: &[i32]) {
+        self.party_select_in("MSG_SYSTEM_326", &[], fixed, 0);
     }
     /// FFVI's two and three parties ("Please form two parties."): each is
     /// chosen in turn from those not yet in one, and kept in its slot; the
@@ -133,8 +134,8 @@ impl Game {
         let key = format!("MSG_SYSTEM_{}", 325 + n.clamp(1, 3));
         let mut slots: Vec<(Vec<i32>, Option<crate::rules::Place>)> = Vec::new();
         let mut taken: Vec<i32> = Vec::new();
-        for _ in 0..n {
-            self.party_select_in(&key, &taken);
+        for k in 0..n {
+            self.party_select_in(&key, &taken, &[], n - 1 - k);
             let cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
             taken.extend(&cids);
             slots.push((cids, None));
@@ -145,7 +146,8 @@ impl Game {
         let (s, d) = (&mut self.s, &self.d);
         s.take_party(d, &first);
     }
-    fn party_select_in(&mut self, key: &str, taken: &[i32]) {
+    /// `later`: parties still to be formed after this one; someone stays for each.
+    fn party_select_in(&mut self, key: &str, taken: &[i32], fixed: &[i32], later: usize) {
         let keep = self.screen;
         self.screen = "formation";
         let mut away = self.s.away.clone();
@@ -160,7 +162,8 @@ impl Game {
             self.screen = keep;
             return;
         }
-        let mut chosen: Vec<usize> = Vec::new();
+        let mut chosen: Vec<usize> = fixed.iter().filter_map(|f| here.iter().position(|c| c.cid == *f)).collect();
+        let kept = chosen.len();
         let mut sel = 0usize;
         let title = crate::data::strip(self.d.msg(key));
         loop {
@@ -206,14 +209,16 @@ impl Game {
             }
             if self.hit(pad::OK) {
                 if let Some(p) = chosen.iter().position(|&j| j == sel) {
-                    chosen.remove(p);
+                    if p >= kept {
+                        chosen.remove(p);
+                    }
                     self.back_sound();
-                } else if chosen.len() < 4 {
+                } else if chosen.len() < 4 && chosen.len() + 1 + later <= here.len() {
                     chosen.push(sel);
                     self.ok_sound();
                 }
             }
-            if self.hit(pad::BACK) && !chosen.is_empty() {
+            if self.hit(pad::BACK) && chosen.len() > kept {
                 chosen.pop();
                 self.back_sound();
             }
@@ -667,9 +672,21 @@ impl Game {
                 return None;
             }
             let f = self.d.functions(fg);
+            // Things that play a script of their own (FFVI's Rename Card).
+            if let Some(f) = f.first().filter(|f| f[0] == 76) {
+                let name = self.d.s("script", f[1], "script_name").to_string();
+                if name == "sc_rnc" {
+                    if self.rename_someone() {
+                        self.s.take(c, 1);
+                    }
+                    return None;
+                }
+                let map = self.s.at.map;
+                return Some(self.run_script(&name, map));
+            }
             if f.first().is_some_and(|f| f[0] == 28) {
                 // Tents and the like: only where saving is allowed.
-                let ok = self.s.at.map == 1 || self.d.i("map", self.s.at.map, "save_availability") != 0;
+                let ok = self.d.is_world(self.s.at.map) || self.d.i("map", self.s.at.map, "save_availability") != 0;
                 if !ok || self.s.ride != 1 {
                     self.no_sound();
                     return None;
@@ -848,7 +865,7 @@ impl Game {
             let f = self.d.functions(fg);
             if let Some(f) = f.first().filter(|f| f[0] == 28) {
                 // Teleport and Exit, inside dungeons only.
-                let inside = self.s.at.map != 1 && !self.s.telepo.is_empty();
+                let inside = !self.d.is_world(self.s.at.map) && !self.s.telepo.is_empty();
                 if !inside {
                     self.no_sound();
                     continue;
@@ -1509,6 +1526,8 @@ impl Game {
             let on = |g: &Game, b: bool| cf(g, if b { 43 } else { 44 });
             let boost = |g: &Game, k: i32| cs(g, 10 + k.clamp(0, 4));
             let speed = format!("{} Speed", self.t(379));
+            // FFV and FFVI set their gauges, and whether time waits.
+            let gauges = matches!(self.d.game, 5 | 6);
             // Name, value, slider position, what it does.
             let mut rows: Vec<(String, String, Option<i32>, String)> = vec![
                 (cf(self, 14), o.bgm.to_string(), Some(o.bgm), cf(self, 101)),
@@ -1519,8 +1538,16 @@ impl Game {
                 (cs(self, 8), boost(self, o.exp), None, cs(self, 16)),
                 (cs(self, 9), boost(self, o.gil), None, cs(self, 17)),
                 (cf(self, 115).split(" On").next().unwrap_or("").to_string(), on(self, o.minimap), None, String::new()),
-                (speed, cf(self, [49, 50, 51][o.battle_speed.clamp(0, 2) as usize]), None, String::new()),
+                if gauges {
+                    (cf(self, 136), cf(self, 48 + o.atb_speed.clamp(0, 4)), None, String::new())
+                } else {
+                    (speed, cf(self, [49, 50, 51][o.battle_speed.clamp(0, 2) as usize]), None, String::new())
+                },
             ];
+            if gauges {
+                let active = o.atb_active;
+                rows.push((cf(self, 135), cf(self, if active { 139 } else { 138 }), None, format!("{} {}", cf(self, 140), cf(self, if active { 142 } else { 141 }))));
+            }
             let disp = self.p.display;
             let shape = ["4:3", "3:2", "16:9"][(disp.size as usize).min(2)];
             let size = format!("{}x480", disp.width());
@@ -1567,7 +1594,13 @@ impl Game {
                 sel = (sel + 1) % n;
                 self.move_sound();
             }
-            if sel == 11 {
+            // The rows by number: 12 is the battle mode only FFV and FFVI have.
+            let row = match sel {
+                9 if gauges => 12,
+                k if gauges && k > 9 => k - 1,
+                k => k,
+            };
+            if row == 11 {
                 if self.hit(pad::OK) {
                     self.ok_sound();
                     if self.ask_title() {
@@ -1579,9 +1612,9 @@ impl Game {
                 let step = if nav & pad::RIGHT != 0 { 1 } else if nav & pad::LEFT != 0 { -1 } else { 0 };
                 if step != 0 || self.hit(pad::OK) && sel > 1 {
                     let step = if step == 0 { 1 } else { step };
-                    if sel >= 9 {
+                    if matches!(row, 9 | 10) {
                         let mut d = self.p.display;
-                        if sel == 9 {
+                        if row == 9 {
                             d.size = (d.size as i32 + step).rem_euclid(3) as u8;
                         } else {
                             d.window = (d.window as i32 + step).rem_euclid(3) as u8;
@@ -1591,7 +1624,8 @@ impl Game {
                         continue;
                     }
                     let o = &mut self.settings;
-                    match sel {
+                    match row {
+                        12 => o.atb_active = !o.atb_active,
                         0 => o.bgm = (o.bgm + step).clamp(0, 10),
                         1 => o.se = (o.se + step).clamp(0, 10),
                         2 => o.run = !o.run,
@@ -1600,6 +1634,7 @@ impl Game {
                         5 => o.exp = (o.exp + step).rem_euclid(5),
                         6 => o.gil = (o.gil + step).rem_euclid(5),
                         7 => o.minimap = !o.minimap,
+                        _ if gauges => o.atb_speed = (o.atb_speed + step).rem_euclid(5),
                         _ => o.battle_speed = (o.battle_speed + step).rem_euclid(3),
                     }
                     self.volumes();
@@ -1725,7 +1760,7 @@ impl Game {
     pub fn world_view(&mut self) {
         let Some(m) = self.f.map.clone() else { return };
         self.screen = "worldmap";
-        if m.id != 1 {
+        if !m.world {
             return self.paper_view(&m);
         }
         // A picture drawn from the map's own ground types, one dot per tile.

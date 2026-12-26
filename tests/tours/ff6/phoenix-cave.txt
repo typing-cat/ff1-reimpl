@@ -1,0 +1,23 @@
+# The Phoenix Cave from the airship to the Phoenix, both parties (World of Ruin).
+upto 398
+party 7:60 6:60 5:60 11:60
+join 1
+join 2
+join 3
+join 4
+join 5
+join 6
+join 7
+join 8
+join 9
+join 10
+join 11
+join 12
+join 13
+join 14
+setflag 6 136 1
+goto 2 1
+wait 20
+script sc_e_0792
+wait 100
+via Exit(498, 1) / Event(822) / Swap / Exit(498, 1) / Event(823) / Swap / Event(824) / Event(824) / Swap / Event(825) / Event(825) / Swap / Exit(499, 1) / Exit(499, 1) / Event(839) / Swap / Exit(499, 2) / Exit(499, 2) / Act(65) / Act(63) / Event(844) / Swap / Exit(498, 5) / Exit(499, 5) / Event(845) / Swap / Exit(498, 7) / Event(826) / Swap / Exit(498, 6) / Exit(499, 7) / Act(23) / Act(25) / Act(27) / Act(31) / Exit(498, 9) / Act(56) / Swap / Event(828) / Event(828) / Swap / Event(1108) / Event(829) / Swap / Event(826) / Exit(499, 9) / Exit(498, 11) / Act(43) / Event(832) / Swap / Event(833) / Event(833) / Exit(499, 11) / Event(856)

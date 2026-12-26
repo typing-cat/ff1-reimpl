@@ -343,7 +343,7 @@ impl Game {
 
     // ---- the left column of the menu ------------------------------------
     pub fn menu_words(&self) -> Vec<(String, bool)> {
-        let can_save = self.d.i("map", self.s.at.map, "save_availability") != 0 || self.s.at.map == 1;
+        let can_save = self.d.i("map", self.s.at.map, "save_availability") != 0 || self.d.is_world(self.s.at.map);
         let w = |n: i32| crate::data::strip(self.d.msg(&format!("MSG_SYSTEM_{n:03}")));
         if self.d.game == 2 {
             // FFII's own list, with Key Terms after Formation (greyed while

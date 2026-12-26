@@ -177,9 +177,22 @@ unless a rule here says otherwise.
 - The same log shows the original walking 16 dots in 6 frames at 30 frames a
   second (80 dots a second, as the code says); the rebuild keeps the owner's
   60.
-- Townspeople who stroll take a tile in about 0.27 s (one dot a frame), with
-  the same two pictures per step, and stand still between strolls. People who
-  stay put step in place, 0.2 s a picture.
+- People who walk by themselves (`move_type` 2 stroll, 3 follow a drawn line)
+  take a tile in the seconds of their speed number: 1 0.24, 2 0.48, 4 0.96,
+  8 1.92, 15 0.096, 26 0.08 (`PropertyNpc.ConvertPropertyToData`; 2 measured
+  in FFVI's Jidoor). After each step they pause by `move_interval_id`: none,
+  3.15, 1.575, 6.3, 9.45, 0.1 or 0.2 s, times 0.8 to 1.2 drawn anew each time
+  (Jidoor: 1.26 to 1.89 s for number 2). Someone with no way to go tries again
+  at once.
+- Type 1 stays put. Outside FFVI those with type 1 or `idling` set step in
+  place, 0.2 s a picture.
+- A glide (`Lerp`) can hop: 4 h (t - t²) dots up, h its second number, t from
+  0 to 1 over its time; the shadow (`shadow_mo`) stays on the ground and shows
+  only then. Its third number less 1 is the layer it ends on: someone going up
+  changes layer at once, someone going down on arrival (case `jump-rocks`).
+- The lights in FFVI's mine: OK counts when the red one is on the tile ahead,
+  within 8 dots along its way (`Current.CheckShineRoute`); else fight 380 or
+  381. Nobody can walk while flag 3:47 is set.
 - Two directions together walk diagonally, one tile each way (0x180963560),
   and the party faces left or right (0x180e89da0). The original takes √2 times
   as long for it (0x180e88610); here it takes as long as a straight step, to
@@ -377,8 +390,16 @@ All pictures and settings here are the original's; `src/water.rs` and
 - The stormy sea of the opening has its own settings ("荒れた海").
 - Water and lava in towns and caves: the ground below is bent by up to about two
   dots, tinted, mirrors the sky and glints. Every map brings its own settings
-  (`WaterGroup` in `tilemap.json`); missing ones use the shader's defaults.
-- Falling water of that shader is left out, as no map of the game uses it.
+  (`WaterGroup` in `tilemap.json`); missing ones use the defaults of
+  the original's `MapWaterLayerProperty`.
+- III, V and VI have a later water shader: the ground under water first keeps
+  only part of its colour and light (`base_color_saturation`, `_brightness`;
+  0.78 and 0.45 unless set, 1 and 1 in V), and `_WaterColor`'s alpha is how
+  much of all the water shows. I, II and IV have no such step.
+- The water tiles are signs, not pictures: alpha says water, blue how open to
+  the sky, green that it falls (the ground trembles within its tile, streaks
+  run down), red that there is none after all (cases `jump-rocks`,
+  `waterfall`).
 - Fountains, torches, the world map's waterfall, crystals and the lights of the
   story are the game's `ef_ff1_*` effects, placed by the maps
   (`mapobject.csv`). `play_on_awake` starts them by themselves, `screen` puts
@@ -730,11 +751,10 @@ start-at offset (r[1], 72.8 s in the advertising demo).
 
 ## FFVI's active-time battle, commands and Steal (2026-12-24)
 
-- **Gauges.** Each hero fills at (speed + 20)/411 of a gauge per second, × 1, 1.5 or 2 by battle speed. This was measured on the original: Locke, speed 40, refills in about 6.85 s after his action ends. Monsters fill the same way.
-- **Wait mode.** Time stops in submenus and target choice, and flows on the main command list.
-- **Start.** A first strike starts full, a back attack empty. Otherwise the start is random, 0–60 % (not measured).
+- **Gauges, start, conditions over time:** "Time in FFVI's fights" below. FFV still fills at (speed + 20)/411 of a gauge per second, × 1, 1.5 or 2 by battle speed; starts 0 to 60 % full.
+- **Wait mode.** Time stops in submenus and target choice, and flows on the main command list. (FFVI's is done; in FFV ours still stops it on the command list.)
 - **Gauge art.** `ui_common_atbgauge01` (frame), `02` (fill), `03` (full).
-- **End of round.** Poison and other end-of-round rules come every 6 s.
+- **End of round.** FFV: poison and other end-of-round rules come every 6 s.
 - **Commands.** Each hero's come from `character_status.command_id1-6`. `release_type` 3 means only in Magitek armor or Trance; 5 means hidden there. Unfinished commands are greyed out (issue #32).
 - **Steal.** The chance is level + 50 − the target's level, out of 100 (128 or more always works). The rare item (`steal_content_id1`) comes 1 time in 8, otherwise the common one (`id2`). A monster can be robbed once, and Mug attacks first. These are the SNES rules.
 - **Monster AI.** Each StartTable…EndTable is one turn, and the turns come in order. Conditions are taken as not met (issue #34).
@@ -754,13 +774,13 @@ See `docs/ff6/BATTLE.md`.
 ## FFVI: parties, relics, rows, openings and scenes (2026-12-24, third pass)
 
 - **Parties.** パーティ編成：２/３パーティ forms two or three parties (MSG_SYSTEM_326–328). Each slot keeps its members and where it was left. X or the scripts' ChangePartySlot and OrganizePartySlot switch between them.
-- **Relics.** There are two relic places. The amounts follow the SNES rules (estimated): Earring and Hero's Ring +25 % magic, Gigas Glove and Hero's Ring +25 % physical, Hyper Wrist vigor × 1.5, Gauntlet × 1.5, Master's Scroll four blows at half, Thief's Bracer steal × 2, Ward Bangle half the encounters, Molulu's Charm none, Tintinnabulum 1/32 max HP a step, Growth Egg × 2 experience, Dragon Horn 2–4 falls, Sprint Shoes run speed, HP/MP +50 %, MP half or 1. The auto-statuses come from `wear_condition_group_id`.
+- **Relics.** There are two relic places. The amounts follow the SNES rules (estimated): Earring and Hero's Ring +25 % magic, Gigas Glove and Hero's Ring +25 % physical, Hyper Wrist vigor × 1.5, Gauntlet × 1.5, Master's Scroll four blows at half, Thief's Bracer steal × 2, Ward Bangle half the encounters, Molulu's Charm none, Tintinnabulum 1/32 max HP a step, Growth Egg × 2 experience, Dragon Horn 2–4 falls, Sprint Shoes run speed, MP half or 1. Maximum HP rises by 1/8 (Green Beret), 1/4 (Red Cap) or 1/2 (Muscle Belt), MP likewise (Priest's Miter, Minerva Bustier, Crystal Orb): from the items' own texts; how several add up is estimated. The auto-statuses come from `wear_condition_group_id`.
 - **Rows.** The back row halves the damage of blows, given and taken, unless the weapon reaches (`weapon.back_flag`).
 - **Openings.** `monster_party.battle_pattern1-6` allow normal, back, surrounded, side and first strike; a formation that allows one always opens with it. The weights are 240/8/8/8/16 (estimated); the Alarm Earring removes back and surrounded, and the Gale Hairpin doubles first strike.
 - **Casting time.** `ability_wait` × 0.1 s (estimated).
 - **Desperation attacks.** 1 in 16 when Attacking below 1/8 HP, once a battle.
-- **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. The Slot reels turn a symbol every 0.09 s. All of these are estimated.
-- **Scenes.** Layer scroll speeds, the dizzy sway, Cid's health (a point every 2 s), the ride times and the staff roll's pace are estimated (see mechanics.json).
+- **Commands.** Control 70 % on non-bosses. Bushido climbs a level every 0.5 s. Both are estimated. Blitz, Slot, Dance: "FFVI's orders".
+- **Scenes.** The dizzy sway, the ride times and the staff roll's pace are estimated (see mechanics.json).
 
 
 
@@ -811,3 +831,557 @@ camera's height in the log differs by game; `FxQuad2` stands 2 rows above its to
 | I | (252,80) (260,104) (268,128) (276,152): 8 right and 24 down each | party 5: (83,71) (75,106) (67,141) |
 
 VI is in the code. The others still use the old rows.
+
+## Screen effects (ScreenEffect kind, 0 begin / 1 end; seconds), all games
+
+The presets are read from the running original (driver order `presets`):
+
+| Kind | Preset | In ours |
+|---|---|---|
+| 0 | `use_raster`, amplitude 0 to 0.5, time scale 0.5, distortion 3 | nothing: a third of a dot |
+| 1 | `sepia_ratio` 0 to 1 | the map toned, people in colour |
+| 2 | `use_wave`, distortion 4.2 to 0, from the cell given | not yet (II, IV and V use it) |
+| 3 | `use_raster`, amplitude 0 to 5, time scale 2, `blur_ratio` 0 to 1 | measured: rows swing 3 dots by sin(0.2333 row - 4 pi t); only green is blurred |
+
+The third and fourth numbers name a cell; only kind 2 uses it.
+
+## Split parties (FFVI)
+
+- ScenarioFlag3 45 lets the party key switch; 41 marks the two defences.
+- Foes carry `action_id` 9 and `move_type` 3: they walk the polyline (object
+  type 14) with the number `link_object_id`. Meeting a party, or the end of the
+  route, plays their script. MapLocalVariable 0 is then the party (0 to 2), or 3
+  at the end of the route: the defence is lost. Outside the two defences (Vector's soldiers)
+  they turn round at the end.
+- Pace: a step, then the pause of `move_interval_id` (3.15 s in the moogles'
+  defence, 1.575 s at Narshe). `estimated`
+- The moogles' defence begins with party 1 at (14, 15), the others at (13, 14)
+  and (15, 14) (original, 2026-12-25).
+- Trance is offered once the scene in the esper world has added state 56.
+
+## Gear that teaches (FFVI)
+
+`learning.csv` type 4: worn gear (content id) teaches a spell at `value2` points for each Magic AP, out of 100, as magicite does: Flame, Ice and Thunder Shield their second spell (5), Tortoise Shield, Saucer and Reed Cloak Imp (1), Paladin's Shield Ultima (1), Force Shield Shell (5), Cursed Ring Banish (5).
+
+## FFVI's orders
+
+Read from the original's code, 2026-12-26 (`src/six_orders.rs`).
+
+**Blitz** (`BattleInfomationController`). Pick the technique, then press its buttons, which stay on show, then OK. No time limit. A wrong button starts over; OK too early is move 255, "Incorrect blitz command input!". A diagonal takes either of its two directions. No target is asked for. Auto-battle repeats the technique without buttons.
+
+| Move | Buttons |
+|---|---|
+| 132 | ← → ← |
+| 133 | ↓ ↙ ← |
+| 134 | R L ↓ ↑ |
+| 135 | ← ↙ ↓ ↘ → |
+| 136 | R L R L ↓ ↑ |
+| 137 | ↑ ↗ → ↘ ↓ ↙ ← |
+| 138 | R L ↑ ↓ → ← |
+| 139 | ← ↖ ↑ ↗ → ↘ ↓ ↙ ← |
+
+**Slot** (`SlotInfomationData`, `BattleSlotController`). Sixteen symbols a reel, 0.071 s each, turning from the last to the first (D diamond, C chocobo, B bar, A airship, H Bahamut):
+`7CDACDBDHCDADBAH`, `7CHDACHDCABDCABD`, `7HACBDCAHDCABDCD`. A stopped reel rests on the next symbol.
+Reels 2 and 3 may help: 1 time in N they look 5 symbols ahead for the first reel's. N for reel 2 / 3: D 1/1, C 1/1, B 256/2, A 256/2, H 64/4, 7 8/32. Reel 3 only helps if 1 and 2 match; if it doesn't help and would match by itself, it slips one further.
+Wins: DDD 213, CCC 211, BBB 214, AAA 212, HHH 112, 777 216 (the foes die), 77B 215 (the party dies), anything else 210. Back only before the first stop. Auto-battle draws the win: 213 31.25 %, 210 25, 211 18.75, 212 9.375, 214 6.25, 215 6.055, 112 3.125, 216 0.195.
+
+**Dance** (`ActSelectDance`, `DanceActFunction`). `learning.csv` type 3 names the grounds (`battle_background_asset`) each dance is at home on. There, a step comes from `ability_random_group` 1–8 (37/37/19/7); elsewhere from 37–44, where every other step is 262, "Stumbled!", which ends the dance. A step that works elsewhere brings the dance's own ground (1, 4, 3, 44, 12, 36, 11, 19 for 164–171; effects 1013–1020), and it is at home from then on. Fights that began on 38, 49, 8, 42, 33, 14 or 50 keep their picture. Mog learns the dance of the ground a fight is won on, as it is at the end.
+
+**One move of a group** (`BattleFunction46`). Function 46 draws a move from `ability_random_group` number `value1`: most monsters' "one of three" (1056–1092 and others) and the slot machine's BAR (group 9, an esper). With `value3` 1 it takes a new target. Move 696 is doing nothing.
+
+**The Coliseum** (`ActSelectColosseum`). Even odds among the hero's usable commands out of 1, 7, 8, 10, 11, 12, 14–18, 21, 22, 23, 25, 30, 31, then among the techniques, tools or spells (types 1 and 2, no espers). Never 82, 138, 141, 158, 163. Nothing to use, or Mimic: a blow.
+
+## The Coliseum (FFVI)
+
+- What can be bet, whom it brings and what is won are in `src/coliseum.rs`, read
+  from the original's code (driver order `colosseum`). 105 bets have their own
+  fight; all others bring Typhon and an Elixir. The Ichigeki's prize is secret.
+- One hero of the party fights alone and chooses their own orders ("FFVI's
+  orders" above). The bet is gone whatever happens.
+- A lost fight ends the game only if the scene after it doesn't ask how it went.
+
+## The world and the airship (FFVI), measured (2026-12-25, `bird` and `birdlog`)
+
+- **Ground:** flat behind the camera's point, then strips bending down: 45 dots at 1°,
+  45 at 2°, 22.5 at 3° and 4°, 11.25 at 5° and 6°, 5.625 at 7° to 10°.
+- **Camera:** 155.885 dots from its point. On foot it looks down 70° with a 60° lens,
+  aboard 35° with a lens of 35° + 25° × height. It banks 5° in turns, 5° a second.
+- **Ship:** its ground point lies 16 dots behind the camera's; it hangs 12 + 24 × height
+  dots along the camera's up. On foot the feet stand 21.9 dots behind the point.
+- **Sky:** the cloud picture dot for dot, centred, its lower edge on the horizon. It
+  neither drifts nor turns with the ship. 7.26 rows of `skyfog` to a dot.
+- **Haze:** `fogtex` by distance along the ground, not by row: height in the picture
+  0.5 + dots ahead / 360, plus 0.0056 for each degree the lens is under 60°; on foot
+  0.3333 + dots ahead × 0.0036.
+- **Speed** of `AddAirShipMoveTask`: kind 0 goes 26.67 tiles a second at 1.0, kind 3
+  6.67. Kinds 1, 2 and 4 are `estimated` (13.33, 13.33, 6.67).
+- **By hand:** ahead 533 dots (33.3 tiles) a second, at once. Counted in frames of a
+  sixtieth: the turn builds up by 0.2° to 2° a frame, the climb by 0.005 to 0.02 of the
+  height; both fade out after (0.1° and 0.00125, read off the log). The menu button runs
+  `sc_e_BJinboard` or `sc_e_FAinboard`; the ship hangs where it was till the party is back.
+- **Landing** (`sc_e_BJlanding`): the ship sinks 0.02 a frame, then in one second the
+  view swings to 82.8° down with a lens of 60°, fading out over 0.7 s; on foot again it
+  fades in over 0.7 s with the ship coming down. Taking off runs the other way.
+- **The ruined world's haze** is `fogtex_twilight`, not its own `fogtex` (by picture).
+- **Flights to a named place** follow `src/flight_paths.rs`, made by
+  `tools/flightpaths.py` from logs of the original.
+- **The capital** (map 575): its picture scrolls from -0.1016 by -0.01373 heights a
+  second once called, for 26.4 seconds.
+
+## Scenes inside a fight (FFVI), measured (2026-12-25)
+
+From recordings of fights 392, 44 and 41 in the original, started by the driver.
+
+- `BattleCondition` is side, who, condition, 1 on or 0 off.
+- Locke's thefts (scripts `sc_b_0067`, `sc_b_0071`): the clothes come off only when the
+  Steal succeeds. The foe then has the picture and name of monster 316 ("Birthday Suit").
+  Locke changes sheet: merchant `p025` (condition 80), soldier `p021_c01` (condition 79).
+  He keeps the clothes after the fight, on the map and in the next fight, by ScenarioFlag1
+  52 and 53, until `sc_e_0077` clears them. The foe leaves with move 331, "Flee".
+- Kefka and the esper (`sc_b_0555_2`): Kefka's feet are at 252,120. The espers' fire heals him:
+  the whole amount shows in green even when little was missing.
+- An effect's Dissolve step makes its target disappear; what else it draws stays.
+- `NotTargeting` (condition 76) keeps Vargas from being picked until both bears are down (from
+  the data; `estimated` for moves that hit everyone).
+
+## The level someone joins with (FFVI), measured (2026-12-25)
+
+By calling the original's own joining functions (driver order `syscall JoinMash`) with
+parties of known levels.
+
+- New members come at the average level of everyone with us, rounded down, plus a bonus.
+  The reserve counts. Those who left, guests, moogles and ghosts don't.
+- Bonus +2: Locke, Cyan, Edgar, Sabin, Strago, Gogo, the first ghost, moogles 19, 24, 25, 28.
+  +5: Mog, Leo. -3: Banon, the second ghost, moogle 22. 0: Shadow, Celes, Relm, Setzer, Umaro
+  and the other moogles.
+- Gau +2, read from the list the original itself keeps (`correctLevelAtFirstTime`), which
+  agrees with all the measured ones.
+- Someone who comes back keeps the level they had. Terra starts at 3 (`in_type_id` 1);
+  Biggs, Wedge, Maduin and the esper Terra stay at 1.
+- HP agree: Sabin at level 39 has 2442 in both.
+
+## The last fight (FFVI), measured (2026-12-25)
+
+Formations 472, 513, 514, 515 in one fight, by the script `sc_b_2022`.
+
+- The backdrop (472×784) shows 384×216 dots of itself on the original's screen, as every
+  battle backdrop does. Its top row there: 568, then 434, 284 and 34. It climbs evenly in
+  15, 21 and 21 seconds and jolts up to 2 dots sideways meanwhile (every picture fits to the dot).
+- The statues have no pictures of their own: they are painted on the backdrop.
+- The party fades out before each climb and back in after it. Those who fell are gone from the
+  next round and the rest close up; whoever waits takes a free place.
+- Tunes 65, 66 and 67 for the rounds, 68 once through on the way to Kefka, then 70.
+
+## The Veldt and Gau (FFVI), read from the original's code (2026-12-25)
+
+- The Veldt is footing 31 (World of Balance) and 32 (World of Ruin), on foot. Tune 18.
+- `beast_field_encount_table` (in `serial_misc_assets.json`; ours `misc.json`) has 55 groups
+  of formations. Meeting a formation anywhere, by chance or by script, opens its place.
+  Each fight on the Veldt steps to the next group with something open, in rising order and
+  round again, then draws one of the open formations of that group.
+- Gau shows up after a win there 7 times in 10, if he has been met, isn't with us, a place
+  in the party is free, and the encounter wasn't a pincer, back or side attack.
+  Dried Meat brings him along: the first time through the scene `sc_e_0239`, later at once.
+  A blow sends him off.
+- Leap: only on the Veldt and not alone. The fight ends without spoils, his gear goes back
+  to the bag, and he learns the Rages of that fight's foes and of those of the fight he
+  comes back in.
+- Shadow leaves after a won fight 1 time in 100 while the story allows it, never on the Veldt.
+- The Cursed Shield (213) becomes the Paladin Shield (214) after 256 won fights worn.
+
+## Aiming (all games), read from FFVI's code (2026-12-25)
+
+`battle_renge_id` says what can be pointed at (`BattleTargetSelectUtility`), `system_id`
+where the pointer starts: 1, 2 and 4 on our side, the rest on the foes'.
+
+| Range | Reaches |
+|---|---|
+| 1, 12 | one friend |
+| 2 | all friends |
+| 3 | one foe |
+| 4, 16 | all foes |
+| 5 | oneself |
+| 6 | one of either side, or a whole side |
+| 7 | one of either side |
+| 8 | the whole of either side |
+| 9 | everyone (Quake) |
+| 13 | one foe by chance; all are pointed at |
+| 14 | one foe, or all |
+| 20 | as 6, starting on all |
+| 21 | as 14, starting on all |
+
+- Left and right cross to the other side. Away from it, past the last one, takes the whole side.
+- FFVI: magic that reaches more than one does half to each (`CalcExecuteFF6.MagicExecution`);
+  tools don't share. For FFII to FFV ours does the same when a spell is spread by choice (`estimated`).
+- 13 as "by chance" is `estimated`.
+- A foe that is aimed at answers with its script even when nothing about it changes.
+
+## Battle effects' reactions (all games), read from the original (2026-12-25)
+
+`EffectReactionInspector.currentType`, in the original's own words: 0 CameraShake,
+1 CameraShakeStop, 2 DamageColor, 3 MultiplicationColor, 4 AdditionalColor, 5 NegativePositive,
+6 BlendMode, 7 Mosaic, 8 MultiSprite, 9 Raster, 10 Cutting, 11 Curve, 12 Preset, 13 OverrideColor,
+14 MoveCharaProg, 15 MoveEffect, 16 Sprite, 17 DirectSprite, 18 Unique, 19 MoveEntity,
+20 EnemyChangeSprite, 21 CreatePrefab, 22 ChangeBackGround, 23 Follow, 24 MoveCharaV2,
+25 HollowColor, 26 Afterimage, 27 Zpos, 28 TargetMove, 29 WhiteOut, 30 CaracterMask,
+31 MoveCharaMulti, 32 CharaReverse, 33 CharaVoltex, 34 MoveCharaRandom, 35 MoveCharaV2Target,
+36 Dissolve, 37 Dice, 38 Rotation, 39 Offset, 40 ShakeEntity, 41 PlaySe, 42 SwitchBgSprite,
+43 AlwaysUpdatingSprite, 44 MoveCharaV2IgnoreSelfTarget, 45 ConditionEffectView.
+
+- `isNotReset`: what a reaction did stays when its time is over (the sky dimmed at Kefka's end).
+- Dissolve: dots whose place in its picture is brighter than the curve's value are gone.
+- MoveCharaProg: away from its place, curves × `maxPosition`; curves shorter than the time repeat.
+- Kefka's end (1041): sky × (0.37, 0.32, 0.29) from 0.8 s over 2 s, he sinks 90 dots in 25 s from
+  3 s on and crumbles over 23 s; then black, with no cheering.
+
+## FFVI's moves (`six_moves.rs`), read from the original (2026-12-25)
+
+An ability's function group is a list of numbers, each a class of the original:
+1 heals, 2 plain blow, 3 magic, 9/10 gives a condition or a group of them, 11/12 takes them away,
+13 absorbs, 15 one of several, 16 leaves the fight, 17 changes row, 19 does nothing, 20 calls a foe,
+29 dispels, 32/33/34 HP by a fixed amount or share, 38/43 a condition for the user, 46 says
+something or plays its own routine (`process_prog`), 50 scans, 52 steals, 54 and 71 bring another
+move after it, 56 leaves 1 HP, 63 condition only for those who have another, 64 trades equipment,
+66 one condition of several, 69/77 drain by magic or by blow, 70 calls four foes.
+
+- **Hitting with a condition.** `accuracy_rate` 255, or a target asleep or paralysed: always.
+  Else open = 256 − 2 × magic evasion (1 to 255), and it hits when
+  rand(0..255) × 100 / 256 < open × rate / 256.
+- **The undead** are harmed by healing, drain the drainer, are healed by Death and fall when raised.
+- **Level spells** ask for the target's level: divisible by 3, 4, 5, or by the last figure of the
+  party's gil (0 misses). Traveler steps ÷ 32. Flare Star level × 80, shared. Chakra the user's own HP
+  shared among the others.
+- **Magic** (`CalcExecuteFF6.MagicExecution`), whole numbers after each step: power × 4 + level ×
+  magic × power / 32 (monsters × 1.5), at most 65535; + 25 % per Earring; × 2 in Trance;
+  × rand(224..255) / 256 + 1; × (255 − magic defence) / 256 + 1; Shell × 170 / 256 + 1; half
+  against one's own party; half against someone in Trance; weak × 2, resisted half; half when it
+  reaches several; 1 to 9999. Healing skips defence, Shell and the element.
+  `content_flag_group`: 1 always hits, 2 isn't halved over several, 5 ignores defence and Shell.
+  Function 3 with value 2 takes MP (Rasp). 78 (Takedown) goes by the vigor in place of the magic.
+- **Items as moves.** Scrolls thrown always hit; machines aren't halved over several. Stone: eight
+  times the power when caster and target have the same level.
+- **Steal** (`StealExecution`): (50 + own level − target's) × 100 / 99, doubled by the Thief's
+  Bracer, against 0–100. Then `steal_content_id2` 32 times in 256 if there is one, else `id1`.
+  Mug strikes first and must hit; the Thief's Knife makes a Mug of 25 in 101 plain Attacks.
+- **Sketch**: (20 + own level − target's) × 5, doubled by the Beret; not on the invisible. The
+  drawing strikes with the monster's level, attack and magic.
+- **Control**: 100 − (target's level − own) × 5, doubled by the Hypno Crown; never bosses, those in
+  `not_manipulate_monster_list`, or who is asleep, confused, petrified and the like.
+- **Weapons.** `battle_extra_data.json`: `add_ability_weapon` follows 25 % of the hits with a spell,
+  `change_ability_by_weapon` (Kazekiri) replaces the Attack. ASSASIN_WEAPON and
+  SWORD_THAT_CUTS_IRON fell the target 25 times in 101 unless it is safe from condition 5 or 72;
+  assassins' weapons give the undead all their HP.
+- **Ragnarok** turns the first foe into one of four things (`monster_exchange_item`), at the
+  chance in `monster_exchange_weight`. **Tapir** heals sleepers whole and zombies by an eighth.
+- Moves 61, 107, 211, 226, 227, 325 and 374 pass under who floats (condition type 409).
+- **Libra** (function 50, `ScanBattleFunction`, FFIII to FFVI): a line every 1.5 s: level, HP, MP,
+  weaknesses, conditions. Value 1 = 1 works on those who resist (monster flag 1); value 2 = 1 tells
+  the HP alone, 3 the level first.
+- **Golem** takes the foes' plain blows. **Force Field** closes one element more each time.
+
+## FFVI's blows, read from the original (`CalcExecuteFF6.PhysicalExecution`, 2026-12-25)
+
+Whole numbers after each step, each hand by itself:
+
+1. Hero: attack + level² × (attack + min(255, 2 × vigor)) / 256 × 1.5; the Gauntlet doubles the
+   attack. Foe: level² × (4 × attack + 56..63) / 256.
+2. From the back row half (not weapons that reach, jumps or throws). Plain Attack only: Master's
+   Scroll half each of four, Genji Glove with two weapons × 0.75.
+3. Gigas Glove or Hero's Ring × 1.25 once; Hawkeye and Sniper 50 in 101 × 1.5, × 3 on who floats;
+   Jump × 1.5, with a spear × 2; Trance × 2; Berserk × 1.5.
+4. Hit rate = weapon's accuracy, half when blind, × 1.25 / × 0.75 by the target's conditions, at
+   most 255. Hits when rand(0..255) × 100 / 256 < rate × 2 × (128 − evasion) / 256. Always: the
+   Scroll, Sniper Eye, throws, 255, and on who is asleep, petrified or stopped.
+5. × rand(224..255) / 256; Protect × 170 / 256; × (255 − defence) / 256 + 1; then half each for the
+   target's back row, Defend, and a hero struck by a hero. Throws skip this step.
+6. The weapon's element (absorb heals, null 0, resisted half) or weakness or species × 2.
+7. Critical × 2: `critical_rate` in 100 (weapons 3, monsters 0), never with the Scroll. Weapons 14,
+   25, 28, 29 and 61 always, for 10 to 20 MP, for who can use magic.
+8. At most 9999. Throws double after it. The Blood Sword gives what it takes; weapon 53 heals.
+
+Dice: 2 × level × the pips multiplied (two dice, the Fixed Dice three), once more times the pip when
+all are alike. They never miss, and only Berserk changes them.
+Ultima Weapon (30): f = ((HP / 256 + 1) × level / (max HP / 256 + 1)) mod 256, then blow × f / 64 + 1;
+Trance and Berserk don't count. Valiant Knife (11): the HP lost × 1.2 on top, after a critical.
+Neither minds Protect, defence, the target's row or Defend.
+Blows from behind (× 1.5) are written in the original but nothing found there switches them on
+(estimated: never). Bare hands hit with 100 (estimated).
+
+## How FFVI's fights open (`BattlePopPlug.GetWeight`, `BattleController.InitBattleFormation`, 2026-12-26; `six_places.rs`)
+
+- `battle_pattern1-6` allow: normal 68, back attack 13, pincer 3, side attack 3, first strike
+  13 (weights among those allowed; the sixth is never drawn). Levels don't matter.
+  A single foe: no pincer. A single hero: no side attack (but party 470).
+  Alarm Earring: no back attack or pincer (but parties 176, 177, 438, 441, 3129, 3130).
+  Gale Hairpin: 13 from normal to first strike (`estimated`). A scene's fight opens as usual
+  if it may (`estimated`).
+- Places, from the middle, y up, hero i from 0; the back row stands 11 further out:
+  normal (82 + 10i, 16 − 19i); back attack the same mirrored, rows swapped; pincer x 0, the
+  first and third facing right, everyone in front; side attack (102, 6), (112, −32) and the
+  same on the left (of two heroes one each side). Rows count in a side attack.
+- Foes: back attack mirrored. Pincer: `monsterN_group` 2 on the left as usual, 1 mirrored
+  and 20 to the right (`estimated`); 18 parties have places of their own
+  (`misc.json`, `enemy_side_attack_monster_positions`, instead of the party's x and y).
+  Side attack: 75 to the right, and `side_attack_offset`; group 2 faces left.
+- Who stands in the middle turns to the one they aim at (`ChangeAttackUnitDirection`).
+- The second Behemoth King (`KingBehemahInBattle`): the party slides across and turns, he
+  stands at (68, −25) facing left; the rows stay.
+- Foes pay MP for their moves. Without enough the move becomes the gesture of
+  `change_ability_for_mp_shortage_list`, or nothing.
+
+## Time in FFVI's fights, read from the original (`BattleProgressATBFF6`, 2026-12-25; `six_time.rs`)
+
+- A gauge gains 5.4545 × ((agility − weight of the gear)/21 + 1) × speed % a second,
+  half more with Haste, half less with Slow, nothing while stopped, asleep or
+  frozen. Monsters: divided by 1.2. Locke at 40 with 6 of gear: 7.0 s (measured: 6.85 s).
+- Start: 50 to 80 % for both sides; a first strike 100/0, an ambush 0/100.
+  Pincers 20 to 50 / 50 to 80; a side attack as a first strike.
+- The setting: × 0.5, 0.75, 1 (usual), 1.5, 2, for both sides' gauges and for the
+  conditions' clock; moves are shown at one pace (`GetBattleSpeedByConfigValue`).
+- Wait (usual): time stops while a target, an item, a spell or gear is chosen, and runs on
+  the first list of orders. Active: it runs there too (in ours the
+  gauges and conditions do, but foes and orders already given wait for that window to close). Slots and the Blitz input stop it
+  either way (`estimated`). While a hero is asked, a foe whose gauge is full acts, and the
+  list opens again where it was. The original also takes orders while a move is shown; ours
+  can't, so time stands still on the list as long as the hero had to wait (own rule).
+- Time goes on while moves are shown (seen in the original too, case `gauges-fill`:
+  Locke's gauge fills while Number 024 strikes). It is real time × the battle speed.
+- How long a condition lasts (`condition.until_type`, `until_value`): 7 seconds
+  (Stop 30, Reflect 60); 9 seconds or a blow (Sleep 30; the gauge is empty then); 8 a
+  blow (Confuse); 16 a chance in % at every blow (Image 25); 19 magic
+  (Invisible); 2 and 3 last; 15 (frozen, 60) seconds, `estimated`.
+- Poison: 1/16 of the most HP every 16 s (Haste 8, Slow 32), twice to the weak, half
+  to the resistant, healing who absorbs it. Regen and Sap: every 6 s, most HP/1000 ×
+  vitality (monsters: level, `estimated`) × 0.9 to 1.1; Regen at most 255, twice in
+  Trance, harms the undead; Sap half as much, at most 127. The first comes after half the time.
+- Doom counts from `until_value` (40), one every 2 s (Haste 1.33, Slow 4); at 0 one
+  falls (`estimated`). Stop halts all of these.
+
+## FFVI's conditions, read from the original (2026-12-25; `six_states.rs`)
+
+- **Undoing.** `condition_group_id`: what a condition keeps out while it lasts.
+  `erase_condition_group_id` leads to `erase_condition_group`, by `type_id`: 3 the new one
+  removes these (Haste and Slow), 4 both vanish (Imp on an imp, Sap and Regen), 5 it
+  removes all but these (KO, Petrify), 6 while it lasts these can't come.
+- **Invisible** (604): no blow lands, magic always does and ends it (songs and the like don't).
+  Drawn as an outline. **Image** (14): no blow lands.
+- **Reflect** (413): moves with `invalid_reflection` 0 go back to a caster from the other
+  side, or from one's own side to anyone opposite; never twice; not off the invisible.
+- **Berserk** (410): attacks a random opponent. **Confuse** (12): a hero gives any order
+  he could, the sides changed over (ours: neither Teleport nor Quick; the original
+  excepts Quick only); a monster has a line in its script for it.
+  **Zombie** (34): attacks anyone else, counts as undead and as fallen, can't
+  fall. The original sets its HP to 0, ours to 1. A side of nothing but zombies has lost.
+- What stays through a fall: petrified, imp, zombie, Reraise and what scenes gave.
+- **Reraise** (602): whoever falls with it casts move 290 on themselves, once; the condition is then gone.
+
+## FFVI's heroes with ways of their own, read from the original (2026-12-25)
+
+- **Umaro** (condition 59, `ActSelectUmalo`) takes no orders. Attack 1 and charge 201, half each;
+  with the Berserker Ring 25 / 37.5 and throw 200 at 37.5; with the Blizzard Orb the snowstorm 199
+  instead; with both 13 / 29 / 29 / 29. In the armour one of its three beams. Charge and throw always
+  hit, with the move's own power and past any defence.
+- **The throw** (`ThrowAtActFunction`): he hops to a comrade (0.3 s, 16 high; it may be himself), who
+  flies straight to the foe (0.4 s), and after 0.2 s comes back in a bow 32 high (0.4 s), awake and
+  clear of mind.
+- **Trance** (condition 56): won fights save up the formation's Magic AP, to 128 at most; the command
+  needs 8. It lasts half a second for a point, a whole one after flag 1:41, and what Revert or a fall
+  leaves is kept. Blows and magic twice as strong, half the harm from magic. Drawn from
+  `bc_ff6_p001_tr`.
+- **Interceptor** (condition 52, Shadow): keeps off half of all blows, and after half of those strikes
+  back with Takedown 226 or Wild Fang 227. Not on maps 431, 432, 601, 607, 608, 631, 641.
+- **Black Belt** (48): strikes back at 75 blows in 100. **Barrier Ring** (46) and **Mythril Glove**
+  (47): Shell and Protect once, at an eighth of the HP or less.
+- **Imp** (13): weapons and armour are worth 1, only the Impartisan (weapon 38), Tortoise Shield,
+  Saucer and Reed Cloak keep their worth (1 for everyone else). Only Attack, Defend, Items, Row and
+  Magic, and of the spells only Imp. Drawn from `bc_ff6_p016`.
+- What one is or wears works again after a fall (estimated). Darkness, Imp, Zombie and Float last
+  beyond the fight (`condition.until_type` 3).
+- The Fanatics' Tower forbids by condition 78 (type 670).
+
+## Scene commands: who, and how much
+
+Read from FFVI's program (`External.*`), whose engine all six share.
+
+- Who a command means: 0 the party, -1 everyone with us, else one character.
+- `RecoveryHP`/`RecoveryMP`: amount (0 = all); 1 = the fallen too, and HP raises
+  them; 1 = the petrified too (they stay stone); (MP) 1 = points, 0 = charges;
+  who. It makes no sound of its own.
+- `AddCondition`/`RemoveCondition`: the condition's *type* (`condition_type`), not
+  its row, and who. Remove 0 takes all of them (the original keeps a few, which
+  isn't read yet). What a scene lays on someone (types over 500) stays through
+  fights until a scene lifts it: Terra's lasting Trance is one (type 684).
+- `Encount`: one of up to four line-ups, even odds; a number given twice counts
+  twice. The fifth number, the way into the fight (`encount_effect`), isn't used yet.
+- `ChangeScript`: 1 plays another script and comes back, 0 plays it instead.
+- `Calc`: sets, adds, takes away; the right side is a number or a variable.
+- `Hide`/`Show`: seconds to fade, seconds before it begins; what follows doesn't wait.
+- `HideMob`: up to five people who stay in sight. The original turns the others
+  black; ours lets them fade.
+- `ShowMapTitle`: "area – place" when both are given.
+- `SetTimer`: seconds; 1 = no clock shown; 1 = stands still in fights; (fourth)
+  1 = runs on during scenes.
+- `PlayBGM`: a fifth number over 0 starts the tune again even if it is playing. It
+  is the place to start from (72.8 s once), which ours doesn't seek.
+- `SetTimer` i0 1: unseen; i1 1: stands still in fights; i3 1: runs on in scenes. A running countdown is kept in the save.
+- Cid on the island (FFVI): his health is the seconds left on such a timer, 120 at first. Each visit reads it, adds the fish
+  eaten since (+32, +12, -8, -32) and starts it again: 29 or less he dies, over 255 he is well. It stands still in fights and
+  on the world map.
+- The airships' wheel (FFVI): the first flight sets TreasureFlag4 135 (Blackjack) or 136 (Falcon). Without it the wheel puts
+  the ship at 22,93; with it the ship stays where it waits, and from ScenarioFlag2 28 on the wheel offers the Floating Continent,
+  for a party of three.
+- A route's flag instructions (types 9 and 10) count the sets from 0: category 2 is ScenarioFlag3.
+- `EncountBoss` i1, i2: the tile the party stands on afterwards; 0,0 (34 scenes in III, V and VI): where it is (estimated).
+- Floor switches (type 30, FFVI's Phoenix Cave and Kefka's Tower): `script_id` as a party steps on, `leave_script_id` as it steps off. A waiting party keeps its switch down.
+- Deathgaze (FFVI, `Current.SetDeathgazeTrigger`): each time the world map is entered it moves to a random cell -128 to 127 from the party both ways, never within two cells. It is met by flying onto one of its ten cells (how they lie: estimated from the map file).
+- `LoseVehicle`: the vehicle is gone. FFVI's airships and all chocobos only so far.
+
+What monsters are born with (`monster.initial_condition`) is one condition in FFI
+and a condition *group* in the others: Haste, Shell, Protect, Float, Reflect …
+- `Lerp`'s third number is the layer one lands on (1 below, 2 ground, 3 above; 0 stays). With no
+  time it holds at once: Zozo's jumps end that way.
+- People marked `all_layers` (`AllLayerTarget`; Terra in Zozo, 14 in VI, one each in III and V) are
+  talked to from any layer.
+- `パーティ編成：オペラ入場`: Celes and Locke are in the party in any case, two more are chosen
+  (`OrganizeEnterOperaParty`).
+
+## Questions in scenes (`Select`, all games, measured 2026-12-25)
+
+- The answers open by themselves once the message's last words stand; no button first.
+- Without words of its own `Select` asks Yes or No, in a window 170 × 78 (of 640 × 480) under the
+  message's right corner. Back means No. With words (FFVI only, two to six) the window is as wide as
+  the message, 26 above the foot of the screen, 28 a line, and Back does nothing.
+- Its third number is the answer first pointed at (0 or 1), the first the window's place.
+
+## The bosses' own scripts (FFVI), read from the original (2026-12-25)
+
+`sc_b_2000` to `2029` call functions made for one fight. A monster's script talks to them by
+its variables 8 and 9. In ours `boss_call` in `story_fight.rs`.
+
+| Formation | Rule |
+|---|---|
+| 475 Ultros | variable 9 is the place he comes up next, 8 the line he says there; each place has HP of its own |
+| 440 Ifrit, Shiva | the one whose variable 9 is 1 leaves, the other comes |
+| 443 Number 128 | blades come back after 20 s (place 3) and 40 s (place 2) while the body stands |
+| 485 Inferno | arms come back after 40 s and 60 s |
+| 460 Air Force | without the Laser Gun it calls the Bit and counts down to the Wave Cannon |
+| 465 Hidon | calls the Erebuses again 80 s after the last fell |
+| 434 Presenter | after two blows the head is gone for 20 s, all gauges to 0 at each change |
+| 457 Chadarnook | the faces trade places; when either falls the fight is over |
+| 452 Nelapa | Doom on everyone at the start |
+| 464 Deathgaze | keeps its HP between meetings (ScenarioVariable 3) |
+| 455 Tentacles | a free one takes a slowed hero out of the fight; lets go after 30 s or when it falls |
+| 453 Behemoth King | when the first falls the undead one comes from behind |
+| 463 Wrexsoul | both Soul Savers fallen: they come back after 1 s |
+| 423 Humbaba | who is blown away leaves the party; the second one ends the fight |
+| Fanatics' Tower | only magic and items |
+| Phantom Train's ghosts | one that possessed a foe, or fell, leaves the party for good |
+
+- Out of sight is condition 67 (84 for Chadarnook): such a one can't be aimed at and doesn't act.
+- `IsEnemyAttackJump` in a monster's script means "has just acted itself", not "was attacked":
+  Ultros, the Guardian and Chadarnook count their turns by it.
+- Not done: the Dream Stooges' rare 30 s stop when everyone wears Reflect.
+- Conditions in monster scripts: `IsMyCondition`, `IsCondition`, `IsCheckPlayerConditionAll` name the
+  row of `condition.csv`; `IsNotCondition`, `IsCheckUnitStatus`, `IsConditionAct`,
+  `IsUsedConditionTargetAct`, `IsUnitAddCondition` the `condition_type` (413 Reflect, 5 KO).
+- `IsReverseUnit` [side, place, line]: the ally in that place was struck, and this one answers for it.
+  `MonsterActRemove`: what it was about to do is dropped after a counter, its gauge starts over.
+- A party that is blown away (Snort) hasn't lost: the fight ends as if it had run.
+
+## Defeat, and the ending's cast (FFVI), read and watched in the original (2026-12-25)
+
+`defeat.rs`, `Game::draw_ed_name`.
+
+- "The party was defeated." stays until a key is pressed; the picture fades to
+  black in 1 s. FFVI then goes to map 584 and runs `sc_e_0258_1`: the leader
+  alone, sitting down, tune 55, until a key.
+- Then a box asks "Start from recent save data?" with the last save's figures.
+  No leads to "Load / Return to Title Screen". The other games ask at once.
+- The frozen esper (`sc_e_0012`) is a field scene with the battle's windows over
+  it ("謎の幻獣戦バトルUI"). Its empty gauges are `estimated`.
+- The ending's names are pictures (`ending_sprite`, 155 x 22, shown six times as
+  large on 1080 lines), the player's own name is text over the picture "as".
+  FI: name and "as" fade in, 0.3 of the light a second. SO: they sink away at
+  180 of 1080 lines a second. SI: the full name rises at that speed to 276 above
+  the bottom edge (54). FO: it fades, 0.3 a second. "And You" just stands there.
+  Read from `EndingScrollMessageController` and its layout file. Not compared on
+  screen: started out of order, the original stops at the first name.
+
+## Layers over and under the map (all games)
+Measured against the originals on FFVI maps 22-609, FFV 129-629, FFIII 15-60; code in `map.rs` (`Pane`) and `field.rs`.
+- FFVI maps have a part of their own (object kind 27, MapRange): nothing outside it shows and the camera stops at it.
+- FFVI's camera looks 16 dots above whom it follows. People stand 3, 4, 4, 2, 2, 8 dots above their tile's lower edge (FFI to FFVI).
+- Far and near layers are one kind: measured from the corner of the map's part on the 320x180 view, times the layer's follow speed; positive speeds move right and up. A repeating picture hangs from its sheet's lower edge.
+- `blend_type` 2 multiplies by the picture's colour. A mask is solid outside and open round the party: 18 dots above the tile's middle in FFVI, at the feet in FFV. The Imperial Camp's roofs open and close in 0.35 s.
+- `screen_effect` layers are effects filmed on 512x512 dots and tiled (mist, sparks). FFIII map 20, 14 samples each: mean brightness 11.3 in the original, 11.6 in ours.
+- The mist's shape fades over its outer ring: seen in the pictures, not in its file (estimated).
+- Filmed layers ignore their own offset. The pivot moves a picture only along an axis on which it doesn't follow the camera.
+- **Sliding tile layers (FFVI, "レイヤースクロール").** A call sets where a tile layer stands (dots) or how fast it slides (dots a second). Positive x is left, positive y is down. Read from the program (`Current.LayerScroll*`, `*PhantomTrain`); the arriving train and the factory lift compared with the original in pictures. Layers: 0 bottom, 1 ground, 2 upper, 3 ceiling.
+  - Train, layers 0 and 1: out of sight at 2000, waiting at -400, stops from -450 to 224 in 12.8 s slowing down (cube), leaves in six steps to 608 over 12.16 s, then 96 a second. The scene waits for the moves. Uncoupling, layers 0 and 3: 0 to -170 in 6 s (cube), then -320.
+  - Speeds: desert (48, 0) on 0; Figaro diving (0, -32) on 0; lift (0, -48) on 0-2; Barren Falls (0, 25), then (0, 60) on 1 and 2; the Blackjack (8, 32), then (8, 60) on 0.
+  - Zone Eater, layer 2: y -128, falls in 0.35 s, rises in 1.4 s.
+- **BranchByCharacter** `[who, not, owned, label]` (FFVI): jumps if the person is there; with `not` 1, if they are not. `owned` 1 asks everyone who has joined and hasn't left, 0 only the party.
+
+## Who covers whom on a map (all games), read and measured (2026-12-25)
+
+- The original draws every person in two parts (`VisualInstanceBody`, then
+  `VisualInstanceHead`; shader `FieldCharaEntityShader`), with the nearly solid
+  tiles of the layers above between them:
+  - tile dots that are wholly solid (alpha 255) on a higher layer hide the figure;
+  - tile dots with a lower alpha (mostly 252, a mark by the artists) hide only
+    the body: the head shows before the desk, railing or chair's back.
+- The body is the lowest 3/8 of the picture (`_AlphaThreshold` 0.375); in FFVI
+  8 of its 32 rows, or what the map says (`body_threshold` on the tile group:
+  12 on most that set it, also 13, 16 and 32).
+- Checked in pictures of FFIII, FFV and FFVI; the threshold was read from the
+  running original of all six games.
+
+## Sets of people and things on a map (all games), read and tried (2026-12-25)
+
+`SetEntities` switches one more set (`ev_e_*`) on; those before it stay until the map is left
+(`FieldController.SetEventEntityGroup`; tried in the originals of FFI and FFV with the driver's word
+`entities`). Whom a scene wants gone, it hides itself. A set that is on already isn't laid again.
+
+## Slanting stairs (FFVI), measured (2026-12-25)
+
+- Wall numbers 8 to 11 (160 of FFVI's maps, no other game) line stairs. A
+  step towards one from its two inner sides goes on slantwise over the stairs,
+  facing left or right; from the two outer sides it is a wall.
+
+| number | lies | a step ... goes |
+|---|---|---|
+| 8 | below stairs rising to the right | right: up right; down: down left |
+| 10 | above them | up: up right; left: down left |
+| 9 | below stairs rising to the left | left: up left; down: down right |
+| 11 | above them | up: up left; right: down right |
+
+- The original takes √2 times as long for such a step, as for every diagonal;
+  ours keeps the time of a straight one (see Movement).
+
+## Signs over the one in front (all games), measured (2026-12-25)
+
+- Over whom or what OK would act on now stands a sign: "…" for talking, "!" for
+  things, others for getting on and off (`map_common`'s icons, 17×15 dots), at
+  the thing's `h_offset` and `v_offset`. FFI to FFV ignore the height for people.
+
+## Ground that changes with an event (all games), read from FFVI's code (2026-12-25)
+
+- A region's tiles (object type 1) carry an animation. `CueAnim` holds them at a part of it, 0 to 1:
+  the time is that part of all frames' milliseconds, and on the border of two frames the
+  earlier one shows (`FieldTileAnimRegionEntity.CueAnimation`, `MapTileUVData.GetCurrentTileId`). So 0.5 of four equal
+  frames is the second. 1 is the last.
+- `ギミック開始` starts something the map does by itself: the two halves of the floor in the Cave to the
+  Sealed Gate every 3 s (`sc_e_0443_t`, `sc_e_0444_t` play the same steps), Owzer's doors every 1 s (`sc_e_1063_t`).
+  Then the event that now lies under the party plays, once they stand still (`ExecFootScriptFromGimmmick`:
+  the floor is gone, they fall). Missing slabs block the way (invisible things of type 5).
+
+## The opera (FFVI), read and measured (2026-12-25; `six_opera.rs`)
+
+- Fourteen parts (100 to 103, 200 to 206, 300 to 302), each a stage of its own with a camera and cast moved by
+  animation curves. Queue up to 2500 is drawn first, nearest first within a layer; stage pictures keep out
+  whatever lies behind them, in any layer.
+- Light (`six_light.rs`, from the shaders): stage fronts are lit by up to two lamps (the brighter counts), with slopes and
+  shade from two more pictures; backs flicker with their shade; figures take one lamp. The sprite's own colour doesn't count
+  for them. Dots of colour 251, 41, 255 in the audience are lit from behind (`_RimLightRate`).
+- Song texts: `<WAITnn>` waits nn (hexadecimal) quarter seconds, `<AUTO_P>` clears the page.
+- Three mistakes are forgiven (flags 160, 162, 163); the fourth ends it (`sc_e_0328_1`).

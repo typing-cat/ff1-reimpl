@@ -39,6 +39,8 @@ const SKY_DRIFT: f32 = 3.0;
 /// horizon), and of the ground's haze picture.
 const SKY_FOG_PACE: i32 = 8;
 const FOG_PACE: f32 = 3.5;
+/// The same for FFVI's sky: 8 heights of 256 rows over a sheet of 282 dots.
+const HAZE_PACE: f32 = 7.26;
 /// FFVI's march: camera pitch, distance, point row and first ground row; the
 /// skybox picture's row on the horizon and its dots per screen dot.
 const MARCH_PITCH: f32 = 50.0;
@@ -55,15 +57,55 @@ const BACKDROP_SCALE: f32 = 1.8;
 /// Size of the laid sea patch; the sea's pattern repeats every 128 dots.
 const SEA: i32 = 256;
 
+/// The capital's picture: where it starts and how it moves a second; the
+/// same for the searchlights before it (logged in the original).
+pub const CAPITAL: (f32, f32) = (-0.1016, -0.01373);
+pub const LIGHTS: (f32, f32) = (0.2227, -0.00686);
 /// The sky and haze pictures of one world map.
+#[derive(Clone)]
 pub struct Sky {
     clouds: Img,
     sky_fog: Img,
     fog: Img,
     /// A whole picture behind the ground (FFVI's march on Narshe), not a strip of clouds.
     backdrop: bool,
+    /// The clouds are one picture that scrolls up as a flight nears it
+    /// (FFVI's imperial capital): how far, in heights of the picture.
+    pub risen: Option<f32>,
 }
 impl Sky {
+    /// The lit capital under a black sky.
+    pub fn capital(sky: &Path) -> Option<Sky> {
+        let get = |n: &str| Img::load(&sky.join(n));
+        Some(Sky { clouds: get("castle_town.png")?, sky_fog: get("bird_view_skyfog_black.png")?, fog: get("bird_view_fogtex_black.png")?, backdrop: false, risen: Some(CAPITAL.0) })
+    }
+    /// The ground's haze at a height of its picture (0 near, 1 far).
+    pub fn haze(&self, v: f32) -> u32 {
+        let y = (((1.0 - v) * self.fog.h as f32) as i32).clamp(0, self.fog.h - 1);
+        self.fog.px[(y * self.fog.w) as usize]
+    }
+    /// FFVI's sky, so many rows above (negative) the horizon and dots right of
+    /// the middle.
+    /// The clouds stay put, a dot for a dot, whichever way the ship turns.
+    pub fn above(&self, x: f32, row: i32) -> u32 {
+        let (cw, ch) = (self.clouds.w, self.clouds.h);
+        if let Some(v) = self.risen {
+            // A sheet 472 by 266 dots whose top is the picture's top row; the
+            // horizon is on row 95 there.
+            let u = 0.0104 + 0.9792 * (x / 472.4 + 0.5);
+            let v = v + 1.1016 * (1.0 - (row as f32 + 95.5) / 265.7);
+            let sx = ((u * cw as f32) as i32).clamp(0, cw - 1);
+            let sy = (((1.0 - v) * ch as f32) as i32).clamp(0, ch - 1);
+            return self.clouds.px[(sy * cw + sx) as usize] | 0xff000000;
+        }
+        let sx = ((x + cw as f32 / 2.0).floor() as i32).rem_euclid(cw);
+        let sy = (ch - 1 + row).clamp(0, ch - 1);
+        let c = self.clouds.px[(sy * cw + sx) as usize];
+        let fy = (self.sky_fog.h - 1 + (row as f32 * HAZE_PACE) as i32).clamp(0, self.sky_fog.h - 1);
+        let fog = self.sky_fog.px[(fy * self.sky_fog.w) as usize];
+        let fa = fog >> 24;
+        if fa > 0 { blend(c, fog, fa + (fa >> 7)) } else { c | 0xff000000 }
+    }
     /// `sky` is `gamedata/ffN/map/sky`, `map` the map's own name (Map_10010).
     pub fn load(sky: &Path, map: &str, dark: bool) -> Option<Sky> {
         let m = map.to_lowercase();
@@ -71,12 +113,14 @@ impl Sky {
             let tone = if dark { "dark" } else { "normal" };
             Img::load(&sky.join(format!("bird_view_{kind}_{m}_{tone}.png"))).or_else(|| Img::load(&sky.join(format!("bird_view_{kind}_{m}_normal.png"))))
         };
-        Some(Sky { clouds: get("skybox")?, sky_fog: get("skyfog")?, fog: get("fogtex")?, backdrop: false })
+        // FFVI's ruined world lies in a golden haze of its own.
+        let twilight = if m == "map_10020" { Img::load(&sky.join("bird_view_fogtex_twilight.png")) } else { None };
+        Some(Sky { clouds: get("skybox")?, sky_fog: get("skyfog")?, fog: twilight.or_else(|| get("fogtex"))?, backdrop: false, risen: None })
     }
     /// A skybox picture of its own (`nalshe_op`) with its ground haze.
     pub fn backdrop(sky: &Path, name: &str) -> Option<Sky> {
         let fog = Img::load(&sky.join(format!("bird_view_fogtex_{name}.png")))?;
-        Some(Sky { clouds: Img::load(&sky.join(format!("{name}.png")))?, sky_fog: Img::load(&sky.join("skyfogtex.png"))?, fog, backdrop: true })
+        Some(Sky { clouds: Img::load(&sky.join(format!("{name}.png")))?, sky_fog: Img::load(&sky.join("skyfogtex.png"))?, fog, backdrop: true, risen: None })
     }
 }
 
@@ -218,7 +262,7 @@ impl View {
 }
 
 #[inline]
-fn blend(d: u32, s: u32, a: u32) -> u32 {
+pub fn blend(d: u32, s: u32, a: u32) -> u32 {
     let ia = 256 - a;
     let c = |k: u32| ((d >> k & 255) * ia + (s >> k & 255) * a) >> 8;
     0xff000000 | c(16) << 16 | c(8) << 8 | c(0)

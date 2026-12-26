@@ -258,6 +258,8 @@ impl Driver for Test {
 /// Plays back a list of button presses and saves pictures along the way, to
 /// look at screens without a window: `FF1_TOUR=<file>`, one order per line.
 pub struct Tour {
+    /// The story robot, once `story` has handed over to it.
+    robot: Option<crate::robot::Robot>,
     orders: std::collections::VecDeque<Vec<String>>,
     wait: u64,
     hold: (u32, u64),
@@ -268,7 +270,7 @@ pub struct Tour {
 impl Tour {
     pub fn new(text: &str) -> Tour {
         let orders = text.lines().map(|l| l.split_whitespace().map(String::from).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
-        Tour { orders, wait: 0, hold: (0, 0), trace: false, left: 30_000 }
+        Tour { robot: None, orders, wait: 0, hold: (0, 0), trace: false, left: 30_000 }
     }
     fn button(n: &str) -> u32 {
         match n {
@@ -294,6 +296,9 @@ impl Driver for Tour {
         true
     }
     fn frame(&mut self, g: &mut Game) -> bool {
+        if let Some(r) = &mut self.robot {
+            return r.frame(g);
+        }
         (g.p.hit, g.p.held) = (0, 0);
         if crate::trace::on() {
             let map = g.f.map.as_ref().map_or(0, |m| m.id);
@@ -318,6 +323,18 @@ impl Driver for Tour {
             return true;
         }
         let Some(o) = self.orders.pop_front() else { return false };
+        // The robot takes these goals one after another, as `reach` names them:
+        // `via Event(822) / Swap / Exit(499, 3)`.
+        if o[0] == "via" {
+            let mut robot = crate::robot::Robot::new(200_000);
+            robot.via = Some(o[1..].join(" ").split(" / ").map(|s| s.trim().to_string()).collect());
+            self.robot = Some(robot);
+            return true;
+        }
+        if o[0] == "story" {
+            self.robot = Some(crate::robot::Robot::new(o.get(1).and_then(|v| v.parse().ok()).unwrap_or(1_000_000)));
+            return true;
+        }
         let a = |k: usize| o.get(k).map_or("", |s| s.as_str());
         let n = |k: usize| a(k).parse::<i32>().unwrap_or(0);
         match a(0) {
@@ -342,8 +359,32 @@ impl Driver for Tour {
                 g.volumes();
             }
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
-            "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps),
+            // Everything the party can walk to from where it stands.
+            "reach" => println!("reach{}", crate::robot::Robot::reach(g)),
+            "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}, ship {:?} kind {} on {} hidden {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps, g.s.airship, g.s.airship_kind, g.s.airship_map, g.s.airship_hidden),
+            // What stands on the map: number, picture, cell, layer, clearness.
+            "ents" => {
+                println!("camera {:?}", g.f.cam);
+                if let Some(e) = g.ahead().map(|i| &g.f.ents[i]) {
+                    println!("ahead {} kind {} sign {} {} {} map {}", e.id, e.obj.kind(), e.obj.i("interactive_icon_type"), e.obj.i("interactive_icon_h_offset"), e.obj.i("interactive_icon_v_offset"), g.s.at.map);
+                }
+                for e in g.f.ents.iter().chain(&g.f.men) {
+                    println!("ent {} asset {} kind {} at {},{} layer {} alpha {} over {} sheet {} anim {:?}", e.id, e.obj.i("asset_id"), e.obj.kind(), e.x, e.y, e.layer, e.alpha, e.over, e.sheet.is_some(), e.anim);
+                }
+            }
             "ride" => g.s.ride = n(1),
+            // The airship (its number in the original's table) stands there.
+            "ship" => (g.s.airship_kind, g.s.airship_map, g.s.airship, g.s.airship_hidden) = (n(1) as _, n(2), Some((n(3), n(4))), false),
+            // The airship turns towards a thing on the world map.
+            "steer" => {
+                if let Some(e) = g.f.ents.iter().find(|e| e.id == n(1)) {
+                    g.f.fly.heading = (g.s.at.x as f32 - e.x).atan2(g.s.at.y as f32 - e.y).to_degrees().rem_euclid(360.0);
+                }
+            }
+            // The story's flags up to there, one after another.
+            "upto" => (0..=n(1)).for_each(|k| {
+                g.s.flags.insert((1 + (k / 256) as u8, k % 256));
+            }),
             // FFVI's Magitek armour (0 none), and someone joining the party
             // by character number, to try a fight with them.
             "armor" => g.s.armor = n(1),
@@ -356,6 +397,26 @@ impl Driver for Tour {
             "parties" => {
                 g.probe.insert("go_parties", n(1));
             }
+            // slot N CID ...: FFVI's parties 1 to 3.
+            "slot" => {
+                let k = n(1).max(1) as usize;
+                let cids: Vec<i32> = o[2..].iter().filter_map(|w| w.parse().ok()).collect();
+                for &c in &cids {
+                    g.s.join(&g.d, c);
+                }
+                while g.s.slots.len() < k {
+                    g.s.slots.push((vec![], None));
+                }
+                g.s.slots[k - 1].0 = cids.clone();
+                if k == 1 {
+                    g.s.slot = 1;
+                }
+                let first = g.s.slots[0].0.clone();
+                if !first.is_empty() {
+                    g.s.take_party(&g.d, &first);
+                    g.rebuild_men();
+                }
+            }
             "slots" => println!("slot {} of {:?}", g.s.slot, g.s.slots.iter().map(|s| (s.0.clone(), s.1.map(|p| (p.map, p.x, p.y)))).collect::<Vec<_>>()),
             // The party made hard to fell, to watch a fight's scripts play out.
             "strong" => {
@@ -363,10 +424,34 @@ impl Driver for Tour {
                     (c.mhp, c.hp, c.vit) = (9999, 9999, 200);
                 }
             }
+            // Puts the foes at N HP at most, once.
+            "foehp" => {
+                g.probe.insert("set_foe_hp", n(1));
+            }
             // Every blow fells a monster from now on, to get on with a scene.
             "frail" => {
                 g.probe.insert("frail", 1);
             }
+            // The party can't be worn down; the fight goes by itself.
+            // How the fights to come open (FFVI: 1 to 5; 0 by the dice).
+            "opening" => {
+                g.probe.insert("opening", n(1));
+            }
+            "undying" => {
+                g.probe.insert("undying", n(1).max(1));
+            }
+            // Scenes don't wait for a moment of the tune.
+            "notunes" => {
+                g.probe.insert("tunes", 0);
+            }
+            // Saves in the test's own folder, as a door does.
+            "autosave" if g.dirs.saves.starts_with(std::env::temp_dir()) => {
+                crate::save::write(&g.dirs.saves.clone(), 0, &g.s);
+            }
+            "fell" => {
+                g.probe.insert("fell", n(1));
+            }
+            "auto" => g.auto_battle = n(1) != 0,
             // FFVI: owns magicite N and gives it to the leader.
             "esper" => {
                 g.s.espers.insert(n(1));
@@ -417,6 +502,11 @@ impl Driver for Tour {
                     println!("tour: commands now {:?}", c.five_commands(&g.d));
                 }
             }
+            // Someone leaves the party for now.
+            "leave" => {
+                let c = n(1);
+                g.s.leave(c);
+            }
             "join" => {
                 let (s, d) = (&mut g.s, &g.d);
                 s.join(d, n(1));
@@ -440,7 +530,7 @@ impl Driver for Tour {
                     }
                     // `until walk 3600`: gives up after so many frames.
                     if n(2) == 1 {
-                        println!("tour: TIMED OUT waiting for {} on screen {}", a(1), g.screen);
+                        println!("tour: TIMED OUT waiting for {} on screen {} at {}", a(1), g.screen, g.at_op);
                     } else if n(2) > 1 {
                         self.orders.push_front(vec!["until".into(), a(1).into(), (n(2) - 1).to_string()]);
                     } else {
@@ -477,6 +567,15 @@ impl Driver for Tour {
                     println!("party {} {} lv{} hp{} mp{}", c.cid, c.name, c.lv, c.mhp, c.mmp);
                 }
             }
+            // Puts a thing in one of a member's places: `wear CID CONTENT PLACE`.
+            "wear" => {
+                let (thing, place) = (n(2), n(3) as usize);
+                if let Some(c) = g.s.party.iter_mut().find(|c| c.cid == n(1)) {
+                    if place < c.gear.len() {
+                        c.gear[place] = thing;
+                    }
+                }
+            }
             "goto" => {
                 g.probe.insert("go_map", n(1) * 1000 + n(2));
             }
@@ -490,6 +589,8 @@ impl Driver for Tour {
                 s.events.clear();
                 g.loading = Some(Box::new(s));
             }
+            // Terra knows Trance and has N points for it: `trance N`.
+            "trance" => (g.s.trance, g.s.trance_ap) = (true, n(1)),
             // Sets a story flag: `setflag CAT N V` (CAT 1-4 ScenarioFlag, 5 treasure).
             "setflag" => {
                 if n(3) != 0 {
@@ -530,6 +631,10 @@ impl Driver for Tour {
                 let c = &mut g.s.party[n(1) as usize];
                 c.spells[0][0] = n(2);
                 (c.charges[0], c.max_charges[0]) = (3, 3);
+            }
+            // The next hero to act does this move: `cast MOVE [1]`, 1 to themselves.
+            "cast" => {
+                g.probe.insert("cast", n(1) * 10 + n(2));
             }
             // Gives someone in a fight a lasting condition.
             "mark" => {

@@ -68,6 +68,34 @@ impl Code {
     }
 }
 
+impl Game {
+    /// The tune the map's own script would start off the Veldt.
+    pub fn world_tune(&mut self) -> i32 {
+        let map = self.s.at.map;
+        let name = self.d.s("map_script", self.d.i("map", map, "script_id"), "script_name").to_string();
+        let usual = self.field_music();
+        let Some(code) = Code::load(self, &name, map) else { return usual };
+        let mut pc = code.ops.iter().position(|o| o.name == "SysCall" && o.s[0] == "獣ヶ原にいる").unwrap_or(code.ops.len());
+        for _ in 0..200 {
+            let Some(op) = code.ops.get(pc) else { break };
+            pc += 1;
+            match op.name.as_str() {
+                "PlayBGM" => return op.i[0],
+                "Jump" => pc = op.i[0] as usize,
+                "Exit" => break,
+                "Branch" if op.s[1] == "＝" => {
+                    let v = if op.s[0] == "ScriptLocalVariable" { 0 } else { i32::from(self.s.flag(category(&op.s[0]), op.i[0])) };
+                    if v == op.i[1] {
+                        pc = op.i[2] as usize;
+                    }
+                }
+                _ => {}
+            }
+        }
+        usual
+    }
+}
+
 /// A script written inside a map's package.json under its name.
 fn inline_script(p: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     let text = std::fs::read_to_string(p).ok()?;
@@ -130,6 +158,13 @@ pub struct Job {
     code: Rc<Code>,
     pups: Vec<Pup>,
 }
+impl Job {
+    /// Who walks this route, and the tiles it leads over.
+    pub fn stops(&self) -> impl Iterator<Item = (i32, i32, i32)> + '_ {
+        let who = self.pups.first().map_or(-1, |p| p.who);
+        self.code.ops.iter().filter(|o| o.name == "Route").map(move |o| (who, o.i[0], o.i[1]))
+    }
+}
 
 fn rgba(i: &[i32; 8]) -> (u32, f32) {
     (0xff000000 | (i[0] as u32 & 255) << 16 | (i[1] as u32 & 255) << 8 | (i[2] as u32 & 255), i[3].clamp(0, 255) as f32 / 255.0)
@@ -144,11 +179,15 @@ const BIRD_PACE: f32 = 0.187 / 0.06;
 /// sepia memory play (owner's request; the slash itself keeps its pace).
 const BRISK: f32 = 3.0;
 /// Seconds per tile for a script's speed number.
-fn speed(n: i32) -> f32 {
-    [0.24, 0.48, 0.12, 0.96, 0.06, 1.92, 0.16].get(n as usize).copied().unwrap_or(0.24)
+pub fn speed(n: i32) -> f32 {
+    [0.24, 0.48, 0.12, 0.96, 0.06, 1.92, 0.16, 0.096, 0.08].get(n as usize).copied().unwrap_or(0.24)
 }
 
 impl Job {
+    /// Whether it leads this person.
+    pub fn moves(&self, who: i32) -> bool {
+        self.pups.iter().any(|p| p.who == who)
+    }
     /// One frame; true while any puppet is still busy.
     fn step(&mut self, g: &mut Game) -> bool {
         let code = self.code.clone();
@@ -216,10 +255,20 @@ pub fn run_jobs(g: &mut Game) {
     g.f.jobs = jobs;
 }
 
+/// The flag set a route's instruction names, counted from 0 as the original's
+/// `DataStorage` does (2 is ScenarioFlag3).
+fn route_set(n: i32) -> u8 {
+    match n {
+        0..=3 => n as u8 + 1,
+        4 | 5 => category("TreasureFlag1"),
+        _ => category("TreasureFlag3"),
+    }
+}
 /// A map's set route (`route_instruction_N.json` in the map's folder) as
 /// puppet lines: 1 walk to a tile, 2 wait, 3 play a picture so many times,
-/// 4 show a picture (the walking ones turn the person), 7 a jump to a tile
-/// (walked here), 8 a sound.  Kinds 5, 6, 9 and 10 (flags) are left out.
+/// 4 show a picture (the walking ones turn the person), 5 appear, 6 vanish,
+/// 7 glide to a tile (in a hop, if it has a height) on a layer, 8 a sound,
+/// 9 set a flag, 10 wait for one.
 fn route_code(g: &Game, id: i32) -> Option<Code> {
     let p = Map::folder(&g.d, g.s.at.map).join(format!("route_instruction_{id}.json"));
     let v: Value = serde_json::from_slice(&std::fs::read(crate::games::resolve(&p)).ok()?).ok()?;
@@ -229,9 +278,23 @@ fn route_code(g: &Game, id: i32) -> Option<Code> {
         let key = ins["animation_key"].as_str().unwrap_or("").to_string();
         let mut op = Op { name: String::new(), i: [0; 8], r: [0.0; 8], s: vec![String::new(); 4] };
         match n("instruction_type") as i32 {
-            1 | 7 => {
+            1 => {
                 op.name = "Route".into();
                 (op.i[0], op.i[1], op.i[3]) = (n("cellx") as i32, n("celly") as i32, n("speed_id") as i32);
+            }
+            7 => {
+                op.name = "Lerp".into();
+                (op.i[0], op.i[1], op.i[2]) = (n("cellx") as i32, n("celly") as i32, n("layer") as i32 + 1);
+                (op.r[0], op.r[1]) = (n("duration") as f32, n("jump_height") as f32);
+                op.s[0] = key;
+            }
+            5 | 6 => {
+                op.name = if n("instruction_type") == 5.0 { "Show" } else { "Hide" }.into();
+                op.r[0] = n("duration") as f32;
+            }
+            9 | 10 => {
+                op.name = if n("instruction_type") == 9.0 { "PutFlag" } else { "AwaitFlag" }.into();
+                (op.i[0], op.i[1], op.i[2]) = (n("category") as i32, n("index") as i32, n("value") as i32);
             }
             2 => {
                 op.name = "Wait".into();
@@ -274,12 +337,15 @@ fn camera_step(g: &mut Game) {
     g.f.jobs_cam_moving = g.f.cam_mv.is_some();
 }
 
-/// Tiles a second the view from the air flies at speed 1 when it flies by itself.
+/// Tiles a second of the ship's speeds 0 to 4 (0 and 3 traced in the
+/// original; 1, 2 and 4 estimated).
+const SHIP_TILES: [f32; 5] = [26.67, 13.33, 13.33, 6.67, 6.67];
+/// Tiles a second the mine cart and the Serpent Trench go by (estimated).
 const FLIGHT_TILES: f32 = 6.0;
-/// Seconds for Cid's health to drop a point (FFVI; estimated).
-const CID_SECS: f32 = 2.0;
+/// How long the capital rises ahead of the airship (at least; the log stops there).
+const CAPITAL_SECS: f32 = 26.4;
 /// The tag the place's own sound plays under.
-const ENV_SE: i32 = -7000;
+pub const ENV_SE: i32 = -7000;
 fn pos_of(g: &mut Game, who: i32) -> (f32, f32) {
     if who == 0 {
         return g.f.cam.unwrap_or_else(|| (g.man().x, g.man().y));
@@ -351,11 +417,12 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
                 }
             }
             if let Some(e) = g.f.ent(who) {
+                // Seconds to fade, seconds before it begins; the steps that
+                // follow don't wait for either.
                 e.alpha_to = to;
-                if r[0] > 0.0 {
-                    e.alpha_step = 1.0 / r[0];
-                    p.wait = r[0];
-                } else {
+                e.alpha_step = if r[0] > 0.0 { 1.0 / r[0] } else { 1000.0 };
+                e.alpha_wait = r[1].max(0.0);
+                if r[0] <= 0.0 && r[1] <= 0.0 {
                     e.alpha = to;
                 }
             }
@@ -372,7 +439,7 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
                 g.f.cam_mv = None;
             } else {
                 if let Some(e) = g.f.ent(who) {
-                    (e.x, e.y, e.mv) = (x, y, None);
+                    (e.x, e.y, e.mv, e.nudge, e.hop) = (x, y, None, (0.0, 0.0), None);
                     if (1..=3).contains(&i[2]) {
                         e.layer = i[2] as u8 - 1;
                     }
@@ -437,16 +504,44 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
             let (x, y) = pos_of(g, who);
             let (dx, dy) = (i[0] as f32 - x, i[1] as f32 - y);
             let left = dx.abs().max(dy.abs());
-            if left > 0.01 {
-                let anim = if op.s[0].is_empty() { "" } else { op.s[0].as_str() };
-                if !anim.is_empty() {
-                    own_anim(g, who, anim, code);
+            // How high it hops half way, and the layer: going up at once,
+            // going down on arrival.
+            if let Some(e) = g.f.ent(who).filter(|_| who != 0) {
+                let to = if (1..=3).contains(&i[2]) { i[2] as u8 - 1 } else { e.layer };
+                if r[0] > 0.0 {
+                    e.layer = e.layer.max(to);
+                    e.hop = Some(crate::field::Hop { t: 0.0, secs: r[0].max(0.01), high: r[1], layer: to });
+                } else {
+                    // (at once: the scene may end here, as after Zozo's jumps)
+                    (e.layer, e.hop) = (to, None);
                 }
-                p.moving = start_move(g, who, dx, dy, r[0].max(0.01) / left, anim);
+            }
+            if !op.s[0].is_empty() {
+                own_anim(g, who, &op.s[0], code);
+            }
+            if left > 0.01 {
+                p.moving = start_move(g, who, dx, dy, r[0].max(0.01) / left, &op.s[0]);
             } else {
+                if let Some(e) = g.f.ent(who).filter(|_| !op.s[0].is_empty()) {
+                    e.set_anim(&op.s[0], -1, 0.0);
+                }
                 p.wait = r[0];
             }
         }
+        // Flags in the map's set routes.
+        "PutFlag" => {
+            let f = (route_set(i[0]), i[1]);
+            if i[2] != 0 {
+                g.s.flags.insert(f);
+            } else {
+                g.s.flags.remove(&f);
+            }
+        }
+        "AwaitFlag" if g.s.flag(route_set(i[0]), i[1]) != (i[2] != 0) => {
+            p.pc -= 1;
+            p.wait = 0.001;
+        }
+        "AwaitFlag" => {}
         "LookAt" => {
             if let Some(e) = g.f.ent(who) {
                 e.dir = (i[0] & 3) as u8;
@@ -470,6 +565,12 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
             if kind == 1 || kind == 7 {
                 // Doors, bridges and chests swing to their other picture.
                 let id = if kind == 1 { e.obj.region() } else { e.obj.i("link_object_id") };
+                g.f.cued.remove(&id);
+                if kind == 1 && !play && r[0] > 0.0 && r[0] < 1.0 {
+                    let part = if g.f.backward.contains(&id) { 1.0 - r[0] } else { r[0] };
+                    g.f.cued.insert(id, part);
+                    return;
+                }
                 if !play && r[0] <= 0.0 {
                     // Cued to its first picture: shut again (a reversed
                     // region's first picture is its toggled one).
@@ -588,7 +689,6 @@ impl Game {
             if std::env::var_os("FF1_TRACE").is_some() {
                 eprintln!("script {n}");
             }
-            self.events_run.clear();
             // FFV's opening (Tycoon, Galuf and Lenna, the meteor) has no skip
             // mark of its own; it may be skipped to Bartz on the world map
             // (sc_e_0001_9), as its scenes set nothing the story needs.
@@ -614,13 +714,16 @@ impl Game {
     /// Puts camera and party back in order when a scene is over.
     fn after_script(&mut self) {
         self.f.event = false;
+        self.clear_cast();
         self.msg_at = 0;
         self.f.bird = false;
         self.f.cam = None;
         self.f.cam_mv = None;
         self.f.shake = (0.0, 0.0);
         self.f.brisk = 1.0;
-        self.f.open_msg = None;
+        if self.f.msg_left <= 0.0 {
+            self.f.open_msg = None;
+        }
         let map = self.s.at.map;
         if let Some(e) = self.f.men.first_mut() {
             let m = e.mv.take();
@@ -657,6 +760,7 @@ impl Game {
         let mut answer = 0;
         let mut local = [0i32; 32];
         let mut guard = 0u32;
+        let traced = std::env::var_os("FF1_TRACE").is_some() || self.probe.contains_key("undying");
         loop {
             let Some(op) = code.ops.get(pc) else { return End::Done };
             // The player chose to skip: on with the scene the script named.
@@ -665,6 +769,9 @@ impl Game {
             }
             if std::env::var_os("FF1_OPS").is_some() {
                 eprintln!("op {pc} {} {:?} at frame {}", op.name, &op.i[..3], self.frame);
+            }
+            if traced {
+                self.at_op = format!("op {pc} {} {:?} {}", op.name, &op.i[..3], op.s[0]);
             }
             pc += 1;
             guard += 1;
@@ -713,20 +820,33 @@ impl Game {
                         pc = i[2] as usize;
                     }
                 }
-                "Calc" if op.s[0] == "ScenarioVariable" => {
-                    let k = (i[0] & 63) as usize;
-                    if self.s.svars.len() <= k {
-                        self.s.svars.resize(k + 1, 0);
-                    }
-                    self.s.svars[k] = i[1];
-                }
+                // Sets a variable, adds to it or takes from it: a number or
+                // what another variable holds.
                 "Calc" => {
-                    let to = match op.s[0].as_str() {
-                        "MapLocalVariable" => &mut self.f.vars,
-                        "AreaLocalVariable" => &mut self.f.area_vars,
-                        _ => &mut local,
+                    let w = match op.s[2].as_str() {
+                        "MapLocalVariable" => self.f.vars[(i[1] & 31) as usize],
+                        "AreaLocalVariable" => self.f.area_vars[(i[1] & 31) as usize],
+                        "ScriptLocalVariable" => local[(i[1] & 31) as usize],
+                        "ScenarioVariable" => self.s.svars.get(i[1] as usize).copied().unwrap_or(0),
+                        _ => i[1],
                     };
-                    to[(i[0] & 31) as usize] = i[1];
+                    let to = match op.s[0].as_str() {
+                        "MapLocalVariable" => &mut self.f.vars[(i[0] & 31) as usize],
+                        "AreaLocalVariable" => &mut self.f.area_vars[(i[0] & 31) as usize],
+                        "ScenarioVariable" => {
+                            let k = (i[0] & 255) as usize;
+                            if self.s.svars.len() <= k {
+                                self.s.svars.resize(k + 1, 0);
+                            }
+                            &mut self.s.svars[k]
+                        }
+                        _ => &mut local[(i[0] & 31) as usize],
+                    };
+                    match op.s[1].as_str() {
+                        "＋" => *to += w,
+                        "－" => *to -= w,
+                        _ => *to = w,
+                    }
                 }
                 "SetFlag" => {
                     self.s.flags.insert((category(&op.s[0]), i[0]));
@@ -756,8 +876,11 @@ impl Game {
                 }
                 // Jump when a certain person is (1) or isn't (0) in the party.
                 "BranchByCharacter" => {
-                    let here = self.s.party.iter().any(|c| c.cid == i[0]);
-                    if here == (i[1] == 1) {
+                    // 1: jump if they are not there; the third number asks for
+                    // anyone recruited, not just the party on the map
+                    // (External.Branch.BranchByCharacter).
+                    let here = self.s.party.iter().chain(self.s.reserve.iter().filter(|c| i[2] == 1 && !self.s.away.contains(&c.cid))).any(|c| c.cid == i[0]);
+                    if here != (i[1] == 1) {
                         pc = i[3] as usize;
                     }
                 }
@@ -798,8 +921,14 @@ impl Game {
                     self.s.take(i[0], i[1].max(1));
                 }
                 "AddCondition" => {
-                    for c in &mut self.s.party {
-                        c.cond.insert(i[0]);
+                    // A condition's type and who.
+                    if let Some(k) = self.d.cond_of_type(i[0]) {
+                        for c in self.s.meant(i[1]) {
+                            c.cond.insert(k);
+                            if k == KO() {
+                                c.hp = 0;
+                            }
+                        }
                     }
                 }
                 "SubtractionHP" => {
@@ -814,7 +943,7 @@ impl Game {
                     while self.s.slots.len() < n {
                         self.s.slots.push((vec![], None));
                     }
-                    self.s.slots[n - 1].0 = cids.clone();
+                    self.s.slots[n - 1] = (cids.clone(), None);
                     if self.s.slot == n || self.s.slot == 0 && n == 1 {
                         let (s, d) = (&mut self.s, &self.d);
                         s.take_party(d, &cids);
@@ -837,10 +966,12 @@ impl Game {
                     self.f.zoom_at = (r[3].clamp(0.0, 1.0), r[4].clamp(0.0, 1.0));
                 }
                 "SetTimer" => {
-                    self.f.timer = Some((r[0], op.s[0].clone()));
-                    (self.f.timer_hidden, self.f.timer_held) = (i[0] == 1, false);
+                    self.s.timer = Some((r[0], op.s[0].clone()));
+                    (self.s.timer_hidden, self.s.timer_held) = (i[0] == 1, false);
+                    // Stands still in fights; runs on in scenes.
+                    self.s.timer_ways = (i[1] == 1, i[3] == 1);
                 }
-                "FinishTimer" | "ResetTimer" => self.f.timer = None,
+                "FinishTimer" | "ResetTimer" => self.s.timer = None,
                 "InvalidateTelepo" => self.s.telepo.clear(),
                 "Wait" => self.wait(r[0] / self.f.brisk.max(1.0)),
                 // Someone set walking a route of the map's: who, which, and
@@ -905,6 +1036,7 @@ impl Game {
                         // itself after that many seconds.
                         let bare = i[0] == 3;
                         self.msg_at = i[1].clamp(0, 2);
+                        self.f.msg_left = 0.0;
                         if r[0] < 0.0 {
                             let page = self.pages(&t).into_iter().next().unwrap_or_default();
                             self.f.open_msg = Some((w, page, bare, 0.0));
@@ -942,7 +1074,9 @@ impl Game {
                             }
                             self.f.open_msg = None;
                         } else {
+                            self.answers_next = next;
                             self.say_as(&t, w.as_deref(), bare);
+                            self.answers_next = false;
                         }
                         if !next {
                             self.f.last_page = None;
@@ -950,7 +1084,14 @@ impl Game {
                     }
                 }
                 "MsgClose" => self.f.open_msg = None,
-                "Select" => answer = if self.yes_no() { 0 } else { 1 },
+                "Select" => {
+                    // FFVI's questions bring their own answers, two to six.
+                    let words: Vec<String> = op.s.iter().filter(|s| self.d.has_msg(s)).map(|s| self.fill_text(self.d.msg(s))).collect();
+                    self.question = Some((format!("{} {pc}", self.trace_script), words.len().max(2), 0));
+                    // (the third number: the answer first pointed at)
+                    answer = self.pick_answer(&words, i[2].max(0) as usize) as i32;
+                    self.question = None;
+                }
                 "FadeOut" => {
                     let (c, a) = rgba(i);
                     self.f.fade.0 = c;
@@ -981,7 +1122,7 @@ impl Game {
                     // flickers and light coming back around each attack play
                     // BRISK times faster than the script says (owner's request);
                     // the slashes and those who move keep their own pace.
-                    if self.f.sepia && a > 0.0 {
+                    if (self.f.sepia || self.f.looks[1].1 > 0.0) && a > 0.0 {
                         self.f.brisk = BRISK;
                     }
                     let secs = r[0] / self.f.brisk.max(1.0);
@@ -1004,22 +1145,33 @@ impl Game {
                     shake(self, op);
                 }
                 "SetEntities" => self.set_events(&op.s[0]),
-                // The view from the air flies by itself (FFV's meteor over the
-                // world): moves and turns are queued, then flown together.
-                // Turning isn't shown; the view goes on northward.
-                "AddAirShipMoveTask" => self.f.flights.push((r[0].max(0.0), r[2].max(0.0))),
-                "AddAirShipRotateChangeTask" => self.f.flights.push((r[0].max(0.0), 0.0)),
-                // Rising, sinking and height changes (FFVI's airship) take
-                // their time; the height itself isn't shown.
-                "AddAirshipUpDownMoveTask" | "AddAirShipFlightAltitudeChangeTask" => self.f.flights.push((r[0].max(0.0), 0.0)),
+                // The view from the air flies by itself (FFVI's scenes):
+                // moves, turns and climbs are lined up, then begun together.
+                // A first number 1 gives where the change starts from.
+                "AddAirShipMoveTask" => {
+                    let pace = SHIP_TILES[(i[0].max(0) as usize).min(4)];
+                    self.f.flights.go = Some((r[0].max(0.0), r[1] * pace, r[2] * pace));
+                }
+                "AddAirShipRotateChangeTask" => {
+                    let from = if i[0] == 1 { r[2] } else { self.f.fly.heading };
+                    self.f.flights.turn = Some((0.0, r[0].max(0.0), from, from + r[1]));
+                }
+                "AddAirshipUpDownMoveTask" => {
+                    let from = if i[0] == 1 { r[2] / 2.0 } else { self.f.fly.rise };
+                    self.f.flights.lift = Some((0.0, r[0].max(0.0), from, r[1] / 2.0));
+                }
+                "AddAirShipFlightAltitudeChangeTask" => {
+                    let from = if i[0] == 1 { r[2] } else { self.f.fly.alt };
+                    self.f.flights.climb = Some((0.0, r[0].max(0.0), from, r[1]));
+                }
                 "StartAirShipAutoManipulate" => {
-                    let secs = self.f.flights.iter().map(|f| f.0).fold(0.0, f32::max);
-                    let tiles: f32 = self.f.flights.iter().map(|f| f.0 * f.1 * FLIGHT_TILES).sum();
-                    self.f.flights.clear();
-                    if tiles > 0.01 && secs > 0.0 {
-                        self.f.cam_mv = Some(Mv { dx: 0.0, dy: -1.0, left: tiles, secs: secs / tiles });
-                    }
-                    self.wait(secs);
+                    // Begun together; the scene goes on and waits by itself.
+                    let new = std::mem::take(&mut self.f.flights);
+                    let f = &mut self.f.fly;
+                    f.turn = new.turn.or(f.turn);
+                    f.climb = new.climb.or(f.climb);
+                    f.lift = new.lift.or(f.lift);
+                    f.go = new.go.or(f.go);
                 }
                 // The scene from here may be skipped, to that map, entrance
                 // and script; 0 ends it.
@@ -1042,6 +1194,7 @@ impl Game {
                         }
                     } else if i[1] != 1 {
                         self.set_bird(air);
+                        self.f.fly.up = if air { 1.0 } else { 0.0 };
                     }
                     // FFVI's march on Narshe looks so from the first picture.
                     if air && code.ops.iter().any(|o| o.name == "SysCall" && o.s[0] == "スカイボックススクロール：OP") {
@@ -1051,12 +1204,33 @@ impl Game {
                         self.wait(r[0]);
                     }
                 }
-                // 1: the map in sepia, people in colour (FFIV's memory of the
-                // raid on Mysidia, FFVI's Locke remembering Rachel); the
-                // second number 1 ends it, as kind 0 does.  Other kinds are
-                // not done.
-                "ScreenEffect" if i[0] <= 1 => self.f.sepia = i[0] == 1 && i[1] == 0,
-                "ShowMapTitle" => self.f.title = Some((self.d.msg(&op.s[0]).to_string(), 0.0)).filter(|t| !t.0.is_empty() && self.d.has_msg(&op.s[0])),
+                // Which effect (see `Field::looks`); the second number is 0 to
+                // begin and 1 to end it, in r0 seconds.  Sepia tones the map
+                // and leaves the people in colour (FFIV's memory of the raid
+                // on Mysidia, FFVI's Locke remembering Rachel).
+                "ScreenEffect" => {
+                    let l = &mut self.f.looks[(i[0] & 3) as usize];
+                    l.1 = if i[1] == 0 { 1.0 } else { 0.0 };
+                    if i[0] == 2 {
+                        // The wave starts at its strongest and dies away.
+                        *l = (1.0, 0.0, 1.0);
+                    }
+                    l.2 = if r[0] > 0.0 { 1.0 / r[0] } else if i[0] == 2 { 1.0 } else { f32::INFINITY };
+                    if r[0] <= 0.0 && i[0] != 2 {
+                        l.0 = l.1;
+                    }
+                }
+                // A setting of the map's water, from r0 to r1 in r2 seconds.
+                "Water" => {
+                    let name = op.s[0].clone();
+                    self.f.waters.retain(|w| w.0 != i[0] || w.1 != name);
+                    self.f.waters.push((i[0], name, r[0], r[1], r[2], 0.0));
+                }
+                // The area, the place, or "area – place" (MSG_LOCATION_STICK).
+                "ShowMapTitle" => {
+                    let names: Vec<&str> = op.s[..2].iter().filter(|s| self.d.has_msg(s)).map(|s| self.d.msg(s)).filter(|s| !s.is_empty()).collect();
+                    self.f.title = Some((names.join(" – "), 0.0)).filter(|t| !t.0.is_empty());
+                }
                 "HidePlayer" => {
                     if let Some(e) = self.f.ent(LEADER) {
                         (e.alpha, e.alpha_to) = (0.0, 0.0);
@@ -1064,7 +1238,8 @@ impl Game {
                 }
                 "HideMob" | "RestoreMob" => {
                     let to = if op.name == "HideMob" { 0.0 } else { 1.0 };
-                    for e in self.f.ents.iter_mut().filter(|e| matches!(e.obj.kind(), 6 | 17)) {
+                    // (up to five who stay in sight)
+                    for e in self.f.ents.iter_mut().filter(|e| matches!(e.obj.kind(), 6 | 17) && (e.id == 0 || !i[..5].contains(&e.id))) {
                         e.alpha_to = to;
                         e.alpha_step = 1.0 / r[0].max(0.05);
                     }
@@ -1104,25 +1279,39 @@ impl Game {
                     return End::Then(forced);
                 }
                 "ChangeScript" => {
-                    // Plays another script and comes back.
+                    // Plays another script; 1: and comes back.
                     if let Some(c) = Code::load(self, &op.s[0], self.s.at.map) {
                         match self.run_code(Rc::new(c)) {
                             End::Done => {}
                             e => return e,
                         }
                     }
+                    // 0: in place of this one.
+                    if i[0] == 0 {
+                        return End::Done;
+                    }
                 }
                 "Encount" | "EncountBoss" => {
-                    let bg = if self.s.at.map == 1 { self.d.i("foot_information", self.terrain(), "battle_background_asset_id") } else { 0 };
-                    let out = self.fight(i[0], bg, true, op.name == "EncountBoss");
+                    let bg = if self.d.is_world(self.s.at.map) { self.d.i("foot_information", self.terrain(), "battle_background_asset_id") } else { 0 };
+                    // A lost fight ends the game, unless the script that
+                    // follows asks how it went (FFVI: the story goes on).
+                    let asks = !op.s[0].is_empty() && Code::load(self, &op.s[0], self.s.at.map).is_some_and(|c| c.ops.iter().any(|o| o.name == "SysCall" && o.s[0] == "戦闘結果取得"));
+                    self.may_lose = asks;
+                    // One of up to four line-ups.
+                    let mut line = i[0];
+                    if op.name == "Encount" {
+                        let any: Vec<i32> = i[..4].iter().copied().filter(|&p| p > 0).collect();
+                        if any.len() > 1 {
+                            line = any[self.rng.range(0, any.len() as i32 - 1) as usize];
+                        }
+                    }
+                    let out = self.fight(line, bg, true, op.name == "EncountBoss");
+                    self.may_lose = false;
                     self.battle_result = match out {
                         crate::battle::Outcome::Won => 1,
                         crate::battle::Outcome::Lost => 2,
                         crate::battle::Outcome::Fled => 3,
                     };
-                    // A lost fight ends the game, unless the script that
-                    // follows asks how it went (FFVI: the story goes on).
-                    let asks = !op.s[0].is_empty() && Code::load(self, &op.s[0], self.s.at.map).is_some_and(|c| c.ops.iter().any(|o| o.name == "SysCall" && o.s[0] == "戦闘結果取得"));
                     if let (crate::battle::Outcome::Lost, false) = (out, asks) {
                         return End::Title;
                     }
@@ -1131,7 +1320,9 @@ impl Game {
                     if op.s[0].is_empty() {
                         self.fade_in(0.3);
                     } else {
-                        if op.name == "EncountBoss" {
+                        // Where the party stands afterwards; 0,0: where it
+                        // is (FFVI's dragons that roam; estimated).
+                        if op.name == "EncountBoss" && (i[1], i[2]) != (0, 0) {
                             for e in self.f.men.iter_mut().take(1) {
                                 (e.x, e.y) = (i[1] as f32, i[2] as f32);
                             }
@@ -1179,25 +1370,34 @@ impl Game {
                     }
                     self.f.vars[0] = i32::from(ok);
                 }
+                // Amount (0: all), with the fallen, with the petrified, (MP)
+                // points instead of charges, who: `External.Misc`.
                 "RecoveryHP" | "RecoveryMP" => {
                     let hp = op.name == "RecoveryHP";
-                    for c in self.s.party.iter_mut().filter(|c| !c.cond.contains(&KO()) && !c.cond.contains(&STONE())) {
+                    let charges = matches!(self.d.game, 1 | 3);
+                    for c in self.s.meant(i[4]) {
+                        if c.cond.contains(&KO()) && i[1] == 0 || c.cond.contains(&STONE()) && i[2] == 0 {
+                            continue;
+                        }
+                        let more = |now: i32, most: i32| if i[0] > 0 { (now + i[0]).min(most) } else { most };
                         if hp {
-                            c.hp = if i[0] > 0 { (c.hp + i[0]).min(c.mhp) } else { c.mhp };
-                        } else {
+                            c.cond.remove(&KO());
+                            c.hp = more(c.hp, c.mhp);
+                        } else if charges {
                             for l in 0..8 {
-                                c.charges[l] = if i[0] > 0 { (c.charges[l] + i[0]).min(c.max_charges[l]) } else { c.max_charges[l] };
+                                c.charges[l] = more(c.charges[l], c.max_charges[l]);
                             }
+                        } else {
+                            c.mp = more(c.mp, c.mmp);
                         }
                     }
-                    if i[2] != 0 {
-                        self.se(934);
-                    }
                 }
+                // A condition's type (0: all of them) and who.
                 "RemoveCondition" => {
-                    for c in &mut self.s.party {
-                        c.cond.retain(|&k| (k == KO() || k == STONE()) && i[0] != 0);
-                        if i[0] == 0 && c.hp == 0 {
+                    let types = self.d.t("condition");
+                    for c in self.s.meant(i[1]) {
+                        c.cond.retain(|&k| i[0] != 0 && types.i(k, "condition_type") != i[0]);
+                        if c.hp == 0 && !c.cond.contains(&KO()) {
                             c.hp = 1;
                         }
                     }
@@ -1210,7 +1410,7 @@ impl Game {
                         self.fade_in(0.3);
                         return End::Done;
                     };
-                    if i[0] == 0 || m == 1 {
+                    if i[0] == 0 || self.d.is_world(m) {
                         self.s.telepo.clear();
                     }
                     if self.f.fade.1 < 1.0 {
@@ -1222,7 +1422,14 @@ impl Game {
                         Flow::Reload => End::Reload,
                     };
                 }
-                "PlayBGM" => self.music_with(i[0], r[0]),
+                "PlayBGM" => {
+                    // A place to start from: from the top again even if it
+                    // is playing (the place itself isn't sought).
+                    if r[1] > 0.0 {
+                        self.mixer().lock().unwrap().music_id = 0;
+                    }
+                    self.music_with(i[0], r[0]);
+                }
                 "StopBGM" => self.mixer().lock().unwrap().stop_music(r[0]),
                 "PauseBGM" => {
                     let m = self.mixer();
@@ -1249,7 +1456,7 @@ impl Game {
                         // time since the tune began.
                         let p = played();
                         let heard = if p > p0 || t < 0.25 && p > 0.0 { p } else { self.time - self.music_began };
-                        if heard >= r[0] || t > r[0] {
+                        if heard >= r[0] || t > r[0] || self.probe.contains_key("tunes") {
                             break;
                         }
                         self.field_frame();
@@ -1322,19 +1529,29 @@ impl Game {
                     self.sync_place();
                     self.save_screen(false);
                 }
-                "GoToTitle" => return End::Title,
+                "GoToTitle" => {
+                    if let Some(s) = self.loading.take() {
+                        self.s = *s;
+                        return End::Reload;
+                    }
+                    return End::Title;
+                }
                 // A vehicle put on the world map: transportation id, map,
                 // x, y. Only FFV's chocobo is followed so far (type 11).
-                "SetVehicle" if self.d.i("transportation", op.i[0], "type_id") == 11 => {
+                // Type 11 is FFV's Boko, 9 the other games' chocobos (FFV's
+                // black one, which flies, apart).
+                "SetVehicle" if matches!((self.d.i("transportation", op.i[0], "type_id"), self.d.game), (11, _) | (9, 1..=4 | 6)) => {
                     self.s.mount = op.i[0];
                     self.s.chocobo = Some((op.i[2], op.i[3]));
+                    self.s.chocobo_map = op.i[1];
                     self.load_vehicles();
                 }
                 // FFVI's airships (type 8): where one is parked on a world map.
-                "SetVehicle" if self.d.game == 6 && self.d.i("transportation", op.i[0], "type_id") == 8 => {
+                "SetVehicle" if self.d.game == 6 && matches!(op.i[0], 4 | 5) => {
                     self.s.set_vehicle = op.i[0];
                     self.s.airship_kind = op.i[0];
                     self.s.airship = Some((op.i[2], op.i[3]));
+                    self.s.airship_map = op.i[1];
                     self.load_vehicles();
                 }
                 "SetVehicle" => self.s.set_vehicle = op.i[0],
@@ -1360,6 +1577,12 @@ impl Game {
                         self.s.ride = 1;
                     }
                 }
+                // FFVI: the airship is gone until a scene sets it out again
+                // (Gau's joining only borrows it for a look at the land).
+                "LoseVehicle" if self.d.game == 6 && matches!(op.i[0], 4 | 5) => {
+                    self.s.airship = None;
+                    self.s.airship_hidden = false;
+                }
                 // The machine the party walks in is given up (FFVI's opening
                 // gives it up and takes it again at Narshe's gate).
                 "LoseVehicle" => {
@@ -1370,8 +1593,16 @@ impl Game {
                 // Party members climb into the same machine (FFVI: Biggs
                 // and Wedge in their Magitek armor beside Terra).
                 "RideVehicleNPC" => {
-                    let armor = self.d.i("transportation", op.i[0], "type_id") == 12;
-                    if op.i[1] < -1000 && armor {
+                    let kind = self.d.i("transportation", op.i[0], "type_id");
+                    // FFVI's chocobos seat people and the party on any map.
+                    let bird = kind == 9 && self.d.game == 6;
+                    let armor = kind == 12;
+                    if bird {
+                        self.load_ride(op.i[0]);
+                    }
+                    if op.i[1] < -1000 && bird {
+                        (self.s.mount, self.s.ride) = (op.i[0], 5);
+                    } else if op.i[1] < -1000 && armor {
                         self.s.armor = op.i[0];
                         // Seated only: Biggs and Wedge show once a SetPos
                         // places them (the original never shows them at
@@ -1396,12 +1627,23 @@ impl Game {
                             self.spawn_actor(id);
                         }
                         if let Some(e) = self.f.ent(id) {
-                            e.ride = if armor { op.i[0] } else { 0 };
+                            e.ride = if armor || bird { op.i[0] } else { 0 };
                         }
                     }
                 }
                 // The last fight's end, into the script's variable 0.
+                // Who leads the party just spoken to, by character number.
+                "SysCall" if op.s[0] == "RTS：他パーティと会話" => local[0] = self.party_ahead(),
+                "SysCall" if op.s[0] == "獣ヶ原にいる" => local[0] = self.on_veldt() as i32,
                 "SysCall" if op.s[0] == "戦闘結果取得" => local[0] = self.battle_result,
+                "SysCall" if op.s[0] == "光の道判定" => {
+                    local[0] = self.light_caught() as i32;
+                    if std::env::var_os("FF1_TRACE").is_some() {
+                        let m = &self.f.men[0];
+                        println!("[{}]     light {:?}, party {},{} facing {}: {}", self.frame, self.f.ents.iter().find(|e| e.id == 16).map(|e| (e.x, e.y)), m.x, m.y, m.dir, local[0]);
+                    }
+                }
+                "SysCall" if op.s[0].starts_with("光の道ポリライン") => self.f.lines_held = op.s[0].ends_with("停止"),
                 "SysCall" => {
                     if let Some(e) = self.sys_call(&op.s[0]) {
                         return e;
@@ -1427,6 +1669,16 @@ impl Game {
         for c in self.s.party.iter_mut().chain(self.s.reserve.iter_mut()).filter(|c| c.cid == cid) {
             c.name = name.clone();
         }
+    }
+    /// The Rename Card: one of the party, offered the name they have.
+    pub fn rename_someone(&mut self) -> bool {
+        let Some(k) = self.pick_member(0, None) else { return false };
+        let (cid, now) = (self.s.party[k].cid, self.s.party[k].name.clone());
+        self.rename(cid);
+        if self.s.party[k].name.trim().is_empty() {
+            self.s.party[k].name = now;
+        }
+        true
     }
     fn unpause_music(&mut self) {
         let back = self.mixer().lock().unwrap().pop();
@@ -1474,6 +1726,91 @@ impl Game {
             (self.f.bird, self.f.march, self.f.tilt, self.f.tilt_to) = (true, true, 0.0, 0.0);
         }
     }
+    /// One of the scripts' own calls, made from elsewhere.
+    pub fn call(&mut self, name: &str) {
+        let _ = self.sys_call(name);
+    }
+    /// FFVI's "layer scroll" calls.
+    fn slide_layers(&mut self, what: &str) {
+        use crate::field::Leg;
+        let set = |s: &mut Self, on: &[usize], at: Option<(f32, f32)>, v: Option<(f32, f32)>| {
+            s.f.slide_plan.clear();
+            for &n in on {
+                s.f.slides[n].at = at.unwrap_or(s.f.slides[n].at);
+                s.f.slides[n].v = v.unwrap_or(s.f.slides[n].v);
+            }
+        };
+        let plan = |s: &mut Self, n: usize, first: (f32, f32), then: &[(f32, (f32, f32))]| {
+            set(s, &[n], None, Some(first));
+            s.f.slide_plan = then.iter().map(|&(t, v)| (t, n, v)).collect();
+        };
+        match what {
+            "停車準備" => set(self, &[0, 1], Some((-400.0, 0.0)), None),
+            "停車" => self.slide_legs(&[0, 1], &[Leg { from: (-450.0, 0.0), to: (224.0, 0.0), secs: 12.8, ease: 2 }], &[]),
+            "停車中" => set(self, &[0, 1], Some((224.0, 0.0)), None),
+            "発車" => {
+                // How the first step gathers speed is estimated.
+                let leg = |a: f32, b: f32, secs: f32, ease: u8| Leg { from: (a * 16.0, 0.0), to: (b * 16.0, 0.0), secs, ease };
+                let legs = [leg(14.0, 15.0, 2.56, 1), leg(15.0, 20.0, 4.0, 0), leg(20.0, 23.0, 1.6, 0), leg(23.0, 26.0, 1.4, 0), leg(26.0, 32.0, 1.4, 0), leg(32.0, 38.0, 1.2, 0)];
+                let words = [(3.56, "E0214_03_372_a_06"), (4.61, ""), (7.61, "E0214_03_372_a_07"), (8.56, ""), (8.66, "E0214_03_372_a_08"), (9.71, "")];
+                self.slide_legs(&[0, 1], &legs, &words);
+                set(self, &[0, 1], None, Some((96.0, 0.0)));
+            }
+            "中断30450" => set(self, &[0, 1], Some((2000.0, 0.0)), Some((0.0, 0.0))),
+            "中断30440_1" => set(self, &[0, 3], Some((-300.0, 0.0)), None),
+            "切り離し" => {
+                self.slide_legs(&[0, 3], &[Leg { from: (0.0, 0.0), to: (-170.0, 0.0), secs: 6.0, ease: 1 }], &[]);
+                set(self, &[0, 3], Some((-320.0, 0.0)), None);
+            }
+            "砂漠" => set(self, &[0], None, Some((48.0, 0.0))),
+            "砂漠停止" => set(self, &[0], None, Some((0.0, 0.0))),
+            "フィガロ城" => set(self, &[0], None, Some((0.0, -32.0))),
+            "EV" => set(self, &[0, 1, 2], None, Some((0.0, -48.0))),
+            "バレンの滝１" => set(self, &[1, 2], None, Some((0.0, 25.0))),
+            "バレンの滝２" => set(self, &[1, 2], None, Some((0.0, 60.0))),
+            "バレンの滝停止" => set(self, &[1, 2], None, Some((0.0, 0.0))),
+            "ブラックジャック１" => set(self, &[0], None, Some((8.0, 32.0))),
+            "ブラックジャック２" => set(self, &[0], None, Some((8.0, 60.0))),
+            "魔大陸出現" => plan(self, 0, (-16.0, -32.0), &[(1.9, (-2.0, 0.0)), (2.6, (0.0, -32.0))]),
+            "モブリズの村崩落" => plan(self, 1, (0.0, 64.0), &[(0.8, (0.0, 2.0)), (1.05, (0.0, 16.0))]),
+            "魔大陸脱出地割れ" => plan(self, 0, (-32.0, 0.0), &[(0.8, (-4.0, 0.0)), (1.2, (64.0, 0.0)), (1.6, (-8.0, 0.0))]),
+            "魔大陸脱出レテ川" => plan(self, 2, (-32.0, 0.0), &[(0.35, (-10.0, 0.0))]),
+            "魔大陸脱出コルツ山" => set(self, &[0], Some((0.0, -100.0)), Some((0.0, -28.0))),
+            w if w.contains("初期化") => set(self, &[2], Some((0.0, -128.0)), None),
+            w if w.contains("落とす") => self.slide_legs(&[2], &[Leg { from: (0.0, -128.0), to: (0.0, 0.0), secs: 0.35, ease: 0 }], &[]),
+            w if w.contains("上げる") => self.slide_legs(&[2], &[Leg { from: (0.0, 0.0), to: (0.0, -128.0), secs: 1.4, ease: 0 }], &[]),
+            _ => {}
+        }
+    }
+    /// Moves layers step by step while the scene waits; words come up over it
+    /// at their times ("" takes them away).
+    fn slide_legs(&mut self, on: &[usize], legs: &[crate::field::Leg], words: &[(f32, &str)]) {
+        self.f.slide_plan.clear();
+        let mut words = words.iter().peekable();
+        let mut gone = 0.0;
+        for l in legs {
+            let mut t = 0.0;
+            loop {
+                for &n in on {
+                    self.f.slides[n].at = l.at(t);
+                }
+                while let Some((_, key)) = words.next_if(|w| w.0 <= gone + t) {
+                    self.f.open_msg = (!key.is_empty()).then(|| {
+                        let text = self.d.msg(key).to_string();
+                        let page = self.pages(&text).into_iter().next().unwrap_or_default();
+                        (self.d.speaker(key).map(|s| s.to_string()), page, false, 0.0)
+                    });
+                }
+                if t >= l.secs {
+                    break;
+                }
+                let step = 0.03f32.min(l.secs - t).max(0.001);
+                self.wait(step);
+                t += step.max(self.dt * 0.999);
+            }
+            gone += l.secs;
+        }
+    }
     fn sys_call(&mut self, name: &str) -> Option<End> {
         if self.d.game == 5 {
             if let Some(e) = self.five_sys_call(name) {
@@ -1504,6 +1841,27 @@ impl Game {
         // request names them in Japanese; FFIII's companions only walk along.
         let joins = name.contains("加入");
         if (joins || name.contains("離脱") || name.starts_with("控えに移動")) && !name.contains("同行者") {
+            // FFVI's groups and doubles: the ten moogles of the defence, the
+            // two ghosts (both nameless), the Mog who chooses a scenario.
+            let several: &[i32] = match name.split('：').nth(1) {
+                _ if self.d.game != 6 => &[],
+                Some("モーグリたち") => &[19, 20, 21, 22, 23, 24, 25, 26, 27, 28],
+                Some("ゆうれい-１") => &[17],
+                Some("ゆうれい-２") => &[18],
+                Some("モグ（ナルシェSIM）") => &[29],
+                _ => &[],
+            };
+            if !several.is_empty() {
+                for &cid in several {
+                    if joins {
+                        self.s.join(&self.d, cid);
+                    } else {
+                        self.s.leave(cid);
+                    }
+                }
+                self.rebuild_men();
+                return None;
+            }
             let who = self.d.ja_names.iter().filter(|(_, n)| name.contains(n.as_str())).max_by_key(|(_, n)| n.chars().count()).map(|p| p.0);
             if let Some(cid) = who {
                 if joins {
@@ -1539,20 +1897,41 @@ impl Game {
             }
             return None;
         }
-        // "Form a party" (FFVI).  Two and three parties (the Narshe defence,
-        // Kefka's Tower) and the opera's are formed as one for now.
+        // "Form a party" (FFVI), one, two or three.
         if name.starts_with("パーティ編成") && self.d.game == 6 {
             let n = if name.contains('３') { 3 } else if name.contains('２') { 2 } else { 1 };
             if n > 1 {
                 self.form_parties(n);
             } else {
-                self.party_select();
+                // (`OrganizeEnterOperaParty`: Celes and Locke go in any case)
+                self.party_select(if name.contains("オペラ") { &[7, 2] } else { &[] });
             }
             self.rebuild_men();
             return None;
         }
         // "RTS: switch the party being played" (the field's party key runs
         // sc_sht_corps, which calls this between a fade out and in).
+        // The fight belongs to the party the foe met, whose number is in the
+        // map's variable 0; afterwards the one played before goes on.
+        if name == "RTS：エンカウントパーティ切替" {
+            self.f.before_fight = self.s.slot.max(1);
+            let n = self.f.vars[0] as usize + 1;
+            if n != self.s.slot.max(1) && self.s.slots.get(n - 1).is_some_and(|s| !s.0.is_empty()) {
+                self.switch_slot(n, false);
+            }
+            return None;
+        }
+        if name == "RTS：エンカウント前パーティ復元" {
+            let n = std::mem::take(&mut self.f.before_fight);
+            if n > 0 && n != self.s.slot {
+                // Where a scene put the beaten party is where it stays.
+                if let Some(e) = self.f.men.first() {
+                    (self.s.at.x, self.s.at.y, self.s.at.layer, self.s.at.dir) = (e.tx(), e.ty(), e.layer, e.dir);
+                }
+                self.switch_slot(n, false);
+            }
+            return None;
+        }
         if name == "RTS：操作パーティ切替" {
             if let Some(n) = self.s.next_slot() {
                 self.switch_slot(n, false);
@@ -1575,28 +1954,60 @@ impl Game {
                 if let Some(e) = self.f.ent(-1001) {
                     (e.alpha, e.alpha_to) = (1.0, 1.0);
                 }
+                // FFVI's runs off home once left.
+                if self.d.game == 6 {
+                    self.s.chocobo = None;
+                }
             }
+            if self.d.game == 6 && self.s.ride == 3 {
+                self.leave_ship();
+            }
+            return None;
+        }
+        // The leader shows on the bird by riding it.
+        if name == "リーダーがチョコボに乗る" {
+            return None;
         }
         // FFVI's airships: on board in the view from the air, and off again
         // where it then waits.
-        if self.d.game == 6 && name.starts_with("乗り物に乗る") && (name.contains("ブラックジャック") || name.contains("ファルコン")) {
-            self.s.airship_kind = if name.contains("ファルコン") { 5 } else { 4 };
+        if self.d.game == 6 && name.starts_with("乗り物に乗る") && ["ブラックジャック", "ファルコン", "トランスティナ", "鳥"].iter().any(|n| name.contains(n)) {
+            // Esper Terra and the bird that carries the letter fly likewise.
+            self.s.flown = if name.contains("ティナ") { 7 } else if name.contains("鳥") { 8 } else { 0 };
+            if self.s.flown == 0 {
+                self.s.airship_kind = if name.contains("ファルコン") { 5 } else { 4 };
+                // Flown once: from now on the wheel leaves the ship where it
+                // waits, and asks where to go (`tests/cases/ff6/wheel.toml`).
+                self.s.flags.insert((category("TreasureFlag4"), 131 + self.s.airship_kind));
+            }
             self.load_vehicles();
+            if self.d.is_world(self.s.at.map) {
+                (self.s.ride, self.f.air) = (3, 1.0);
+                if self.f.bird {
+                    self.f.fly.up = 1.0;
+                }
+            }
             return None;
         }
         // "Get on the vehicle: chocobo" (FFV, Bartz on Boko at the start).
         if name.starts_with("乗り物に乗る") && name.contains("チョコボ") && self.s.chocobo.is_some() {
             self.s.ride = 5;
+            // It stands where the scene put it; its rider is there too.
+            if let Some((x, y)) = self.s.chocobo.filter(|_| self.d.game == 6 && self.s.chocobo_map == self.s.at.map) {
+                (self.s.at.x, self.s.at.y) = (x, y);
+                if let Some(e) = self.f.men.first_mut() {
+                    (e.x, e.y) = (x as f32, y as f32);
+                }
+            }
             return None;
         }
         match name {
             "MapEntryRoofControl" => self.f.show_roof = None,
-            "タイマー一時停止" => self.f.timer_held = true,
+            "タイマー一時停止" => self.s.timer_held = true,
             // "Change script on time-out" (no numbers): the countdown's own
             // script takes over once it reaches zero, which the field
             // already does each frame, in battle too.
             "時間切れでスクリプト変更" => {}
-            "タイマー一時停止解除" => self.f.timer_held = false,
+            "タイマー一時停止解除" => self.s.timer_held = false,
             "モノクロフィルターかける" => self.f.mono = true,
             "モノクロフィルターはずす" => self.f.mono = false,
             "荒れた海" => self.f.rough = true,
@@ -1605,6 +2016,12 @@ impl Game {
             // FFVI's march on Narshe under the opening's staff roll: the
             // low camera, Narshe's skybox picture, and the scene holds while
             // the walkers go on (their Lerps take 117 s).
+            "スカイボックススクロール：帝国へ" => {
+                if let Some(c) = &mut self.f.capital {
+                    c.0 = Some(0.0);
+                }
+                self.wait(CAPITAL_SECS);
+            }
             "スカイボックススクロール：OP" => {
                 self.march();
                 let cards = read_staff(&self.d.root.join("message").join("op_staff.txt"));
@@ -1630,36 +2047,14 @@ impl Game {
                 self.f.storm_to = 1.0;
             }
             "砂嵐非表示" => self.f.storm_to = 0.0,
-            // FFVI's scene pictures.  Layer scrolls slide the far picture
-            // (pixels a second, estimated: the speeds live in native code).
-            n if n.starts_with("レイヤースクロール：") => {
-                let what = &n["レイヤースクロール：".len()..];
-                let v = match what {
-                    "発車" => Some((120.0, 0.0)),
-                    "停車準備" => Some((40.0, 0.0)),
-                    "砂漠" | "EV" | "フィガロ城" => Some((60.0, 0.0)),
-                    "バレンの滝１" => Some((0.0, 240.0)),
-                    "バレンの滝２" => Some((0.0, 480.0)),
-                    "ブラックジャック１" => Some((60.0, 0.0)),
-                    "ブラックジャック２" => Some((180.0, 0.0)),
-                    "魔大陸出現" | "モブリズの村崩落" => Some((0.0, -40.0)),
-                    w if w.starts_with("魔大陸脱出") => Some((0.0, 120.0)),
-                    w if w.contains("上げる") => Some((0.0, 120.0)),
-                    w if w.contains("落とす") => Some((0.0, -120.0)),
-                    w if w.contains("初期化") => {
-                        self.f.far_shift = (0.0, 0.0);
-                        Some((0.0, 0.0))
-                    }
-                    // stop, stopped, halt, interrupted ...; uncoupling
-                    // the train cars leaves the picture as it was.
-                    "切り離し" => None,
-                    _ => Some((0.0, 0.0)),
-                };
-                if let Some(v) = v {
-                    self.f.far_speed = v;
-                }
-            }
+            // FFVI slides layers of the map itself: the ghost train, the
+            // clouds under the deck, the falls. Places, speeds and times
+            // are the original's (Current.LayerScroll*, Scroll*, *PhantomTrain);
+            // it holds the scene while a move lasts.
+            n if n.starts_with("レイヤースクロール：") => self.slide_layers(&n["レイヤースクロール：".len()..]),
             "全レイヤーのスクロールリセット" => {
+                self.f.slides = Default::default();
+                self.f.slide_plan.clear();
                 self.f.far_speed = (0.0, 0.0);
                 self.f.far_shift = (0.0, 0.0);
             }
@@ -1687,15 +2082,14 @@ impl Game {
             // pieces, each played and then waited for.
             n if n.starts_with("ED名前") => {
                 let who = self.d.ja_names.iter().filter(|(_, j)| n.contains(j.as_str())).max_by_key(|(_, j)| j.chars().count()).map(|p| p.0);
-                match (n.get("ED名前".len().."ED名前".len() + 2), who) {
-                    (Some("SI" | "FI"), Some(cid)) => self.f.ed_name = Some((cid, 0.0, 1.0)),
-                    (Some("SO" | "FO"), Some(_)) => {
-                        if let Some(e) = &mut self.f.ed_name {
-                            e.2 = 0.0;
-                        }
-                    }
-                    _ => self.f.ed_name = None,
-                }
+                let step = match n.get("ED名前".len().."ED名前".len() + 2) {
+                    Some("FI") => Some(crate::field::EdStep::NameIn),
+                    Some("SO") => Some(crate::field::EdStep::NameOut),
+                    Some("SI") => Some(crate::field::EdStep::FullIn),
+                    Some("FO") => Some(crate::field::EdStep::FullOut),
+                    _ => None,
+                };
+                self.f.ed_name = step.zip(who).map(|(s, c)| (s, c, 0.0));
             }
             n if n.starts_with("顔グラ表示") => {
                 self.f.face = n.strip_prefix("顔グラ表示：").and_then(|w| self.d.ja_names.iter().find(|(_, j)| w.contains(j.as_str())).map(|p| p.0));
@@ -1719,8 +2113,18 @@ impl Game {
             // the game's code, in the view from the air; ours flies on ahead
             // for the time the rides take (estimated), and the airship's
             // flights to a destination likewise.
-            n if n.starts_with("トロッコ移動：") || n.starts_with("蛇の道移動：") || n.starts_with("飛空艇目的地移動：") => {
-                let secs = if n.starts_with("トロッコ") { 8.0 } else if n.starts_with("蛇の道") { 16.0 } else { 4.0 };
+            n if n.starts_with("飛空艇目的地移動：") => {
+                let to = n.trim_start_matches("飛空艇目的地移動：");
+                if let Some(p) = crate::flight_paths::path(to) {
+                    self.f.path = Some((p, 0.0));
+                    while self.f.path.is_some() {
+                        self.field_frame();
+                        self.end_frame();
+                    }
+                }
+            }
+            n if n.starts_with("トロッコ移動：") || n.starts_with("蛇の道移動：") => {
+                let secs = if n.starts_with("トロッコ") { 8.0 } else { 16.0 };
                 let tiles = secs * FLIGHT_TILES;
                 self.f.cam_mv = Some(Mv { dx: 0.0, dy: -1.0, left: tiles, secs: secs / tiles });
                 if !n.starts_with("トロッコ") {
@@ -1731,27 +2135,46 @@ impl Game {
                 let left = self.f.cam_mv.as_ref().map_or(0.0, |m| m.left * m.secs);
                 self.wait(left);
             }
-            // Cid's health on the island is ScenarioVariable 2 (the care
-            // script feeds him fish: +32, +12, -8, -32; 29 or less and he
-            // dies, over 255 and he is well).  The clock that wears it down
-            // is in the game's code: one point every CID_SECS (estimated).
-            "シドタイマー：再開" => self.s.cid_on = true,
-            "シドタイマー：一時停止" => self.s.cid_on = false,
-            "シドタイマー：HPチェック" | "シドタイマー：タイマーチェック" => {
-                let lost = (self.s.cid_secs / CID_SECS) as i32;
-                self.s.cid_secs -= lost as f32 * CID_SECS;
+            // Cid's health on the island (ScenarioVariable 2): the seconds
+            // left on the timer. The care script feeds him fish between the
+            // two checks; 29 or less and he dies, over 255 and he is well.
+            // Away on the world map the clock stands still.
+            // (Current.CheckHpAtCidTimer, CheckTimerAtCidTimer, ...)
+            "シドタイマー：HPチェック" | "シドタイマー：一時停止" => {
+                let left = self.s.timer.as_ref().map_or(0, |t| t.0 as i32);
                 if self.s.svars.len() < 3 {
                     self.s.svars.resize(3, 0);
                 }
-                self.s.svars[2] = (self.s.svars[2] - lost).max(0);
+                // (A save loaded outside: the clock stands already, and what
+                // is left of it was noted before.)
+                if !(name.ends_with("停止") && self.s.timer.is_none()) {
+                    self.s.svars[2] = left;
+                }
+                if name.ends_with("停止") {
+                    self.s.timer = None;
+                }
+            }
+            "シドタイマー：タイマーチェック" | "シドタイマー：再開" => {
+                let left = self.s.svars.get(2).copied().unwrap_or(0);
+                if name.ends_with("再開") && self.s.timer.is_some() {
+                    // Still running (a save loaded in the house).
+                } else if (30..=255).contains(&left) || name.ends_with("再開") && left != 0 {
+                    self.s.timer = Some((left as f32, String::new()));
+                    (self.s.timer_hidden, self.s.timer_held, self.s.timer_ways) = (true, false, (true, false));
+                } else if !name.ends_with("再開") {
+                    self.s.timer = None;
+                }
             }
             // Shadow's wait on the Floating Continent: the countdown itself
             // is the script's SetTimer; whether Shadow is waited for is told
             // by the flags the scripts set, so nothing more is kept here.
             "シャドウタイマー設定" | "シャドウタイマー解除" => {}
-            // The opera: assets loaded and released, the stage NPCs swapped
-            // in (パペット入れ替え) and the singers' entrance party; the
-            // scenes themselves are ordinary scripts we play.
+            // The opera: the performance itself. Its part is given in the
+            // map's variable 7, which then tells whether it failed.
+            "オペラアセット再生開始" => {
+                let failed = self.opera(self.f.vars[7]);
+                self.f.vars[7] = i32::from(failed);
+            }
             n if n.starts_with("オペラ") => {}
             // FFVI: everyone's (or the reserve's) equipment back into the
             // bag, and the strongest put on everyone.
@@ -1775,10 +2198,41 @@ impl Game {
                 }
             }
             "マップUI全て表示" => self.f.no_ui = false,
-            "タイマー表示" => self.f.timer_hidden = false,
-            "魔大陸遠景１のみ表示" | "魔大陸遠景２のみ表示" => self.f.far_hidden = false,
+            // The ship waits in the air while the party is inside it.
+            "バードビュー情報を保存" => {
+                let at = self.f.men.first().map_or((self.s.at.x as f32, self.s.at.y as f32), |e| (e.x, e.y));
+                self.s.hangs = Some((self.s.at.map, at.0, at.1, self.f.fly.heading, self.f.fly.alt));
+            }
+            "バードビュー情報を設定" => {
+                if let Some((_, x, y, heading, alt)) = self.s.hangs.take().filter(|h| h.0 == self.s.at.map) {
+                    (self.f.fly.heading, self.f.fly.alt) = (heading, alt);
+                    self.put_ship(x, y);
+                }
+            }
+            // The words said last go by themselves while the party walks on
+            // (FFVI's "hurry it up"): their <WAIT04>, by the fitted times.
+            "一定時間後メッセージ消去" => self.f.msg_left = 0.45 + 0.24 * 4.0,
+            // The cliff flashes with the ground, which the tile colour does.
+            n if n.starts_with("ラストバトルの崖カラー変更") => {}
+            "タイマー表示" => self.s.timer_hidden = false,
+            n if n.contains("遠景") && (n.ends_with("のみ表示") || n.ends_with("遠景４スクロール")) => {
+                self.f.far_hidden = false;
+                self.f.far_only = "１２３４".chars().position(|c| n.contains(c)).map(|i| i as u8 + 1);
+                if n == "ファルコン号遠景４スクロール" {
+                    self.f.far_speed = (192.0, 0.0);
+                }
+            }
             "魔大陸遠景１フェードアウト" => self.f.far_hidden = true,
             // "Wait for a key or the tune's end": OK goes on at once.
+            // The last save is offered; the scene then goes to it or to the title.
+            "謎の幻獣戦バトルUI初期化" => {}
+            "謎の幻獣戦バトルUI表示" => self.f.fight_windows = true,
+            "謎の幻獣戦バトルUI非表示" => self.f.fight_windows = false,
+            // Ours switches parties by itself (field.rs) and plays no demo
+            // before the title.
+            "RTS：マップスクリプト実行" | "現在マップのBGM再生" | "アドバタイズデモからタイトル遷移" => {}
+            "AndYou表示" => self.f.ed_name = Some((crate::field::EdStep::AndYou, 0, 0.0)),
+            "コンティニュー表示" => self.loading = self.offer_last_save().map(Box::new),
             "キー入力、BGM再生終了待ち" => {
                 let until = self.time + 30.0;
                 while !self.skipping && self.time < until && !self.hit(crate::platform::OK) {
@@ -1792,9 +2246,108 @@ impl Game {
             // flag, the airship landing's own show, the bird view's saved
             // settings, smoke following, the map manager and the ending's
             // stand-in copies of the heroes.
+            "パペット入れ替え：解除" => self.end_cast(),
+            n if n.starts_with("パペット入れ替え：") && self.d.game == 6 => {
+                // "２", "３" name the party, "先頭" its leader alone and
+                // "先頭以外" the others; the tower's "NPC" kinds are the
+                // leaders' stand-ins. The fight's party (バトルパーティ) is
+                // the one being played already; the opera's cast stays.
+                let leads = n.contains("先頭") && !n.contains("以外");
+                let picks: Vec<(usize, usize, usize)> = if n.contains("２・３") {
+                    vec![(1, 2, 0), (2, 3, 0)]
+                } else if let Some(p) = if n.contains("スロット２") { Some(2) } else if n.contains("スロット３") { Some(3) } else { None } {
+                    (if n.contains("以外") { 1 } else { 0 }..if leads { 1 } else { 4 }).map(|k| (k, p, k)).collect()
+                } else {
+                    vec![]
+                };
+                self.swap_cast(&picks);
+                // Two story figures stand in for those leaders as they drop
+                // on Kefka's Tower (sc_e_0966_4): -16 and -15.
+                if n.contains("２・３") {
+                    self.dress_stand_ins();
+                }
+            }
+            n if n.starts_with("パーティ配置：") && self.d.game == 6 => self.place_parties(&n["パーティ配置：".len()..]),
             n if n.starts_with("パペット入れ替え") || n.starts_with("パーティ配置") || n == "後列配置" => {}
-            "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "獣ヶ原にいる" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "デスゲイズ配置" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
-            n if n.starts_with("バードビュー情報を") || n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") || n.starts_with("帝国軍陣地マスク") => {}
+            "後列配置：バナン" => {
+                if let Some(c) = self.s.party.iter_mut().find(|c| c.cid == 15) {
+                    c.back = true;
+                }
+            }
+            // The best gear for one who joins with nothing on.
+            "最強装備：ティナ" | "最強装備：エドガー" => {
+                let cid = if name.ends_with("ティナ") { 1 } else { 4 };
+                if let Some(k) = self.s.party.iter().position(|c| c.cid == cid) {
+                    let (s, d) = (&mut self.s, &self.d);
+                    s.equip_best(d, k);
+                }
+            }
+            // Cyan's dream teaches him every Bushido, Duncan Sabin's last Blitz.
+            "アビリティ習得：必殺剣" => self.learn_all(3, 124..=131),
+            "アビリティ習得：夢幻闘舞" => self.learn_all(6, 139..=139),
+            // Terra may use Trance from here on: its command waits for state 56.
+            "コマンド追加：トランス" => self.s.trance = true,
+            // Cyan's dream: one member goes on alone and finds the others.
+            "夢のダンジョン：分離" => {
+                let cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
+                self.s.slots = vec![(cids[..1].to_vec(), None), (cids.get(1).copied().into_iter().collect(), None), (cids.get(2..).unwrap_or(&[]).to_vec(), None)];
+                self.s.slot = 1;
+                let (s, d) = (&mut self.s, &self.d);
+                s.take_party(d, &cids[..1]);
+                self.rebuild_men();
+            }
+            "夢のダンジョン：１人目合流" | "夢のダンジョン：２人目合流" => {
+                let n = if name.contains('１') { 1 } else { 2 };
+                if let Some(slot) = self.s.slots.get_mut(n) {
+                    let more = std::mem::take(&mut slot.0);
+                    let mut cids: Vec<i32> = self.s.party.iter().map(|c| c.cid).collect();
+                    cids.extend(more);
+                    let (s, d) = (&mut self.s, &self.d);
+                    s.take_party(d, &cids);
+                    s.slots[0].0 = cids;
+                    if n == 2 {
+                        s.slots.clear();
+                        s.slot = 0;
+                    }
+                    self.rebuild_men();
+                }
+            }
+            "コロシアム開始" => {
+                if self.coliseum() {
+                    return Some(End::Then("sc_e_0676_1".to_string()));
+                }
+            }
+            // After the fight everyone is well again.
+            "コロシアム回復" => {
+                for c in &mut self.s.party {
+                    c.cond.clear();
+                    (c.hp, c.mp) = (c.mhp, c.mmp);
+                }
+            }
+            // The Rename Card, used from the bag: whom, then the new name.
+            "リネームカード" => {
+                self.rename_someone();
+            }
+            // Nothing to show or keep in ours: the bestiary counts what is
+            // fought, a lost defence plays its own scene, and the rest is
+            // housekeeping of the original's engine.
+            n if ["図鑑登録：", "ゲームオーバー設定：", "Entity更新状態：", "宝箱リセット：", "甲板で常時爆発：", "バトルデータ復元："].iter().any(|p| n.starts_with(p)) => {}
+            "図鑑登録" | "ゲームオーバー設定" | "アドバタイズデモフラグを設定" | "Entity更新状態" | "宝箱リセット" | "GPSの対象をプレイヤーに" | "GPSの対象をブラックジャック号に" | "甲板で常時爆発" | "飛空艇着陸時演出開始" | "ダリルの墓" | "夢のダンジョン" | "幻獣界フィルターをかける" | "ラストバトルの崖カラー変更" | "芝居のセリフ練習メッセージ表示" | "バトルデータ復元" | "コマンド追加" | "アビリティ習得" => {}
+            n if n.starts_with("煙エフェクト追従") || n.starts_with("非同期マップマネージャー") || n.starts_with("エンディング用") => {}
+            // FFV's Guardian Tree: its crown with a hole round the party takes
+            // the place of the whole one; its shadow goes.
+            "長老の木近景：マスクあり" => {
+                self.show_near(2, true);
+                self.show_near(3, false);
+            }
+            "デスゲイズ配置" => self.place_deathgaze(),
+            "長老の木影非表示" => self.show_near(1, false),
+            // The tents' roofs open round the party in 0.35 s, and close.
+            n if n.starts_with("帝国軍陣地マスク") => {
+                let to = if n.ends_with("なし") || n.ends_with("縮小") { 0.0 } else { 1.0 };
+                let slow = n.ends_with("拡大") || n.ends_with("縮小");
+                self.f.hole = (if slow { self.f.hole.0 } else { to }, to, 1.0 / 0.35);
+            }
             // FFV: a crystal hands out a job.
             n if n.starts_with("ジョブ開放：") => self.open_job(&n["ジョブ開放：".len()..]),
             // FFV's memories in sepia (100 uses); the "not under the black
@@ -1804,8 +2357,20 @@ impl Game {
             // Known and left out: the near layer (we draw no near
             // pictures), the path of light in the dream, Owzer's painting
             // puzzle and the like, and status effect sparkles on the map.
-            n if n.starts_with("近景１") || n.starts_with("瓦礫の塔頂上近景変更") || n == "瓦礫の塔近景１スクロール" => {}
-            n if n.starts_with("光の道") || n.starts_with("ギミック") || n == "状態異常エフェクト" || n == "謎の幻獣戦バトルUI非表示" => {}
+            "近景１：表示" | "霧を表示" => self.show_near(1, true),
+            "霧を非表示に" | "フェードアウト：霧" => self.show_near(1, false),
+            n if n.starts_with("瓦礫の塔頂上近景変更") => self.show_near(1, !n.contains("消去")),
+            n if n.starts_with("近景１") || n == "瓦礫の塔近景１スクロール" => {}
+            // Something of the map's that goes on by itself every few seconds:
+            // the floors that come and go in the Cave to the Sealed Gate, the
+            // doors of Owzer's mansion (`Current.SetGimmickTimer...`).
+            "ギミック開始：sc_e_0443" => self.f.start_gimmick("sc_e_0443_t", 3.0),
+            "ギミック開始：sc_e_0444" => self.f.start_gimmick("sc_e_0444_t", 3.0),
+            "ギミック開始：アウザーの館" => self.f.start_gimmick("sc_e_1063_t", 1.0),
+            "ギミック解除：sc_e_0443" => self.f.gimmicks.retain(|g| g.0 != "sc_e_0443_t"),
+            "ギミック解除：sc_e_0444" => self.f.gimmicks.retain(|g| g.0 != "sc_e_0444_t"),
+            "ギミック解除：アウザーの館" => self.f.gimmicks.retain(|g| g.0 != "sc_e_1063_t"),
+            n if n.starts_with("光の道") || n.starts_with("ギミック") || n == "状態異常エフェクト" => {}
             "屋根(開く)" => {
                 self.f.show_roof = Some(false);
                 self.f.roof = 0.0;
@@ -2086,7 +2651,7 @@ impl Game {
             // epilogue page, the flying fortress's explosions, the Jachol
             // cave and pyramid floor gimmicks' own layers, the old man's
             // picture in Lix.
-            n if n.starts_with("チュートリアル") || n.starts_with("長老の木") || n.starts_with("エンディングオフセット") || n.starts_with("空中要塞爆発") || n.starts_with("ジャコールのギミック") || n.starts_with("ピラミッド") => {}
+            n if n.starts_with("チュートリアル") || n.starts_with("エンディングオフセット") || n.starts_with("空中要塞爆発") || n.starts_with("ジャコールのギミック") || n.starts_with("ピラミッド") => {}
             "物知り爺さん表示" | "エピローグメッセージ" | "ギルガメ抽選" => {}
             _ => return None,
         }
@@ -2206,10 +2771,28 @@ pub fn read_roll(dir: &std::path::Path, parts: usize) -> Vec<Vec<(String, u32)>>
 impl Game {
     /// FFVI: leaves the party being played where it stands and takes up
     /// party `n` (where it was left, unless `stay`).
+    /// Someone learns a run of abilities at once.
+    fn learn_all(&mut self, cid: i32, abilities: std::ops::RangeInclusive<i32>) {
+        if let Some(c) = self.s.party.iter_mut().chain(&mut self.s.reserve).find(|c| c.cid == cid) {
+            for a in abilities {
+                if !c.known.contains(&a) {
+                    c.known.push(a);
+                }
+            }
+        }
+    }
     pub fn switch_slot(&mut self, n: usize, stay: bool) {
         self.s.store_slot();
         while self.s.slots.len() < n {
             self.s.slots.push((vec![], None));
+        }
+        // One takes the other's place: nobody stays behind (Celes would bar
+        // the way out of her dressing room).  Only parties that a scene has
+        // placed, and that the player switches between, stand about.
+        if stay {
+            if let Some(s) = self.s.slot.checked_sub(1).and_then(|k| self.s.slots.get_mut(k)) {
+                s.1 = None;
+            }
         }
         self.s.slot = n;
         let (cids, at) = self.s.slots[n - 1].clone();
@@ -2218,6 +2801,12 @@ impl Game {
             s.take_party(d, &cids);
         }
         match at {
+            // On the same map only the party's own place changes.
+            Some(at) if !stay && at.map == self.s.at.map && !self.f.men.is_empty() => {
+                self.s.at = at;
+                let e = &mut self.f.men[0];
+                (e.x, e.y, e.layer, e.dir, e.mv) = (at.x as f32, at.y as f32, at.layer, at.dir, None);
+            }
             Some(at) if !stay && at != self.s.at => {
                 let m = match &self.f.map {
                     Some(m) if m.id == at.map => m.clone(),
@@ -2226,6 +2815,10 @@ impl Game {
                         Err(_) => return,
                     },
                 };
+                // The sets of the map left stay behind with it.
+                if m.id != self.s.at.map {
+                    self.s.events.clear();
+                }
                 self.put_on_map(m, at);
             }
             _ => {}

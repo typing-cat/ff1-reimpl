@@ -84,6 +84,9 @@ pub struct Game {
     /// Numbers the menu just showed, for the self-test.
     /// The small map's paper and signs, once they are needed.
     pub paper: Option<(crate::minimap::Paper, crate::minimap::Signs)>,
+    /// The signs over people and things: talk, get on, get off, "!", the
+    /// other get on, "!" switched off.
+    pub signs: Vec<Option<crate::gfx::Img>>,
     pub shown: Vec<(String, i32)>,
     pub probe: std::collections::HashMap<&'static str, i32>,
     /// A scene to play at once, for pictures: map, entrance, from the air, script.
@@ -96,9 +99,13 @@ pub struct Game {
     /// and script to go on with; and whether the player chose to.
     pub skip_to: Option<(i32, i32, String)>,
     pub skipping: bool,
+    /// The hero fights by themselves (FFVI's Coliseum).
+    pub alone: bool,
+    /// The story goes on after a lost fight: no game over.
+    pub may_lose: bool,
+    /// The last fight was lost: before the title comes what `defeat.rs` does.
+    pub lost: bool,
     asking_skip: bool,
-    /// Event groups this scene has set so far: later ones add to them.
-    pub events_run: Vec<String>,
     /// Where scene messages go: 0 the top, 1 the middle, 2 the bottom
     /// (the script's Msg second number; FFVI's Narshe guards stand above
     /// Terra, under where the window would be).
@@ -106,9 +113,19 @@ pub struct Game {
     /// How the last fight ended, as FFVI's scripts read it (戦闘結果取得):
     /// 1 won, 2 lost, 3 fled.
     pub battle_result: i32,
+    /// A scene to play once the fight is over and the map is back.
+    pub after_fight: Option<String>,
     /// When the current tune began, on the game's clock (scenes timed to
     /// the music keep their pace with no sound device).
     pub music_began: f32,
+    /// With FF1_TRACE: the script and command being played.
+    pub at_op: String,
+    /// The question a scene asks: which, how many answers, the one pointed at.
+    pub question: Option<(String, usize, usize)>,
+    /// The message being said asks for an answer.
+    pub answers_next: bool,
+    /// Nobody looks (the story robot): maps aren't drawn.
+    pub blind: bool,
     /// More than one game is ready, so the title screen can go back to the choice.
     pub other_games: bool,
 }
@@ -123,6 +140,8 @@ impl Game {
         let s = State::new(&d, Vec::new());
         let settings = crate::save::load_options(&dirs.saves);
         let wide = p.width();
+        let shared = dirs.data.with_file_name("shared").join("effect");
+        let signs = ["talk", "get_on", "get_off", "exclamation_mark", "get_on_02", "exclamation_mark_off"].iter().map(|n| Img::load(&shared.join(format!("icon_{n}.png")))).collect();
         let mut g = Game {
             d,
             p,
@@ -156,6 +175,7 @@ impl Game {
             in_menu: false,
             shut_menu: 0,
             paper: None,
+            signs,
             shown: Vec::new(),
             probe: Default::default(),
             jump: None,
@@ -163,11 +183,18 @@ impl Game {
             begin: None,
             skip_to: None,
             skipping: false,
+            alone: false,
+            may_lose: false,
+            lost: false,
             asking_skip: false,
-            events_run: vec![],
             msg_at: 0,
             battle_result: 0,
+            after_fight: None,
             music_began: 0.0,
+            at_op: String::new(),
+            question: None,
+            answers_next: false,
+            blind: false,
             other_games: false,
         };
         g.volumes();
@@ -205,6 +232,9 @@ impl Game {
         }
         self.began = Instant::now();
         self.frame += 1;
+        for c in &mut self.s.party {
+            c.fit_worn(&self.d);
+        }
         self.time += self.dt;
         self.s.secs += self.dt as f64;
         if let Some(mut dr) = self.driver.take() {
@@ -298,7 +328,8 @@ impl Game {
         if bgm <= 0 || m.lock().unwrap().music_id == bgm {
             return;
         }
-        let looped = !matches!(bgm, 80 | 13 | 84);
+        // FFVI's 68 leads into Kefka's own (its script waits for the end).
+        let looped = !matches!(bgm, 80 | 13 | 84) && !(self.d.game == 6 && bgm == 68);
         let track = self.d.track(bgm);
         let rate = self.mixer().lock().unwrap().rate;
         let src = audio::own_file(&self.dirs.music, track).and_then(|p| audio::open_file(&p, rate, looped))
@@ -503,7 +534,9 @@ impl Game {
     }
     /// The same, bare (no window) when asked.
     pub fn say_as(&mut self, text: &str, who: Option<&str>, bare: bool) {
-        for (p, stops) in self.pages_stops(text) {
+        let pages = self.pages_stops(text);
+        let last = pages.len().saturating_sub(1);
+        for (k, (p, stops)) in pages.into_iter().enumerate() {
             let total: usize = p.iter().map(|l| l.chars().count()).sum();
             let mut shown = 0.0f32;
             // The text runs on to the next <PRESS> mark, then waits.
@@ -530,6 +563,10 @@ impl Game {
                     }
                 }
                 if self.hit(pad::BACK) && shown as usize >= total {
+                    break;
+                }
+                // The answers come by themselves once the last words stand.
+                if self.answers_next && k == last && shown as usize >= total {
                     break;
                 }
             }
@@ -585,6 +622,9 @@ impl Game {
                 self.label(x + 40, y + 18 + i as i32 * 26, t, if i == sel { gfx::YELLOW } else { gfx::WHITE });
             }
             self.finger(x + 36, y + 18 + sel as i32 * 26);
+            if let Some(q) = self.question.as_mut() {
+                q.2 = sel;
+            }
             self.end_frame();
             let n = self.nav();
             if n & pad::UP != 0 {
@@ -607,16 +647,51 @@ impl Game {
     }
     /// Yes or no, below the message that asked; true for yes.
     pub fn yes_no(&mut self) -> bool {
-        let items = vec![self.d.sys(3).to_string(), self.d.sys(4).to_string()];
+        self.pick_answer(&[], 0) == 0
+    }
+    /// One of these answers, or with none given yes or no, below the message
+    /// that asked. Yes and no stand in a small window at its corner (measured
+    /// in FFV, Tule's piano) and Back means no; a list of answers has a window
+    /// as wide as the message at the foot of the screen, and Back does nothing
+    /// there (FFVI, Nikeah's harbour and Zozo's clock).
+    pub fn pick_answer(&mut self, words: &[String], start: usize) -> usize {
         let page = self.f.last_page.take();
-        let y = self.choice_y(items.len());
-        let r = self.choose(MSG_X + MSG_W - 130, y, 130, &items, 0, &mut |g| {
-            g.field_frame();
-            if let Some((w, l)) = &page {
-                g.draw_message(w.as_deref(), l, 999);
+        let list = !words.is_empty();
+        let words = if list { words.to_vec() } else { vec![self.d.sys(3).to_string(), self.d.sys(4).to_string()] };
+        let n = words.len() as i32;
+        let (w, h, top, pitch) = if list { (MSG_W, 26 + 28 * n, 21, 28.4) } else { (170, 24 + 27 * n, 17, 27.0) };
+        let y = if list { H - 26 - h } else if self.msg_at == 0 { MSG_Y + MSG_H + 2 } else { self.msg_y() - 2 - h };
+        let x = MSG_X + MSG_W - w;
+        let line = |i: usize| y + top + (i as f32 * pitch).round() as i32;
+        let mut sel = start.min(words.len() - 1);
+        loop {
+            self.field_frame();
+            if let Some((who, l)) = &page {
+                self.draw_message(who.as_deref(), l, 999);
             }
-        });
-        r == Some(0)
+            self.hi.window(x, y, w, h);
+            for (i, t) in words.iter().enumerate() {
+                self.label(x + 52, line(i), t, if i == sel { gfx::YELLOW } else { gfx::WHITE });
+            }
+            self.finger(x + 46, line(sel));
+            if let Some(q) = self.question.as_mut() {
+                q.2 = sel;
+            }
+            self.end_frame();
+            let dirs = self.nav();
+            if dirs & (pad::UP | pad::DOWN) != 0 {
+                sel = (sel + if dirs & pad::UP != 0 { words.len() - 1 } else { 1 }) % words.len();
+                self.move_sound();
+            }
+            if self.hit(pad::OK) {
+                self.ok_sound();
+                return sel;
+            }
+            if !list && self.hit(pad::BACK) {
+                self.back_sound();
+                return 1;
+            }
+        }
     }
     pub fn ask(&mut self, text: &str) -> bool {
         self.say(text, None);

@@ -33,7 +33,7 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| StopBGM | 1 | 1 | sc_b_0044.json |
+| ExecBattleAI | 2 | 2 | sc_b_0044.json, sc_b_none.json |
 
 ### Battle scripts' SysCalls
 
@@ -55,12 +55,11 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Battle functions (function_group ids used by abilities and items)
 
-9 of 12 kinds handled; 3 not named in the code.
+10 of 12 kinds handled; 2 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
 | 15 | 1 | 1 | ability/item |
-| 16 | 2 | 1 | ability/item |
 | 18 | 1 | 1 | ability/item |
 
 ## FFII
@@ -116,14 +115,13 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Battle scripts (4 files)
 
-15 of 19 kinds handled; 4 not named in the code.
+16 of 19 kinds handled; 3 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| FadeOut | 1 | 1 | sc_b_0089.json |
+| ExecBattleAI | 3 | 3 | sc_b_0089.json, sc_b_01_1.json, sc_b_none.json |
+| BattleInteractive | 1 | 1 | sc_b_01_1.json |
 | PauseBGM | 1 | 1 | sc_b_46_1.json |
-| PlayBGM | 1 | 1 | sc_b_46_1.json |
-| StopBGM | 1 | 1 | sc_b_0089.json |
 
 ### Battle scripts' SysCalls
 
@@ -157,18 +155,12 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Battle functions (function_group ids used by abilities and items)
 
-9 of 18 kinds handled; 9 not named in the code.
+15 of 18 kinds handled; 3 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 13 | 40 | 1 | ability/item |
 | 15 | 1 | 1 | ability/item |
-| 16 | 3 | 1 | ability/item |
-| 17 | 1 | 1 | ability/item |
 | 18 | 1 | 1 | ability/item |
-| 34 | 35 | 1 | ability/item |
-| 38 | 4 | 1 | ability/item |
-| 46 | 57 | 1 | ability/item |
 | 49 | 77 | 1 | ability/item |
 
 ## FFIII
@@ -183,11 +175,10 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Scene scripts' SysCalls
 
-52 of 80 kinds handled; 28 not named in the code.
+53 of 80 kinds handled; 27 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 霧を非表示に | 24 | 24 | sc_e_0017.json, sc_e_0091_1.json, sc_map_20020.json |
 | 消費アイテム選択肢表示 | 33 | 21 | sc_e_0023.json, sc_e_0030.json, sc_e_0064.json |
 | シーフがいるか | 13 | 13 | sc_key_20130_1.json, sc_key_20130_2.json, sc_key_30131_1_1.json |
 | だいじなもの選択肢表示 | 6 | 6 | sc_e_0035.json, sc_e_0051.json, sc_e_0063.json |
@@ -218,11 +209,12 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Battle scripts (3 files)
 
-13 of 14 kinds handled; 1 not named in the code.
+12 of 14 kinds handled; 2 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| StopBGM | 1 | 1 | sc_b_0101.json |
+| ExecBattleAI | 3 | 3 | sc_b_0001.json, sc_b_0101.json, sc_b_none.json |
+| BattleInteractive | 2 | 1 | sc_b_0001.json |
 
 ### Battle scripts' SysCalls
 
@@ -245,24 +237,15 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Battle functions (function_group ids used by abilities and items)
 
-8 of 26 kinds handled; 18 not named in the code.
+17 of 26 kinds handled; 9 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 10 | 1 | 1 | ability/item |
-| 13 | 3 | 1 | ability/item |
 | 15 | 1 | 1 | ability/item |
-| 16 | 4 | 1 | ability/item |
-| 17 | 1 | 1 | ability/item |
 | 18 | 1 | 1 | ability/item |
-| 20 | 12 | 1 | ability/item |
-| 34 | 3 | 1 | ability/item |
 | 36 | 1 | 1 | ability/item |
-| 38 | 5 | 1 | ability/item |
 | 41 | 1 | 1 | ability/item |
-| 43 | 1 | 1 | ability/item |
 | 44 | 1 | 1 | ability/item |
-| 46 | 11 | 1 | ability/item |
 | 50 | 2 | 1 | ability/item |
 | 51 | 1 | 1 | ability/item |
 | 55 | 1 | 1 | ability/item |
@@ -272,17 +255,16 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Scene scripts (1267 files)
 
-83 of 86 kinds handled; 3 not named in the code.
+84 of 86 kinds handled; 2 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| Water | 6 | 4 | sc_e_0008.json, sc_e_0021_2.json, sc_e_0045.json |
 | Border | 6 | 2 | sc_e_0029_1.json, sc_e_0029_2.json |
 | LoadBGM | 2 | 1 | sc_e_0017_1.json |
 
 ### Scene scripts' SysCalls
 
-50 of 119 kinds handled; 69 not named in the code.
+52 of 119 kinds handled; 67 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
@@ -325,23 +307,19 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 | バハムートを習得 | 1 | 1 | sc_e_0125_1.json |
 | ファイアを習得 | 1 | 1 | sc_e_0019.json |
 | フィールドキャラ変更:パラディンセシル | 1 | 1 | sc_e_0029_3.json |
-| フェードアウト：霧 | 1 | 1 | sc_e_0007.json |
-| … 29 more | | | |
+| ホバー船に乗る | 1 | 1 | sc_e_0016_1.json |
+| … 27 more | | | |
 
 ### Battle scripts (14 files)
 
-20 of 28 kinds handled; 8 not named in the code.
+24 of 28 kinds handled; 4 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
+| ExecBattleAI | 14 | 14 | sc_b_0001_3.json, sc_b_0001_4.json, sc_b_0016.json |
+| BattleInteractive | 14 | 12 | sc_b_0001_3.json, sc_b_0001_4.json, sc_b_0016.json |
 | ATBGaugeMax | 23 | 8 | sc_b_0001_3.json, sc_b_0001_4.json, sc_b_0016.json |
 | BattleSleepEnemy | 2 | 2 | sc_b_0020.json, sc_b_0074_4.json |
-| StopBGM | 2 | 2 | sc_b_0047_2.json, sc_b_0074_4.json |
-| BattleAddEnemy | 1 | 1 | sc_b_0047_2.json |
-| BattleAddFellow | 1 | 1 | sc_b_0047_2.json |
-| BattleSyncAction | 3 | 1 | sc_b_0074_4.json |
-| GetEnemyMode | 1 | 1 | sc_b_0047_2.json |
-| PlayBGM | 1 | 1 | sc_b_0047_2.json |
 
 ### Battle scripts' SysCalls
 
@@ -357,7 +335,7 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Monster AI (257 files)
 
-27 of 35 kinds handled; 8 not named in the code.
+28 of 35 kinds handled; 7 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
@@ -366,39 +344,27 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 | SpeackerSideRight | 9 | 9 | sc_ai_172_darkelf.json, sc_ai_177_golbez.json, sc_ai_186_kingofeblan.json |
 | ForceExit | 4 | 4 | sc_ai_172_darkelf.json, sc_ai_203_dragoon.json, sc_ai_205_monk.json |
 | IsAttackType | 4 | 4 | sc_ai_163_octomammoth.json, sc_ai_181_golbez.json, sc_ai_197_sahagin.json |
-| IsReverseUnit | 3 | 3 | sc_ai_183_doctor.json, sc_ai_201_zeromus.json, sc_ai_217_zeromus.json |
 | IsNotModeSelecting | 1 | 1 | sc_ai_181_golbez.json |
 | SetModeByDataStorage | 1 | 1 | sc_ai_181_golbez.json |
 
 ### Battle functions (function_group ids used by abilities and items)
 
-9 of 37 kinds handled; 28 not named in the code.
+20 of 37 kinds handled; 17 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 10 | 4 | 1 | ability/item |
-| 13 | 7 | 1 | ability/item |
 | 15 | 1 | 1 | ability/item |
-| 16 | 4 | 1 | ability/item |
-| 17 | 1 | 1 | ability/item |
 | 18 | 3 | 1 | ability/item |
-| 19 | 27 | 1 | ability/item |
-| 20 | 21 | 1 | ability/item |
 | 26 | 6 | 1 | ability/item |
 | 29 | 2 | 1 | ability/item |
-| 33 | 30 | 1 | ability/item |
-| 34 | 12 | 1 | ability/item |
 | 35 | 1 | 1 | ability/item |
 | 36 | 7 | 1 | ability/item |
 | 37 | 11 | 1 | ability/item |
-| 38 | 35 | 1 | ability/item |
 | 40 | 1 | 1 | ability/item |
 | 41 | 4 | 1 | ability/item |
 | 42 | 3 | 1 | ability/item |
-| 43 | 4 | 1 | ability/item |
 | 44 | 2 | 1 | ability/item |
 | 45 | 78 | 1 | ability/item |
-| 46 | 6 | 1 | ability/item |
 | 48 | 1 | 1 | ability/item |
 | 49 | 1 | 1 | ability/item |
 | 50 | 4 | 1 | ability/item |
@@ -435,38 +401,27 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Battle scripts (43 files)
 
-22 of 40 kinds handled; 18 not named in the code.
+31 of 40 kinds handled; 9 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
+| ExecBattleAI | 39 | 39 | sc_b_0001_3.json, sc_b_0001_4.json, sc_b_0016.json |
+| BattleInteractive | 24 | 20 | sc_b_0001_3.json, sc_b_0001_4.json, sc_b_0016.json |
 | ATBGaugeMax | 13 | 5 | sc_b_0016.json, sc_b_0020.json, sc_b_0042.json |
-| PlayBattleEffect | 9 | 5 | sc_b_0162_0.json, sc_b_0162_1.json, sc_b_0162_2.json |
-| FadeOut | 4 | 4 | sc_b_0162_0.json, sc_b_0162_1.json, sc_b_0162_2.json |
 | FinishTimer | 4 | 4 | sc_b_0285.json, sc_b_30531_01.json, sc_b_timer.json |
-| BattleForceExitOnSave | 3 | 3 | sc_b_0285.json, sc_b_timer.json, sc_b_timer_01.json |
 | PitchBGM | 3 | 3 | sc_b_0285.json, sc_b_timer.json, sc_b_timer_01.json |
 | ReadyBGM | 3 | 3 | sc_b_0285.json, sc_b_timer.json, sc_b_timer_01.json |
-| BattleAddEnemy | 1 | 1 | sc_b_0047_2.json |
-| BattleAddFellow | 1 | 1 | sc_b_0047_2.json |
-| BattleEndEnabled | 3 | 1 | sc_b_0085.json |
 | BattleSleepEnemy | 1 | 1 | sc_b_0074_4.json |
 | BattleStagingAct | 1 | 1 | sc_b_30601.json |
-| BattleSyncAction | 3 | 1 | sc_b_0074_4.json |
-| GetEnemyMode | 1 | 1 | sc_b_0047_2.json |
 | LoadBGM | 1 | 1 | sc_b_30601.json |
-| PlayBGM | 1 | 1 | sc_b_30601.json |
-| StopBGM | 1 | 1 | sc_b_30601.json |
-| StopSE | 1 | 1 | sc_b_30601.json |
 
 ### Battle scripts' SysCalls
 
-3 of 38 kinds handled; 35 not named in the code.
+5 of 38 kinds handled; 33 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
 | ビブロス処理 | 10 | 10 | sc_b_0220_1.json, sc_b_0220_10.json, sc_b_0220_2.json |
-| CheckTimerIsUsing | 5 | 5 | sc_b_0285.json, sc_b_30531.json, sc_b_30531_01.json |
-| FinishBattleByTimeOut | 6 | 5 | sc_b_0285.json, sc_b_30531.json, sc_b_30531_01.json |
 | CheckBattleResult | 4 | 4 | sc_b_0085.json, sc_b_0285.json, sc_b_timer.json |
 | EDバトル:アビリティ発動 | 4 | 4 | sc_b_0162_0.json, sc_b_0162_1.json, sc_b_0162_2.json |
 | EDバトル:敵FO | 4 | 4 | sc_b_0162_0.json, sc_b_0162_1.json, sc_b_0162_2.json |
@@ -502,7 +457,7 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Monster AI (383 files)
 
-42 of 50 kinds handled; 8 not named in the code.
+43 of 50 kinds handled; 7 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
@@ -511,39 +466,29 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 | SysCallBattleAI | 6 | 5 | sc_ai_013_sucker.json, sc_ai_014_octokraken.json, sc_ai_071_lamia.json |
 | ActForConditionTargetV2FinalAttack | 2 | 2 | sc_ai_123_hellraiser.json, sc_ai_308_purobolos.json |
 | ForceExitOnSave | 2 | 2 | sc_ai_217_gilgamesh.json, sc_ai_398_mover.json |
-| ActForConditionTargetOnTurn | 2 | 1 | sc_ai_366_calofisteri.json |
 | IsAttackType | 1 | 1 | sc_ai_315_gilgamesh.json |
 | TargetSumJump | 1 | 1 | sc_ai_352_wendigo.json |
 
 ### Battle functions (function_group ids used by abilities and items)
 
-5 of 31 kinds handled; 26 not named in the code.
+14 of 31 kinds handled; 17 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 10 | 34 | 1 | ability/item |
 | 15 | 1 | 1 | ability/item |
-| 16 | 9 | 1 | ability/item |
-| 17 | 1 | 1 | ability/item |
 | 18 | 3 | 1 | ability/item |
-| 19 | 26 | 1 | ability/item |
-| 20 | 44 | 1 | ability/item |
 | 26 | 5 | 1 | ability/item |
 | 29 | 4 | 1 | ability/item |
 | 35 | 4 | 1 | ability/item |
 | 37 | 23 | 1 | ability/item |
-| 38 | 18 | 1 | ability/item |
 | 41 | 3 | 1 | ability/item |
-| 43 | 5 | 1 | ability/item |
 | 45 | 67 | 1 | ability/item |
-| 46 | 36 | 1 | ability/item |
 | 50 | 4 | 1 | ability/item |
 | 51 | 2 | 1 | ability/item |
 | 53 | 3 | 1 | ability/item |
 | 55 | 1 | 1 | ability/item |
 | 58 | 1 | 1 | ability/item |
 | 59 | 1 | 1 | ability/item |
-| 71 | 5 | 1 | ability/item |
 | 72 | 4 | 1 | ability/item |
 | 73 | 32 | 1 | ability/item |
 | 74 | 1 | 1 | ability/item |
@@ -552,171 +497,71 @@ Made by `python3 -I tools/sweep.py`. A name counts as handled when the code has 
 
 ### Scene scripts (3852 files)
 
-116 of 120 kinds handled; 4 not named in the code.
+119 of 120 kinds handled; 1 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| Water | 35 | 14 | sc_e_0118_1.json, sc_e_0118_2.json, sc_e_0684.json |
-| BattleSyncAction | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| PlayBattleEffect | 48 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| SyncBattleEffect | 14 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
+| BattleInteractive | 4 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
 
 ### Scene scripts' SysCalls
 
-383 of 406 kinds handled; 23 not named in the code.
+401 of 406 kinds handled; 5 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| RTS：エンカウントパーティ切替 | 18 | 18 | sc_e_0257.json, sc_e_1081.json, sc_e_1082.json |
-| RTS：エンカウント前パーティ復元 | 36 | 18 | sc_e_0257_1.json, sc_e_1081_1.json, sc_e_1082_1.json |
-| ATBゲージ取得(sc_b_0036) | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| ATBゲージ設定(sc_b_0036) | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| イベントバトル後見た目を状態異常に | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| コロシアム回復 | 2 | 2 | sc_e_0676_1.json, sc_e_0750.json |
-| プレイヤーZ値変更：0036 | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| 状態異常解除：イベントバトル | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
-| AndYou表示 | 1 | 1 | sc_e_1030_0.json |
-| RTS：マップスクリプト実行 | 1 | 1 | sc_sht_corps_after.json |
-| RTS：他パーティと会話 | 1 | 1 | sc_party.json |
+| 魔大陸遠景２のみ表示 | 3 | 3 | sc_e_0315_4.json, sc_e_0607_2.json, sc_e_1031.json |
+| PauseEscapeManipulate | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
+| ResumeEscapeManipulate | 2 | 2 | sc_b_0036_event.json, sc_b_0036_event_back.json |
+| 魔大陸遠景１のみ表示 | 3 | 2 | sc_e_0594_1.json, sc_map_30600.json |
 | sc_b_0036のイベント起動 | 1 | 1 | sc_b_0036_battle.json |
-| アドバタイズデモからタイトル遷移 | 1 | 1 | sc_e_0001_4.json |
-| イベントチェック：0036 | 1 | 1 | sc_b_0036_battle.json |
-| コロシアム開始 | 1 | 1 | sc_e_0676.json |
-| コンティニュー表示 | 1 | 1 | sc_e_0258_1.json |
-| スカイボックススクロール：帝国へ | 1 | 1 | sc_e_0347_2.json |
-| ティナが魔法を使用したか | 1 | 1 | sc_b_0036_battle.json |
-| リネームカード | 1 | 1 | sc_rnc.json |
-| 一定時間後メッセージ消去 | 1 | 1 | sc_e_0670.json |
-| 現在マップのBGM再生 | 1 | 1 | sc_sht_corps_after.json |
-| 謎の幻獣戦バトルUI初期化 | 1 | 1 | sc_e_0012.json |
-| 謎の幻獣戦バトルUI表示 | 1 | 1 | sc_e_0012_b.json |
 
 ### Battle scripts (53 files)
 
-22 of 40 kinds handled; 18 not named in the code.
+36 of 40 kinds handled; 4 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| PlayBattleEffect | 143 | 13 | sc_b_0017.json, sc_b_0036.json, sc_b_0055.json |
-| BattleSyncAction | 17 | 12 | sc_b_0036.json, sc_b_0065.json, sc_b_0067.json |
-| GetEnemyMode | 14 | 11 | sc_b_0055.json, sc_b_0065.json, sc_b_0067.json |
-| SyncBattleEffect | 41 | 11 | sc_b_0036.json, sc_b_0055.json, sc_b_0065.json |
-| BattleForceExitOnSave | 23 | 9 | sc_b_0055.json, sc_b_0115.json, sc_b_0239.json |
-| FadeOut | 8 | 8 | sc_b_0017.json, sc_b_0239.json, sc_b_0460_1.json |
-| BattleEndEnabled | 19 | 7 | sc_b_0239.json, sc_b_0738.json, sc_b_2006.json |
-| PlayBGM | 6 | 6 | sc_b_0055.json, sc_b_0065.json, sc_b_0460_1.json |
+| ExecBattleAI | 53 | 52 | sc_b_0011.json, sc_b_0017.json, sc_b_0036.json |
+| BattleInteractive | 95 | 44 | sc_b_0011.json, sc_b_0017.json, sc_b_0036.json |
 | BattleSleepEnemy | 5 | 5 | sc_b_0036.json, sc_b_0067.json, sc_b_0071.json |
-| StopBGM | 5 | 5 | sc_b_0055.json, sc_b_0065.json, sc_b_0547.json |
-| BattleAddEnemy | 25 | 3 | sc_b_2004.json, sc_b_2008.json, sc_b_2027.json |
-| BattleAddFellow | 2 | 2 | sc_b_0017.json, sc_b_0460_2.json |
-| ResetFlag | 2 | 2 | sc_b_0067.json, sc_b_0071.json |
-| SetFlag | 2 | 2 | sc_b_0067.json, sc_b_0071.json |
-| StopSE | 2 | 2 | sc_b_0055.json, sc_b_0460_1.json |
 | LoadSE | 1 | 1 | sc_b_2022.json |
-| StopEnvSe | 1 | 1 | sc_b_0460_1.json |
-| SyncBGM | 1 | 1 | sc_b_2022.json |
 
 ### Battle scripts' SysCalls
 
-20 of 146 kinds handled; 126 not named in the code.
+144 of 146 kinds handled; 2 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 血塗られた盾 | 19 | 19 | sc_b_0239.json, sc_b_0709_1.json, sc_b_0939.json |
-| WaitBattleEndEnemyDisappear | 13 | 13 | sc_b_0709_1.json, sc_b_0939.json, sc_b_0977.json |
-| プレイヤーの状況で戦闘終了 | 10 | 10 | sc_b_0239.json, sc_b_0555_1.json, sc_b_0738.json |
-| 状態異常解除：イベントバトル | 8 | 8 | sc_b_0036.json, sc_b_0055.json, sc_b_0065.json |
-| バトルイベント向き変更：右 | 7 | 7 | sc_b_0055.json, sc_b_0115.json, sc_b_0239.json |
-| ガウバトルモード設定 | 5 | 5 | sc_b_0239.json, sc_b_0738.json, sc_b_2006.json |
-| 敵パーティをガウに | 5 | 5 | sc_b_0239.json, sc_b_0738.json, sc_b_2006.json |
-| ガウ初回予約 | 4 | 4 | sc_b_0239.json, sc_b_2006.json, sc_b_2008.json |
-| ガウ登場アニメ | 4 | 4 | sc_b_0239.json, sc_b_2006.json, sc_b_2008.json |
-| 参戦待ち表示 | 4 | 4 | sc_b_0055.json, sc_b_0460_1.json, sc_b_0547.json |
-| CheckTimerIsUsing | 3 | 3 | sc_b_2006.json, sc_b_2019.json, sc_b_timer.json |
-| FinishBattleByTimeOut | 3 | 3 | sc_b_2006.json, sc_b_2019.json, sc_b_timer.json |
-| sc_b_0036のバトル起動 | 3 | 3 | sc_b_0036.json, sc_b_0239.json, sc_b_none.json |
-| イベントバトル後見た目を状態異常に | 3 | 3 | sc_b_0036.json, sc_b_0460_1.json, sc_b_0547.json |
-| バトルイベント向き変更：左 | 3 | 3 | sc_b_0055.json, sc_b_0460_1.json, sc_b_0547.json |
-| プレイヤーZ値変更：0065ティナ | 2 | 2 | sc_b_0065.json, sc_b_0460_1.json |
-| ロックの変装チェック | 2 | 2 | sc_b_0067.json, sc_b_0071.json |
-| ロック変装 | 6 | 2 | sc_b_0067.json, sc_b_0071.json |
-| 全滅でタイマー停止 | 2 | 2 | sc_b_2019.json, sc_b_timer.json |
-| 商人・兵士回復 | 2 | 2 | sc_b_0067.json, sc_b_0071.json |
-| ATBゲージ取得(sc_b_0036) | 1 | 1 | sc_b_0036.json |
-| ATBゲージ設定(sc_b_0036) | 1 | 1 | sc_b_0036.json |
-| ATBリセット(ディッグアーマー) | 1 | 1 | sc_b_0086.json |
-| LB:2戦目BGMリクエスト | 1 | 1 | sc_b_2022.json |
-| LB:3戦目BGMリクエスト | 1 | 1 | sc_b_2022.json |
-| LB:BGM変更 | 1 | 1 | sc_b_2022.json |
-| LB:ケフカ降臨 | 1 | 1 | sc_b_2022.json |
-| LB:バトル移行準備 | 1 | 1 | sc_b_2022.json |
-| LB:バトル行動データ保存 | 1 | 1 | sc_b_2022.json |
-| LB:バトル行動データ保存解除 | 2 | 1 | sc_b_2022.json |
-| LB:バトル行動データ復元 | 3 | 1 | sc_b_2022.json |
-| LB:プレイヤーパーティ変更 | 3 | 1 | sc_b_2022.json |
-| LB:プレイヤー消去 | 3 | 1 | sc_b_2022.json |
-| LB:プレイヤー表示 | 3 | 1 | sc_b_2022.json |
-| LB:敵パーティラウンド2 | 1 | 1 | sc_b_2022.json |
-| LB:敵パーティラウンド3 | 1 | 1 | sc_b_2022.json |
-| LB:敵パーティラウンド4 | 1 | 1 | sc_b_2022.json |
-| LB:死の宣告解除 | 3 | 1 | sc_b_2022.json |
-| LB:画面揺れ停止 | 3 | 1 | sc_b_2022.json |
-| LB:画面揺れ再生 | 3 | 1 | sc_b_2022.json |
-| … 86 more | | | |
+| PauseEscapeManipulate | 19 | 15 | sc_b_0011.json, sc_b_0017.json, sc_b_0036.json |
+| ResumeEscapeManipulate | 11 | 10 | sc_b_0011.json, sc_b_0036.json, sc_b_0055.json |
 
 ### Monster AI (430 files)
 
-66 of 72 kinds handled; 6 not named in the code.
+71 of 72 kinds handled; 1 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
 | SyncAI | 447 | 430 | sc_ai_000_guard.json, sc_ai_001_imperialsoldier.json, sc_ai_002_templar.json |
-| IsUnitAddCondition | 3 | 3 | sc_ai_13a_merchant.json, sc_ai_175_cadet.json, sc_ai_175_cadetmain.json |
-| MonsterActRemove | 6 | 3 | sc_ai_107_dadaluma.json, sc_ai_11f_curlax.json, sc_ai_121_moebius.json |
-| IsReverseUnit | 2 | 2 | sc_ai_11f_curlax.json, sc_ai_121_moebius.json |
-| ActForConditionTargetOnTurn | 1 | 1 | sc_ai_163_level80magic.json |
-| IsUsedConditionTargetAct | 1 | 1 | sc_ai_127_fiend.json |
 
 ### Battle functions (function_group ids used by abilities and items)
 
-8 of 36 kinds handled; 28 not named in the code.
+29 of 36 kinds handled; 7 not named in the code.
 
 | not handled | uses | files | e.g. |
 |---|---|---|---|
-| 10 | 18 | 1 | ability/item |
-| 13 | 14 | 1 | ability/item |
 | 15 | 1 | 1 | ability/item |
-| 16 | 8 | 1 | ability/item |
-| 17 | 3 | 1 | ability/item |
 | 18 | 3 | 1 | ability/item |
-| 19 | 287 | 1 | ability/item |
-| 20 | 60 | 1 | ability/item |
-| 32 | 2 | 1 | ability/item |
-| 33 | 22 | 1 | ability/item |
-| 34 | 6 | 1 | ability/item |
-| 38 | 15 | 1 | ability/item |
 | 41 | 3 | 1 | ability/item |
-| 43 | 3 | 1 | ability/item |
-| 46 | 64 | 1 | ability/item |
 | 50 | 2 | 1 | ability/item |
 | 51 | 1 | 1 | ability/item |
-| 54 | 1 | 1 | ability/item |
-| 56 | 1 | 1 | ability/item |
 | 59 | 1 | 1 | ability/item |
-| 63 | 2 | 1 | ability/item |
-| 64 | 1 | 1 | ability/item |
-| 66 | 1 | 1 | ability/item |
-| 69 | 9 | 1 | ability/item |
-| 70 | 3 | 1 | ability/item |
-| 71 | 56 | 1 | ability/item |
-| 77 | 5 | 1 | ability/item |
 | 78 | 1 | 1 | ability/item |
 
 ## Summary
 
-- FF1: scene 0 (+11 SysCalls), battle scripts 1 (+3 SysCalls), AI 1, functions 3 not handled
-- FF2: scene 0 (+37 SysCalls), battle scripts 4 (+15 SysCalls), AI 1, functions 9 not handled
-- FF3: scene 1 (+28 SysCalls), battle scripts 1 (+4 SysCalls), AI 1, functions 18 not handled
-- FF4: scene 3 (+69 SysCalls), battle scripts 8 (+5 SysCalls), AI 8, functions 28 not handled
-- FF5: scene 1 (+11 SysCalls), battle scripts 18 (+35 SysCalls), AI 8, functions 26 not handled
-- FF6: scene 4 (+23 SysCalls), battle scripts 18 (+126 SysCalls), AI 6, functions 28 not handled
+- FF1: scene 0 (+11 SysCalls), battle scripts 1 (+3 SysCalls), AI 1, functions 2 not handled
+- FF2: scene 0 (+37 SysCalls), battle scripts 3 (+15 SysCalls), AI 1, functions 3 not handled
+- FF3: scene 1 (+27 SysCalls), battle scripts 2 (+4 SysCalls), AI 1, functions 9 not handled
+- FF4: scene 2 (+67 SysCalls), battle scripts 4 (+5 SysCalls), AI 7, functions 17 not handled
+- FF5: scene 1 (+11 SysCalls), battle scripts 9 (+33 SysCalls), AI 7, functions 17 not handled
+- FF6: scene 1 (+5 SysCalls), battle scripts 4 (+2 SysCalls), AI 1, functions 7 not handled

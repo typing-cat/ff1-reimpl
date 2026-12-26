@@ -1796,10 +1796,9 @@
   {
    "name": "FFVI layer scroll speeds",
    "group": "field (FFVI)",
-   "value": "train 120, desert 60, Barren Falls 240/480, Blackjack 60/180, Floating Continent 40-120",
+   "value": "train 96, desert 48, Figaro diving 32, lift 48, Barren Falls 25/60, Blackjack 32/60, Floating Continent 32",
    "unit": "px/s",
-   "source": "レイヤースクロール：* SysCalls; the speeds are native code",
-   "estimated": true
+   "source": "Current.LayerScroll* in the program; train and lift compared in pictures"
   },
   {
    "name": "FFVI dizzy sway",
@@ -1812,10 +1811,9 @@
   {
    "name": "FFVI Cid's health drop",
    "group": "field (FFVI)",
-   "value": 2.0,
+   "value": 1.0,
    "unit": "s per point",
-   "source": "ScenarioVariable 2; fish +32, +12, -8, -32 (sc_e_0616)",
-   "estimated": true
+   "source": "his health is the seconds left on the timer, 120 at first (Current.CheckHpAtCidTimer); fish +32, +12, -8, -32 (sc_e_0616)"
   },
   {
    "name": "FFVI ride times (mine cart, Serpent Trench, airship destination)",

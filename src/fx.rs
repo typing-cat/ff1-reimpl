@@ -384,6 +384,8 @@ pub struct Solid {
     v: Vec<V3>,
     n: Vec<V3>,
     uv: Vec<[f32; 2]>,
+    /// How solid each point is.
+    a: Vec<f32>,
     i: Vec<[u32; 3]>,
 }
 struct Ribbon {
@@ -456,6 +458,60 @@ struct React {
     shake: i32,
     each: f32,
     fly: Option<Fly>,
+    /// A story fight's: the pose taken (`MotionType`, turned over) or the way gone.
+    pose: Option<(usize, bool)>,
+    go: Option<Go>,
+    /// What it did stays when its time is over (`isNotReset`).
+    keep: bool,
+    /// Dissolve: the picture of what goes first, and how much is left.
+    melt: Option<(Arc<Tex>, Keys)>,
+    /// Away from its place along curves, so far at most.
+    sway: Option<(Keys, Keys, [f32; 2])>,
+}
+/// A way from one place to another along curves.  Places: 0 where it is,
+/// 1 the target, 2 `a` and `b` themselves (from the middle, up), 3 its own
+/// place in the line; `a2` and `b2` are added.
+#[derive(Clone)]
+pub struct Go {
+    x: Keys,
+    y: Keys,
+    pub from: i32,
+    pub to: i32,
+    pub a: [f32; 2],
+    pub b: [f32; 2],
+    pub a2: [f32; 2],
+    pub b2: [f32; 2],
+    high: f32,
+}
+impl Go {
+    /// Where one is a part of the time (0 to 1) along the way.
+    pub fn at(&self, k: f32, a: (f32, f32), b: (f32, f32)) -> (f32, f32) {
+        let (x, y) = (on_keys(&self.x, k), on_keys(&self.y, k));
+        (a.0 + (b.0 - a.0) * x, a.1 + (b.1 - a.1) * y + self.high * 4.0 * k * (1.0 - k))
+    }
+}
+/// What an effect has its fighter do, and when.
+#[derive(Clone)]
+pub struct Deed {
+    pub delay: f32,
+    pub time: f32,
+    pub pose: Option<(usize, bool)>,
+    pub go: Option<Go>,
+    /// The target crumbles away (`Dissolve`).
+    pub dissolve: bool,
+}
+impl Deed {
+    pub fn pose(delay: f32, motion: usize) -> Deed {
+        Deed { delay, time: 0.0, pose: Some((motion, false)), go: None, dissolve: false }
+    }
+}
+impl Effect {
+    /// The poses and moves in it, in order.
+    pub fn deeds(&self) -> Vec<Deed> {
+        let mut v: Vec<Deed> = self.reacts.iter().filter(|r| r.pose.is_some() || r.go.is_some() || r.kind == 36).map(|r| Deed { delay: r.delay, time: r.time, pose: r.pose, go: r.go.clone(), dissolve: r.kind == 36 }).collect();
+        v.sort_by(|a, b| a.delay.total_cmp(&b.delay));
+        v
+    }
 }
 struct Fly {
     x: Keys,
@@ -485,7 +541,18 @@ fn solid(v: &Value) -> Solid {
     uv.resize(p.len(), [0.0; 2]);
     let mut nn = three("n");
     nn.resize(p.len(), [0.0, 0.0, 1.0]);
-    Solid { v: p, n: nn, uv, i }
+    Solid { a: vec![1.0; p.len()], v: p, n: nn, uv, i }
+}
+/// The mist's shape (EF_Plane_07_NY), four by four points: in the original's
+/// pictures it thins out to nothing over its outer ring, though its file no
+/// longer says so.
+fn misty(id: &str, mut s: Solid) -> Solid {
+    if id == "3323dc4657be6426" {
+        for (a, uv) in s.a.iter_mut().zip(&s.uv) {
+            *a = f32::from(uv.iter().all(|k| (0.2..0.8).contains(k)));
+        }
+    }
+    s
 }
 /// The plain shapes every copy of the original's engine carries.
 fn standard(name: &str) -> Solid {
@@ -509,12 +576,13 @@ fn standard(name: &str) -> Solid {
             }
         }
         let n = v.iter().map(|p| unit(*p)).collect();
-        return Solid { v, n, uv, i };
+        return Solid { a: vec![1.0; v.len()], v, n, uv, i };
     }
     Solid {
         v: vec![[-0.5, -0.5, 0.0], [0.5, -0.5, 0.0], [-0.5, 0.5, 0.0], [0.5, 0.5, 0.0]],
         n: vec![[0.0, 0.0, -1.0]; 4],
         uv: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [1.0, 1.0]],
+        a: vec![1.0; 4],
         i: vec![[0, 3, 1], [3, 0, 2]],
     }
 }
@@ -655,11 +723,17 @@ impl Store {
             let mut raw: HashMap<String, Option<Arc<Tex>>> = HashMap::new();
             list(&v["mats"]).iter().map(|m| Look::read(m, &mut |n, bake| self.tex(&mut raw, n, bake))).collect()
         };
+        let mut melts: HashMap<String, Arc<Tex>> = HashMap::new();
+        for r in list(&v["nodes"]).iter().flat_map(|x| list(&x["react"])) {
+            if let Some((n, t)) = r["melt"][0].as_str().and_then(|n| Some((n, self.tex(&mut HashMap::new(), n, None)?))) {
+                melts.insert(n.to_string(), t);
+            }
+        }
         let (shapes, solids, own) = (&self.shapes, &mut self.solids, &v["shapes"]);
         let mut shape_of = |k: &str| {
             solids
                 .entry(k.to_string())
-                .or_insert_with(|| Arc::new(if k.starts_with("std") { standard(k) } else if own[k].is_object() { solid(&own[k]) } else { solid(&shapes[k]) }))
+                .or_insert_with(|| Arc::new(if k.starts_with("std") { standard(k) } else if own[k].is_object() { solid(&own[k]) } else { misty(k, solid(&shapes[k])) }))
                 .clone()
         };
         let mats = |v: &Value| list(v).iter().map(|m| m.as_u64().map(|m| m as usize)).collect::<Vec<_>>();
@@ -684,6 +758,14 @@ impl Store {
                     shake: n(&r["shake"]),
                     each: f(&r["each"]),
                     fly: c.is_object().then(|| Fly { x: keys(&c["x"]), y: keys(&c["y"]), from: n(&c["from"]), to: n(&c["to"]), node: n(&c["node"]) as usize }),
+                    keep: n(&r["keep"]) == 1,
+                    melt: r["melt"][0].as_str().and_then(|n| melts.get(n)).map(|t| (t.clone(), keys(&r["melt"][1]))),
+                    sway: r["sway"].is_object().then(|| (keys(&r["sway"]["x"]), keys(&r["sway"]["y"]), [f(&r["sway"]["far"][0]), f(&r["sway"]["far"][1])])),
+                    pose: r["pose"].is_array().then(|| (n(&r["pose"][0]).max(0) as usize, n(&r["pose"][1]) == 1)),
+                    go: r["go"].is_object().then(|| {
+                        let (g, two) = (&r["go"], |k: &str| [f(&r["go"][k][0]), f(&r["go"][k][1])]);
+                        Go { x: keys(&g["x"]), y: keys(&g["y"]), from: n(&g["from"]), to: n(&g["to"]), a: two("a"), b: two("b"), a2: two("a2"), b2: two("b2"), high: f(&g["high"]) }
+                    }),
                 });
             }
             let d = x.get("draw").filter(|d| n(&d["on"]) == 1);
@@ -1054,12 +1136,14 @@ impl Show {
         for _ in 0..pieces as i32 {
             busy = self.advance(dt / pieces);
         }
-        busy && self.t < 12.0
+        // Kefka's end takes 28 s; endless ones are cut.
+        let longest = self.fx.reacts.iter().filter(|r| r.melt.is_some() || r.sway.is_some()).map(|r| r.delay + r.time).fold(12.0, f32::max);
+        busy && self.t < longest
     }
     fn advance(&mut self, dt: f32) -> bool {
         self.t += dt;
         let fx = self.fx.clone();
-        let mut busy = fx.reacts.iter().any(|r| r.kind != 11 && !r.again && r.time < 15.0 && self.t < r.delay + r.time);
+        let mut busy = fx.reacts.iter().any(|r| r.kind != 11 && !r.again && (r.time < 15.0 || r.melt.is_some() || r.sway.is_some()) && self.t < r.delay + r.time);
         let mut endless = false;
         for c in &mut self.casts {
             let mut step = dt;
@@ -1176,7 +1260,28 @@ impl Show {
 
     /// Colours for someone in the fight; `who` 0 the struck, 3 the one acting.
     pub fn dye(&self, unit: usize) -> Dye {
-        self.dyes(|r| (r.who == 0 && self.targets.contains(&unit)) || (r.who == 3 && unit == self.from))
+        self.dyes(|r| self.means(r, unit))
+    }
+    fn means(&self, r: &React, unit: usize) -> bool {
+        (r.who == 0 && self.targets.contains(&unit)) || (r.who == 3 && unit == self.from)
+    }
+    /// How much of someone is left, and the picture of what goes first.
+    pub fn melt(&self, unit: usize) -> Option<(Arc<Tex>, f32)> {
+        let r = self.fx.reacts.iter().find(|r| r.melt.is_some() && self.means(r, unit) && self.t >= r.delay && (r.keep || self.t < r.delay + r.time))?;
+        let (t, k) = r.melt.as_ref()?;
+        Some((t.clone(), on_keys(k, ((self.t - r.delay) / r.time.max(0.01)).min(1.0))))
+    }
+    /// How far someone is moved from their place, right and up.
+    pub fn sway(&self, unit: usize) -> (f32, f32) {
+        let Some(r) = self.fx.reacts.iter().find(|r| r.sway.is_some() && self.means(r, unit) && self.t >= r.delay && (r.keep || self.t < r.delay + r.time)) else { return (0.0, 0.0) };
+        let (x, y, far) = r.sway.as_ref().unwrap();
+        let k = ((self.t - r.delay) / r.time.max(0.01)).min(1.0);
+        // Curves shorter than the whole time go round and round.
+        let at = |c: &Keys| {
+            let end = c.last().map_or(1.0, |e| e[0]);
+            on_keys(c, if end > 0.0 && k > end { k % end } else { k })
+        };
+        (at(x) * far[0], at(y) * far[1])
     }
     pub fn backdrop(&self) -> Dye {
         self.dyes(|r| r.who == 1)
@@ -1188,10 +1293,10 @@ impl Show {
             if r.again {
                 t = t.rem_euclid(r.time.max(0.01));
             }
-            if t < 0.0 || t >= r.time || !hit(r) {
+            if t < 0.0 || t >= r.time && !r.keep || !hit(r) {
                 continue;
             }
-            let k = t / r.time;
+            let k = (t / r.time.max(1e-3)).min(1.0);
             let fade = on_keys(&r.fade, k).clamp(0.0, 1.0);
             let c = r.tint.at(k);
             let w = fade * r.weight;
@@ -1736,11 +1841,13 @@ fn grown(p: &System, o: &Dot) -> V3 {
 pub struct Batch {
     pub look: Look,
     pub tris: std::ops::Range<usize>,
-    key: (i32, i32, f32, usize),
+    pub key: (i32, i32, f32, usize),
 }
 /// Everything of one layer, back to front.
 #[derive(Default)]
 pub struct Scene {
+    /// It is filmed on a sheet of its own, 512 dots each way, not the screen.
+    pub sheet: bool,
     pub v: Vec<V>,
     pub tris: Vec<[u32; 3]>,
     pub batches: Vec<Batch>,
@@ -1757,7 +1864,7 @@ impl Show {
         out.v.clear();
         out.tris.clear();
         out.batches.clear();
-        let tall = if layer == 0 { 216.0 } else { 256.0 };
+        let tall = if out.sheet { 512.0 } else if layer == 0 { 216.0 } else { 256.0 };
         for c in self.casts.iter().filter(|c| c.on_layer(layer) && c.started) {
             let (first_v, first_b) = (out.v.len(), out.batches.len());
             for (i, s) in c.nodes.iter().enumerate() {
@@ -1914,7 +2021,12 @@ fn quad(out: &mut Scene, p: [[f32; 2]; 4], uv: [f32; 4], c: [f32; 4]) {
     let (x0, x1) = p.iter().fold((f32::MAX, f32::MIN), |a, q| (a.0.min(q[0]), a.1.max(q[0])));
     let (y0, y1) = p.iter().fold((f32::MAX, f32::MIN), |a, q| (a.0.min(q[1]), a.1.max(q[1])));
     let at = |x: f32, y: f32| (MIDDLE.0 + x, MIDDLE.1 - y);
-    if !(x1 - x0).is_finite() || MIDDLE.0 + x1 < -SIDE || MIDDLE.0 + x0 > 320.0 + SIDE || MIDDLE.1 - y1 > 240.0 || MIDDLE.1 - y0 < 0.0 {
+    let gone = if out.sheet {
+        x1 < -256.0 || x0 > 256.0 || y1 < -256.0 || y0 > 256.0
+    } else {
+        MIDDLE.0 + x1 < -SIDE || MIDDLE.0 + x0 > 320.0 + SIDE || MIDDLE.1 - y1 > 240.0 || MIDDLE.1 - y0 < 0.0
+    };
+    if !(x1 - x0).is_finite() || gone {
         return;
     }
     let b = out.v.len() as u32;
@@ -1977,10 +2089,10 @@ fn draw_dot(out: &mut Scene, s: &State, d: &Draw, p: &System, sheet: Option<&Til
             };
             let b = out.v.len() as u32;
             let mirror = if flip != d.flip[0] { -1.0 } else { 1.0 };
-            for (v, w) in m.v.iter().zip(&m.uv) {
+            for ((v, w), &a) in m.v.iter().zip(&m.uv).zip(&m.a) {
                 let v = [v[0] * mirror + d.pivot[0], v[1] + d.pivot[1], v[2] + d.pivot[2]];
                 let r = add(at, turn(q, each(v, z)));
-                out.v.push(V { x: MIDDLE.0 + r[0], y: MIDDLE.1 - r[1], u: uv[0] + w[0] * (uv[2] - uv[0]), v: uv[1] + w[1] * (uv[3] - uv[1]), c: col });
+                out.v.push(V { x: MIDDLE.0 + r[0], y: MIDDLE.1 - r[1], u: uv[0] + w[0] * (uv[2] - uv[0]), v: uv[1] + w[1] * (uv[3] - uv[1]), c: [col[0], col[1], col[2], col[3] * a] });
             }
             // a mirrored shape still shows the same side
             out.tris.extend(m.i.iter().map(|t| if mirror < 0.0 { [t[0] + b, t[2] + b, t[1] + b] } else { t.map(|k| k + b) }));

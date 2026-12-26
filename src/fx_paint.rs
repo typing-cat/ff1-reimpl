@@ -24,6 +24,12 @@ pub struct Tex {
 }
 
 impl Tex {
+    /// How bright it is at a place, from the left and from the top.
+    pub fn grey(&self, x: f32, y: f32) -> f32 {
+        let (w, h, px) = &self.levels[0];
+        let (x, y) = (((x * *w as f32) as i32).clamp(0, w - 1), (((1.0 - y) * *h as f32) as i32).clamp(0, h - 1));
+        (px[(y * w + x) as usize] >> 8 & 255) as f32 / 255.0
+    }
     pub fn load(p: &Path, smooth: bool, wrap: [u8; 2], bake: &dyn Fn([u8; 4]) -> [u8; 4]) -> Option<Tex> {
         let mut im = Img::load(p)?;
         im.flip_v();
@@ -525,7 +531,7 @@ pub fn paint(scene: &Scene, dst: &mut Img, apart: Option<&mut Vec<u32>>) {
     let (w, h) = (dst.w as usize, dst.h as usize);
     // Effects are placed in the middle zone of a wider picture.
     let ox = dst.ox as f32;
-    let hands = if load(scene) > 6000.0 { std::thread::available_parallelism().map_or(1, |n| n.get()).min(4) } else { 1 };
+    let hands = if load(scene) > 6000.0 { crate::crew::hands() } else { 1 };
     // Several strips per helper, handed out in turn, keep them all busy.
     let strips = if hands == 1 { 1 } else { hands * 3 };
     let tall = h.div_ceil(strips);
@@ -560,15 +566,57 @@ pub fn paint(scene: &Scene, dst: &mut Img, apart: Option<&mut Vec<u32>>) {
         let Some((y, d, s)) = work.lock().unwrap().pop() else { break };
         done(d, s, y);
     };
-    std::thread::scope(|t| {
-        for _ in 1..hands {
-            t.spawn(run);
+    crate::crew::all(&run);
+}
+/// Paints a scene in which some pieces are veils larger than the view, hardly
+/// there and without any edge (FFVI's falling snow: 250 of them): those are
+/// painted at a quarter of the size and enlarged smoothly.
+pub fn paint_veiled(scene: &Scene, dst: &mut Img) {
+    let broad = |t: &[u32; 3]| {
+        let p = t.map(|i| scene.v[i as usize]);
+        ((p[1].x - p[0].x) * (p[2].y - p[0].y) - (p[2].x - p[0].x) * (p[1].y - p[0].y)).abs() > 20_000.0
+    };
+    let mut parts = [Scene::default(), Scene::default()];
+    for (k, part) in parts.iter_mut().enumerate() {
+        let size = if k == 0 { 0.25 } else { 1.0 };
+        part.v = scene.v.iter().map(|v| V { x: v.x * size, y: v.y * size, ..*v }).collect();
+        for b in &scene.batches {
+            let from = part.tris.len();
+            part.tris.extend(scene.tris[b.tris.clone()].iter().filter(|t| broad(t) == (k == 0)));
+            if part.tris.len() > from {
+                part.batches.push(crate::fx::Batch { look: b.look.clone(), tris: from..part.tris.len(), key: b.key });
+            }
         }
-        run();
-    });
+    }
+    let [far, near] = parts;
+    if !far.batches.is_empty() {
+        let (w, h) = (dst.w as usize, dst.h as usize);
+        let (sw, sh) = (w / 4 + 2, h / 4 + 2);
+        let mut small = vec![0u32; sw * sh];
+        rows(&far, &mut small, sw, 0, dst.ox as f32 / 4.0);
+        crate::water::strips(&mut dst.px, w, |y0, part| {
+            for (j, row) in part.chunks_mut(w).enumerate() {
+                // Dot middles: a small dot's lies in the middle of its four.
+                let fy = ((y0 as usize + j) as f32 - 1.5).max(0.0) / 4.0;
+                let (y, ky) = (fy as usize, (fy.fract() * 16.0) as u32);
+                for (x, d) in row.iter_mut().enumerate() {
+                    let fx = (x as f32 - 1.5).max(0.0) / 4.0;
+                    let (x, kx) = (fx as usize, (fx.fract() * 16.0) as u32);
+                    let at = |i: usize, j: usize| small[(y + j) * sw + x + i];
+                    let four = [(at(0, 0), (16 - kx) * (16 - ky)), (at(1, 0), kx * (16 - ky)), (at(0, 1), (16 - kx) * ky), (at(1, 1), kx * ky)];
+                    if four.iter().all(|c| c.0 == 0) {
+                        continue;
+                    }
+                    let one = |sh: u32| (four.iter().map(|(c, k)| (c >> sh & 255) * k).sum::<u32>() + 128) / 256 << sh;
+                    put_sheet(d, one(24) | one(16) | one(8) | one(0));
+                }
+            }
+        });
+    }
+    paint(&near, dst, Some(&mut Vec::new()));
 }
 #[inline(always)]
-fn put_sheet(d: &mut u32, s: u32) {
+pub fn put_sheet(d: &mut u32, s: u32) {
     let i = 256 - ((s >> 24) + (s >> 31));
     let o = *d;
     let rb = ((o & 0xff00ff) * i >> 8) & 0xff00ff;
@@ -621,6 +669,16 @@ pub fn dye(px: &mut [u32], k: &Dye) {
             q = [0, 1, 2].map(|i| (q[i] as f32 + (to[i] - q[i] as f32) * k.run.3).clamp(0.0, 255.0) as u32);
         }
         *p = (a * alpha >> 8) << 24 | t[0][q[0] as usize] << 16 | t[1][q[1] as usize] << 8 | t[2][q[2] as usize];
+    }
+}
+/// Takes away the dots a picture is brightest at first (`Dissolve`).
+pub fn melt(im: &mut Img, by: &Tex, left: f32) {
+    let (w, h) = (im.w, im.h);
+    for (i, p) in im.px.iter_mut().enumerate() {
+        let (x, y) = (i as i32 % w, i as i32 / w);
+        if by.grey((x as f32 + 0.5) / w as f32, (y as f32 + 0.5) / h as f32) > left {
+            *p = 0;
+        }
     }
 }
 /// Takes away more and more dots, scattered all over.

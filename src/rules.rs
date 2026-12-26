@@ -106,6 +106,8 @@ pub struct Char {
     pub esper: i32,
     /// FFVI: how far each spell is learnt from magicite, out of 100.
     pub learning: std::collections::BTreeMap<i32, i32>,
+    /// FFVI: what worn gear adds to `mhp` and `mmp`, which include it.
+    pub worn_bonus: (i32, i32),
     /// FFV: ABP in each job, the abilities learnt (content ids: commands
     /// and support abilities), and those set in the job's free places
     /// (0 an empty place).
@@ -404,6 +406,11 @@ impl Char {
         }
         v
     }
+    /// Elements the armour gives as this kind (`attribute_group.type_id`:
+    /// 1 weak, 2 half, 3 none, 4 taken in as health).
+    pub fn elements(&self, d: &Data, kind: i32) -> Vec<i32> {
+        (1..6).filter_map(|s| match d.kind(self.gear[s]) { Kind::Armor(a) => Some(d.attributes(d.i("armor", a, "resistance_attribute"))), _ => None }).flatten().filter(|x| x.1 == kind).map(|x| x.0).collect()
+    }
     pub fn resists_cond(&self, d: &Data) -> Vec<i32> {
         (1..6)
             .filter_map(|s| match d.kind(self.gear[s]) {
@@ -530,13 +537,18 @@ impl Char {
     /// newly learnt.  Each spell gains AP × its rate (`learning`, kind 2),
     /// and is known at 100.
     pub fn learn_from_esper(&mut self, d: &Data, ap: i32) -> Vec<i32> {
-        if self.esper == 0 || ap <= 0 {
+        if ap <= 0 {
             return vec![];
         }
-        let stone = esper_content(d, self.esper);
+        let stone = if self.esper == 0 { 0 } else { esper_content(d, self.esper) };
         let t = d.t("learning");
         let mut got = vec![];
-        for r in t.ids.iter().copied().filter(|&r| t.i(r, "type_id") == 2 && t.i(r, "value1") == stone) {
+        // (type 4: some gear teaches too, as the Paladin's Shield does Ultima)
+        for r in t.ids.iter().copied().filter(|&r| match t.i(r, "type_id") {
+            2 => stone > 0 && t.i(r, "value1") == stone,
+            4 => d.game == 6 && self.gear.contains(&t.i(r, "value1")),
+            _ => false,
+        }) {
             let ab = d.i("content", t.i(r, "content_id"), "type_value");
             if self.known.contains(&ab) {
                 continue;
@@ -606,6 +618,8 @@ pub fn is_empty_gear(d: &Data, content: i32) -> bool {
 /// FFVI's relics whose effect is the original's own code (the tables name
 /// them only in their descriptions): their armour rows.
 pub mod relic {
+    pub const BERET: i32 = 23;
+    pub const HYPNO_CROWN: i32 = 27;
     pub const EARRING: i32 = 98;
     pub const GIGAS_GLOVE: i32 = 99;
     pub const THIEFS_BRACER: i32 = 102;
@@ -625,8 +639,10 @@ pub mod relic {
     pub const GENJI_GLOVE: i32 = 252;
     pub const MASTERS_SCROLL: i32 = 253;
     pub const MERIT_AWARD: i32 = 254;
-    pub const HP_HALF_MORE: i32 = 288;
-    pub const MP_HALF_MORE: i32 = 289;
+    /// Gear that raises maximum HP or MP: the passive ability, and how many
+    /// eighths (from the items' own texts: 1/8, 25 %, 50 %).
+    pub const MORE_HP: [(i32, i32); 3] = [(245, 1), (286, 2), (288, 4)];
+    pub const MORE_MP: [(i32, i32); 3] = [(244, 1), (287, 2), (289, 4)];
     pub const MP_HALF: i32 = 291;
     pub const MP_ONE: i32 = 292;
 }
@@ -638,10 +654,29 @@ impl Char {
         }
         self.gear[4..].iter().filter(|&&g| d.kind(g) == Kind::Armor(armor)).count()
     }
+    /// FFVI: whether this piece of armour is on, in any place.
+    pub fn has_on(&self, d: &Data, armor: i32) -> bool {
+        d.game == 6 && self.gear.iter().any(|&g| d.kind(g) == Kind::Armor(armor))
+    }
     /// FFVI: whether a worn relic's `wear_function_group` has function 62
     /// with this value (Genji Glove 252, Gold Hairpin 291 …).
     pub fn relic_fn(&self, d: &Data, v: i32) -> bool {
         d.game == 6 && self.gear.iter().any(|&g| matches!(d.kind(g), Kind::Armor(a) if d.functions(d.i("armor", a, "wear_function_group_id")).iter().any(|f| f[0] == 62 && f[1] == v)))
+    }
+    /// FFVI: maximum HP and MP follow the gear worn. Several pieces add up
+    /// (estimated).
+    pub fn fit_worn(&mut self, d: &Data) {
+        if d.game != 6 {
+            return;
+        }
+        let eighths = |list: &[(i32, i32)]| list.iter().filter(|m| self.relic_fn(d, m.0)).map(|m| m.1).sum::<i32>();
+        let (hp, mp) = (self.mhp - self.worn_bonus.0, self.mmp - self.worn_bonus.1);
+        let more = ((hp * eighths(&relic::MORE_HP) / 8).min(9999 - hp).max(0), (mp * eighths(&relic::MORE_MP) / 8).min(999 - mp).max(0));
+        if more != self.worn_bonus {
+            self.worn_bonus = more;
+            (self.mhp, self.mmp) = (hp + more.0, mp + more.1);
+            (self.hp, self.mp) = (self.hp.min(self.mhp), self.mp.min(self.mmp));
+        }
     }
     /// What a spell costs this member: FFVI's Gold Hairpin halves it and
     /// the Celestriad makes it 1.
@@ -721,6 +756,10 @@ pub struct Options {
     pub exp: i32,
     pub gil: i32,
     pub battle_speed: i32,
+    /// How fast the gauges fill in FFV and FFVI (0 to 4, 2 the usual), and
+    /// whether time goes on while a target, a spell or an item is chosen.
+    pub atb_speed: i32,
+    pub atb_active: bool,
     /// The small map in the corner while walking.
     pub minimap: bool,
     /// Which scale the volumes are on: 1 is the original's (5 and 5 by
@@ -729,7 +768,7 @@ pub struct Options {
 }
 impl Default for Options {
     fn default() -> Self {
-        Options { bgm: 5, se: 5, run: false, fast: false, encounters: true, exp: 2, gil: 2, battle_speed: 1, minimap: true, levels: 1 }
+        Options { bgm: 5, se: 5, run: false, fast: false, encounters: true, exp: 2, gil: 2, battle_speed: 1, atb_speed: 2, atb_active: false, minimap: true, levels: 1 }
     }
 }
 
@@ -757,10 +796,15 @@ pub struct State {
     pub slots: Vec<(Vec<i32>, Option<Place>)>,
     /// Which of them is being played (1, 2 or 3); 0 with one party.
     pub slot: usize,
-    /// FFVI's Cid on the island: seconds gone by since his health was last
-    /// counted down, and whether that clock runs (シドタイマー).
-    pub cid_secs: f32,
-    pub cid_on: bool,
+    /// A countdown some scenes run: seconds left and the script to play at zero.
+    /// It goes on from map to map and is kept in a save, as in the original.
+    pub timer: Option<(f32, String)>,
+    /// The countdown runs unseen (FFVI's short ones, SetTimer i0 1).
+    pub timer_hidden: bool,
+    /// The countdown holds still ("pause the timer", during scenes).
+    pub timer_held: bool,
+    /// It stands still in fights; it runs on in scenes (SetTimer).
+    pub timer_ways: (bool, bool),
     /// FFV: the jobs the crystals have given (the Freelancer is always
     /// there), and the spells the party knows.
     pub jobs: BTreeSet<i32>,
@@ -788,9 +832,20 @@ pub struct State {
     pub set_vehicle: i32,
     pub ship: Option<(i32, i32)>,
     pub airship: Option<(i32, i32)>,
+    /// The worlds they wait on (0: whichever the party is on).
+    pub airship_map: i32,
+    pub chocobo_map: i32,
     /// FFVI: which airship waits or flies (transportation 4 Blackjack,
     /// 5 Falcon), and whether it is put out of sight (SwitchVehicleActive 0).
     pub airship_kind: i32,
+    /// Flown in a scene without the airship: 7 esper Terra, 8 the bird with
+    /// the letter; 0 otherwise.
+    #[serde(default)]
+    pub flown: i32,
+    /// Where the airship hangs while the party is inside it: map, place in
+    /// tiles, heading and height.
+    #[serde(default)]
+    pub hangs: Option<(i32, f32, f32, f32, f32)>,
     pub airship_hidden: bool,
     /// FFVI: which world-map record the map screen uses (ChangeGpsData:
     /// gps.csv ids; 4 and 5 are world1 with Figaro Castle's other places).
@@ -806,10 +861,24 @@ pub struct State {
     pub spent: Vec<(i32, i32)>,
     /// Ways back used by Teleport and Exit: leave map/point, entered map/point.
     pub telepo: Vec<[i32; 4]>,
+    /// FFVI: Terra has learnt what she is (the command Trance).
+    pub trance: bool,
+    /// and the points saved up for it, 0-128 (`MagicLearningValue`).
+    #[serde(default)]
+    pub trance_ap: i32,
     pub secs: f64,
     pub steps: i32,
     pub seen: BTreeSet<i32>,
     pub kills: std::collections::BTreeMap<i32, i32>,
+    /// FFVI: the formations met so far, by their Veldt number, and the group
+    /// the Veldt drew from last.
+    #[serde(default)]
+    pub veldt: BTreeSet<i32>,
+    #[serde(default)]
+    pub veldt_at: i32,
+    /// FFVI: fights won with the Cursed Shield on.
+    #[serde(default)]
+    pub shield_wins: i32,
     pub opt: Options,
 }
 
@@ -831,15 +900,21 @@ impl State {
             ride: 1,
             ship: None,
             airship: None,
+            airship_map: 0,
+            chocobo_map: 0,
             mount: 0,
             chocobo: None,
             armor: 0,
             set_vehicle: 0,
             airship_kind: 0,
+            flown: 0,
+            hangs: None,
             airship_hidden: false,
             gps: 0,
-            cid_secs: 0.0,
-            cid_on: false,
+            timer: None,
+            timer_hidden: false,
+            timer_held: false,
+            timer_ways: (false, false),
             jobs: BTreeSet::new(),
             magic: BTreeSet::new(),
             caught: 0,
@@ -848,12 +923,40 @@ impl State {
             events: Vec::new(),
             spent: Vec::new(),
             telepo: Vec::new(),
+            trance: false,
+            trance_ap: 0,
             secs: 0.0,
             steps: 0,
             seen: BTreeSet::new(),
             kills: Default::default(),
+            veldt: Default::default(),
+            veldt_at: 0,
+            shield_wins: 0,
             opt: Options::default(),
         }
+    }
+    /// Someone new, as they first come. FFVI brings them (`in_type_id` 2) to
+    /// the average level of those with us, the reserve included, those who
+    /// left and guests not, plus a bonus of their own (the original's list
+    /// `correctLevelAtFirstTime`, 2026-12-25).
+    pub fn fresh(&self, d: &Data, cid: i32) -> Char {
+        let mut c = Char::from_status(d, cid, &Char::default_name(d, cid));
+        if d.game != 6 || d.i("character_status", cid, "in_type_id") != 2 || cid >= 30 {
+            return c;
+        }
+        let with: Vec<i32> = self.party.iter().chain(&self.reserve).filter(|c| c.cid <= 14 && !self.away.contains(&c.cid)).map(|c| c.lv).collect();
+        if with.is_empty() {
+            return c;
+        }
+        let more = match cid {
+            2 | 3 | 5 | 6 | 8 | 12 | 13 | 17 | 19 | 24 | 25 | 28 => 2,
+            11 | 16 | 29 => 5,
+            15 | 18 | 22 => -3,
+            _ => 0,
+        };
+        let lv = (with.iter().sum::<i32>() / with.len() as i32 + more).clamp(1, 99);
+        c.raise_to(d, lv, &mut crate::rng::Rng::new(cid as u64));
+        c
     }
     /// Someone joins: as they were when they left, or fresh from the table.
     pub fn join(&mut self, d: &Data, cid: i32) {
@@ -864,7 +967,7 @@ impl State {
         let mut c = match self.reserve.iter().position(|c| c.cid == cid) {
             Some(k) => self.reserve.remove(k),
             None => {
-                let mut c = Char::from_status(d, cid, &Char::default_name(d, cid));
+                let mut c = self.fresh(d, cid);
                 // FFV: Krile takes up Galuf's jobs, ABP and abilities.
                 if d.game == 5 && cid == 5 {
                     if let Some(g) = self.party.iter().chain(&self.reserve).find(|c| c.cid == 3) {
@@ -894,12 +997,16 @@ impl State {
     /// FFVI: makes exactly these characters the party, in this order, from
     /// the party, the reserve or (guests such as the Narshe moogles) fresh.
     pub fn take_party(&mut self, d: &Data, cids: &[i32]) {
+        let mut new: Vec<Char> = cids.iter().filter(|&&c| c > 0 && !self.party.iter().chain(&self.reserve).any(|k| k.cid == c)).map(|&c| self.fresh(d, c)).collect();
         let mut pool: Vec<Char> = std::mem::take(&mut self.party);
         pool.append(&mut self.reserve);
         for &cid in cids.iter().filter(|&&c| c > 0) {
             let c = match pool.iter().position(|c| c.cid == cid) {
                 Some(k) => pool.remove(k),
-                None => Char::from_status(d, cid, &Char::default_name(d, cid)),
+                None => match new.iter().position(|c| c.cid == cid) {
+                    Some(k) => new.remove(k),
+                    None => continue,
+                },
             };
             self.party.push(c);
         }
@@ -907,6 +1014,16 @@ impl State {
             self.party.push(pool.remove(0));
         }
         self.reserve = pool;
+    }
+    /// Whom a scene's command means: 0 the party, -1 everyone with us, or
+    /// one character by number.
+    pub fn meant(&mut self, who: i32) -> Vec<&mut Char> {
+        let away = &self.away;
+        match who {
+            0 => self.party.iter_mut().collect(),
+            -1 => self.party.iter_mut().chain(self.reserve.iter_mut().filter(|c| !away.contains(&c.cid))).collect(),
+            n => self.party.iter_mut().chain(&mut self.reserve).filter(|c| c.cid == n).collect(),
+        }
     }
     /// FFVI: keeps who the party now is, and where it stands, in its slot.
     pub fn store_slot(&mut self) {
@@ -930,6 +1047,20 @@ impl State {
                 let c = self.party.remove(k);
                 self.reserve.push(c);
             }
+        }
+    }
+    /// FFVI: Gau learns the ways of these monsters (Rage abilities, type 625,
+    /// name their monster).
+    pub fn learn_rages(&mut self, d: &Data, monsters: &[i32]) {
+        let t = d.t("ability");
+        let new: Vec<i32> = t.ids.iter().copied().filter(|&a| t.i(a, "type_id") == 625 && monsters.contains(&t.i(a, "data_a"))).collect();
+        if let Some(c) = self.party.iter_mut().chain(&mut self.reserve).find(|c| c.cid == 12) {
+            for a in new {
+                if !c.known.contains(&a) {
+                    c.known.push(a);
+                }
+            }
+            c.known.sort();
         }
     }
     /// The name a character goes by now (party, reserve or their usual name).

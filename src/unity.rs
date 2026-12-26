@@ -307,6 +307,14 @@ pub struct SpriteRef {
     tris: Vec<[f32; 6]>,
 }
 
+impl SpriteRef {
+    /// Its sheet, its box there (from the bottom left) and how far that box
+    /// is moved in the whole picture.
+    pub fn on_sheet(&self) -> (i64, [f32; 4], [f32; 2]) {
+        (self.tex, self.rect, self.off)
+    }
+}
+
 pub const TEXT: i32 = 49;
 pub const TEXTURE: i32 = 28;
 pub const SPRITE: i32 = 213;
@@ -574,6 +582,8 @@ impl Bundle {
         let (rw, rh) = ((s.rect[0] + s.rect[2]).ceil() as i64 - rx, (s.rect[1] + s.rect[3]).ceil() as i64 - ry);
         let (ox, oy) = (s.off[0].floor() as i64, s.off[1].floor() as i64);
         let rot = if s.settings & 1 != 0 { (s.settings >> 2) & 15 } else { 0 };
+        // Alone on its sheet: no neighbours to keep out.
+        let alone = rw as usize + 2 >= t.w && rh as usize + 2 >= t.h;
         for y in 0..rh {
             for x in 0..rw {
                 // sheet coordinates count from the bottom
@@ -589,7 +599,7 @@ impl Bundle {
                     continue;
                 }
                 // tightly packed sheets put neighbours inside the box: keep only what the mesh covers
-                if !s.tris.is_empty() && !s.tris.iter().any(|t| inside(t, (ox + x) as f32 + 0.5, (oy + y) as f32 + 0.5)) {
+                if !alone && !s.tris.is_empty() && !s.tris.iter().any(|t| inside(t, (ox + x) as f32 + 0.5, (oy + y) as f32 + 0.5)) {
                     continue;
                 }
                 let (a, b) = ((ty as usize * t.w + tx as usize) * 4, (dy as usize * w + dx as usize) * 4);

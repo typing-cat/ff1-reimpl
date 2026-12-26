@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-pub const FORMAT: &str = "8";
+pub const FORMAT: &str = "9";
 
 /// The first installed game found, for `--game`-less extraction of one game.
 pub fn find_game() -> Option<PathBuf> {
@@ -320,8 +320,10 @@ pub fn run_faces(game: &Path, gamedata: &Path) -> Result<(), String> {
 /// Battle extras: where each of the nine monster places stands, and more
 /// (battle_extra_data.json, read by FFVI's placement of monsters).
 pub fn extras_ready(out: &Path) -> bool {
-    out.join("battle/done.txt").exists()
+    std::fs::read_to_string(out.join("battle/done.txt")).is_ok_and(|s| s.trim() == EXTRAS)
 }
+/// 2: the names of FFVI's ending are pictures.
+const EXTRAS: &str = "2";
 pub fn run_extras(game: &Path, gamedata: &Path) -> Result<(), String> {
     let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
     let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
@@ -334,7 +336,46 @@ fn extras(x: &mut Ex) -> Result<(), String> {
     if x.names.contains_key("battleextradata") {
         x.texts("battleextradata", &|p| p.ends_with(".json").then(|| format!("battle/{}", p.rsplit('/').next().unwrap_or(p).to_lowercase())))?;
     }
-    x.save("battle/done.txt", b"1")
+    if x.names.contains_key("ending_sprite") {
+        x.textures("ending_sprite", &|p, _| base(p).starts_with("Ending_").then(|| format!("ui/ending/{}", base(p).to_lowercase())))?;
+    }
+    x.save("battle/done.txt", EXTRAS.as_bytes())
+}
+/// FFVI's opera; the other games have none.
+pub fn opera_ready(out: &Path) -> bool {
+    std::fs::read_to_string(out.join("opera/done.txt")).is_ok_and(|s| s.trim() == OPERA)
+}
+/// 2: with the prompts' signs and the fades.
+const OPERA: &str = "3";
+pub fn run_opera(game: &Path, gamedata: &Path) -> Result<(), String> {
+    let dir = bundle_dir(game).ok_or_else(|| format!("{} doesn't look like an installed Pixel Remaster game", game.display()))?;
+    let n = crate::games::which(game).ok_or_else(|| format!("{}: can't tell which game this is", game.display()))?;
+    let out = crate::games::own_dir(gamedata, n);
+    let mut x = begin(n, &dir, gamedata, &out)?;
+    opera(&mut x)?;
+    keep_credits(&mut x)
+}
+fn opera(x: &mut Ex) -> Result<(), String> {
+    use crate::extract_opera::{Opera, BUNDLES, PARTS};
+    let mut all = Opera::new(BUNDLES.iter().map(|b| x.open(b)).collect::<Result<_, _>>()?);
+    for (id, name) in PARTS {
+        let t = all.part(name).map_err(|e| format!("opera {name}: {e}"))?;
+        x.save(&format!("opera/{id}.json"), t.as_bytes())?;
+    }
+    all.signs();
+    let mut rows = serde_json::Map::new();
+    for (file, row, dots) in all.pictures() {
+        write_png(&x.out.join(format!("opera/{file}.png")), dots)?;
+        rows.insert(file.to_string(), row.clone());
+    }
+    for (file, dots) in all.reliefs() {
+        write_png(&x.out.join(format!("opera/{file}.png")), dots)?;
+    }
+    for b in BUNDLES {
+        x.credit(b, "scenes and pictures of the opera");
+    }
+    x.save("opera/pictures.json", Value::Object(rows).to_string().as_bytes())?;
+    x.save("opera/done.txt", OPERA.as_bytes())
 }
 pub fn roll_ready(out: &Path) -> bool {
     out.join("message/roll/done.txt").exists()
@@ -469,6 +510,15 @@ fn effects(x: &mut Ex, progress: &mut dyn FnMut(f32, &str)) -> Result<(), String
             bad.push(format!("{n}: {e}"));
         }
     }
+    // The signs over whoever or whatever OK would act on.
+    let shared = x.shared.clone();
+    let to = |p: &str, _: &str| {
+        let b = base(p).to_lowercase();
+        ["icon_talk", "icon_get_o", "icon_exclamation_mark"].iter().any(|n| b.starts_with(n)).then(|| format!("effect/{b}"))
+    };
+    if let Err(e) = x.textures_in(&shared, "map_common", &to) {
+        bad.push(format!("signs over people: {e}"));
+    }
     // The paper, the frame and the signs of the small map.
     let sheet = |p: &str, _: &str| {
         let b = base(p).to_lowercase();
@@ -550,6 +600,9 @@ pub fn run(game: &Path, gamedata: &Path, progress: &mut dyn FnMut(f32, &str)) ->
     progress(0.0, "Reading tables and text");
     x.texts("master", &|p| p.ends_with(".csv").then(|| format!("master/{}", base(p).to_lowercase())))?;
     x.texts("message", &|p| p.ends_with(".txt").then(|| format!("message/{}", base(p).to_lowercase())))?;
+    if let Err(e) = x.texts("misc", &|p| p.ends_with("serial_misc_assets.json").then(|| "misc.json".to_string())) {
+        x.warn.push(e);
+    }
     // More texts, such as FFIII's suggested names.
     if let Err(e) = x.texts("common_message", &|p| p.ends_with(".txt").then(|| format!("message/common_{}", base(p).to_lowercase()))) {
         x.warn.push(e);
