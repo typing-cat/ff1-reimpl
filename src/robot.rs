@@ -410,6 +410,8 @@ impl Robot {
                 } => 5000,
                 // (Vector's soldiers send one back: better not meet them)
                 Aim::Act(n) if ever > 0 && g.f.ents.iter().any(|e| e.id == n && e.obj.i("action_id") == 9) => 1500,
+                // (out of Kefka's Tower, back to the airship)
+                Aim::Act(_) if g.s.flag(3, 45) && matches!(leads.get(aim), Some((false, true))) => 5000,
                 Aim::Act(_) => 40 + 30 * ever.min(4),
                 // Where it hasn't come in yet first; back where it just came
                 // from last.

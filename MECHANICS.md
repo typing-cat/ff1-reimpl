@@ -1169,6 +1169,7 @@ Read from FFVI's program (`External.*`), whose engine all six share.
   the ship at 22,93; with it the ship stays where it waits, and from ScenarioFlag2 28 on the wheel offers the Floating Continent,
   for a party of three.
 - A route's flag instructions (types 9 and 10) count the sets from 0: category 2 is ScenarioFlag3.
+- `EncountBoss` i1, i2: the tile the party stands on afterwards; 0,0 (34 scenes in III, V and VI): where it is (estimated).
 - `LoseVehicle`: the vehicle is gone. FFVI's airships and all chocobos only so far.
 
 What monsters are born with (`monster.initial_condition`) is one condition in FFI
