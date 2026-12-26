@@ -133,6 +133,8 @@ pub struct Obj {
     pub layer: u8,
     /// The corners of a drawn line (a route people walk), in tiles.
     pub path: Vec<(i32, i32)>,
+    /// The line closes (a polygon): its walkers go round and round.
+    pub ring: bool,
     num: HashMap<String, i32>,
     txt: HashMap<String, String>,
 }
@@ -145,6 +147,27 @@ impl Obj {
     }
     pub fn i(&self, k: &str) -> i32 {
         self.num.get(k).copied().unwrap_or(0)
+    }
+    /// Whether the data says no; saying nothing isn't no.
+    pub fn no(&self, k: &str) -> bool {
+        self.num.get(k) == Some(&0)
+    }
+    /// The tiles a drawn line leads over, one after another.
+    pub fn tiles(&self) -> Vec<(i32, i32)> {
+        let mut out: Vec<(i32, i32)> = Vec::new();
+        let back = self.path.first().filter(|_| self.ring && self.path.first() != self.path.last());
+        for &(x, y) in self.path.iter().chain(back) {
+            let Some(&(a, b)) = out.last() else {
+                out.push((x, y));
+                continue;
+            };
+            let n = (x - a).abs().max((y - b).abs());
+            out.extend((1..=n).map(|k| (a + (x - a) * k / n, b + (y - b) * k / n)));
+        }
+        if back.is_some() {
+            out.pop();
+        }
+        out
     }
     pub fn s(&self, k: &str) -> &str {
         self.txt.get(k).map_or("", |s| s.as_str())
@@ -412,7 +435,8 @@ pub fn read_objs(p: &Path) -> Vec<Obj> {
             b.off = (f("x").rem_euclid(16.0), f("y").rem_euclid(16.0));
             b.w = (f("width") / 16.0).round() as i32;
             b.h = (f("height") / 16.0).round() as i32;
-            b.path = o["polyline"].as_array().into_iter().flatten().map(|p| (((f("x") + js(p, "x")) / 16.0).floor() as i32, ((f("y") + js(p, "y")) / 16.0).floor() as i32)).collect();
+            b.ring = o["polyline"].is_null() && !o["polygon"].is_null();
+            b.path = o[if b.ring { "polygon" } else { "polyline" }].as_array().into_iter().flatten().map(|p| (((f("x") + js(p, "x")) / 16.0).floor() as i32, ((f("y") + js(p, "y")) / 16.0).floor() as i32)).collect();
             for q in o["properties"].as_array().into_iter().flatten() {
                 let k = q["name"].as_str().unwrap_or("").to_string();
                 match &q["value"] {
@@ -589,7 +613,7 @@ impl Map {
                     self.water[i] = data16(l);
                 }
             }
-            "group" if name == "WaterGroup" => self.looks = Some([true, false].map(|b| Look::read(&l["properties"], b))),
+            "group" if name == "WaterGroup" => self.looks = Some([true, false].map(|b| Look::read(&l["properties"], b, d.game))),
             // The worlds' sea: its light map and colours are the map's own.
             "imagelayer" if name.starts_with("FarBG") && l["image"].as_str().is_some_and(|i| i.to_lowercase().contains("water_controller")) => {
                 self.sea = Sea::load(&d.root.join("map").join("far"), l["image"].as_str().unwrap_or(""), &l["properties"]);

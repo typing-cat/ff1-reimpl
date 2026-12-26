@@ -15,6 +15,12 @@ enum Aim {
     Event(i32),
     Exit(i32, i32),
     Act(i32),
+    /// Into the airship standing there; the next party's turn (FFVI).
+    Board,
+    Swap,
+    /// In the air: go inside the ship (FFVI), fly to an entrance or event.
+    Inside,
+    Fly(i32, i32),
 }
 struct Goal {
     map: i32,
@@ -27,6 +33,8 @@ pub struct Robot {
     left: u64,
     rng: crate::rng::Rng,
     flags: BTreeSet<(u8, i32)>,
+    /// The states of the story's flags so far.
+    states: HashSet<u64>,
     /// How often each thing was tried: ever, and since the story moved on.
     ever: HashMap<(i32, Aim), i32>,
     lately: HashMap<(i32, Aim), i32>,
@@ -42,12 +50,14 @@ pub struct Robot {
     script: String,
     acted: u32,
     first: bool,
+    /// Frames to let a landing or take-off finish.
+    rest: u32,
 }
 impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed), flags: BTreeSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, rest: 0 }
     }
     fn news(&mut self, g: &Game) {
         if g.s.at.map != self.map {
@@ -61,8 +71,10 @@ impl Robot {
         }
         if g.s.flags != self.flags {
             let new: Vec<String> = g.s.flags.difference(&self.flags).map(|f| format!("+{}:{}", f.0, f.1)).chain(self.flags.difference(&g.s.flags).map(|f| format!("-{}:{}", f.0, f.1))).collect();
-            // Chests (5 and up) don't move the story on.
-            let story = g.s.flags.symmetric_difference(&self.flags).any(|f| f.0 < 5);
+            // Chests (5 and up) don't move the story on, nor does a flag that
+            // goes on and off: only a state never seen before.
+            let state = g.s.flags.iter().filter(|f| f.0 < 5).fold(0u64, |a, f| a ^ ((f.0 as u64) << 32 | f.1 as u64 + 1).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29).wrapping_mul(0xbf58_476d_1ce4_e5b9));
+            let story = self.states.insert(state);
             println!("[{}]   flags {}", g.frame, new.join(" "));
             self.flags = g.s.flags.clone();
             if story {
@@ -150,7 +162,61 @@ impl Robot {
             }
         }
         (g.s.at.x, g.s.at.y, g.f.men[0].layer) = home;
+        let ship = g.s.airship.filter(|_| g.s.ride <= 1 && !g.s.airship_hidden && (g.s.airship_map == 0 || g.s.airship_map == map) && g.d.is_world(map));
+        if let Some((s, d)) = ship.and_then(|(x, y)| dist.iter().find(|(s, _)| (s.0, s.1) == (x, y))) {
+            aims.push((Aim::Board, *d, way(&from, *s), Some(2)));
+        }
+        if g.d.game == 6 && g.s.flag(3, 45) && g.s.next_slot().is_some() {
+            aims.push((Aim::Swap, 0, VecDeque::new(), None));
+        }
         aims
+    }
+    /// In the air: picks an entrance or event of the world and sets the ship
+    /// down where one can walk to it. The flight itself is skipped; whether
+    /// it may land there and get there on foot is by the game's own rules.
+    fn fly(&mut self, g: &mut Game) {
+        let map = g.s.at.map;
+        let mut to: Vec<(i32, Aim, i32, i32)> = Vec::new();
+        for e in &g.f.ents {
+            let aim = match e.obj.kind() {
+                2 if !g.s.spent.contains(&(map, e.id)) => Aim::Event(e.obj.i("script_id")),
+                3 => Aim::Exit(e.obj.i("map_id"), e.obj.i("point_id")),
+                _ => continue,
+            };
+            if e.alpha_to <= 0.0 {
+                continue;
+            }
+            let seen = if let Aim::Exit(m, _) = aim { self.seen.get(&m).copied().unwrap_or(0) } else { 0 };
+            let (x, y) = (e.tx(), e.ty());
+            let late = self.lately.get(&(map, Aim::Fly(x, y))).copied().unwrap_or(0);
+            to.push((late * 400 + seen * 40 + self.rng.range(0, 60) as i32, aim, x, y));
+        }
+        to.sort_by_key(|t| t.0);
+        self.dull += 1;
+        let inside = self.lately.get(&(map, Aim::Inside)).copied().unwrap_or(0) * 200 + 50;
+        if g.six_view() && to.first().is_none_or(|t| t.0 > inside) {
+            *self.lately.entry((map, Aim::Inside)).or_insert(0) += 1;
+            Test::press(g, pad::MENU);
+            return;
+        }
+        let home = (g.s.at.x, g.s.at.y, g.s.ride);
+        for (_, aim, x, y) in to.into_iter().take(4) {
+            *self.lately.entry((map, Aim::Fly(x, y))).or_insert(0) += 1;
+            let m = g.map();
+            let mut near: Vec<(i32, i32, i32)> = (-7..=7).flat_map(|a: i32| (-7..=7).map(move |b: i32| (a.abs() + b.abs(), a, b))).filter_map(|(d, a, b)| m.norm(x + a, y + b).map(|(x, y)| (d, x, y))).filter(|c| g.can_land(c.1, c.2)).collect();
+            near.sort_unstable();
+            for (_, cx, cy) in near.into_iter().step_by(5).take(5) {
+                (g.s.at.x, g.s.at.y, g.s.ride) = (cx, cy, 1);
+                let there = Self::look_round(g).iter().any(|w| w.0 == aim);
+                (g.s.at.x, g.s.at.y, g.s.ride) = home;
+                if there {
+                    println!("[{}]     flies to {aim:?} at {x},{y}, lands at {cx},{cy}", g.frame);
+                    g.put_ship(cx as f32, cy as f32);
+                    Test::press(g, if g.six_view() { pad::BACK } else { pad::OK });
+                    return;
+                }
+            }
+        }
     }
     fn choose(&mut self, g: &mut Game) -> bool {
         let map = g.s.at.map;
@@ -163,6 +229,8 @@ impl Robot {
                 Aim::Event(_) => 0,
                 Aim::Act(_) => 40 + 30 * ever.min(4),
                 Aim::Exit(m, _) => 80 + 40 * self.seen.get(&m).copied().unwrap_or(0),
+                Aim::Board => 60,
+                _ => 160,
             };
             base + late * 400 + d
         });
@@ -177,6 +245,10 @@ impl Robot {
             println!("[{}]     {aim:?} of {count}, {d} steps", g.frame);
         }
         (self.still, self.acted) = (0, 0);
+        if aim == Aim::Swap {
+            Test::press(g, pad::AUTO);
+            return true;
+        }
         self.goal = Some(Goal { map, aim, path, look });
         true
     }
@@ -245,6 +317,14 @@ impl Driver for Robot {
             return true;
         }
         self.waiting = (0, String::new());
+        // The lights of Narshe's mine: OK as the red one comes to the front.
+        if g.d.game == 6 && g.s.flag(3, 47) {
+            self.goal = None;
+            if g.light_caught() {
+                Test::press(g, pad::OK);
+            }
+            return true;
+        }
         if g.f.men[0].mv.is_some() || g.jump.is_some() {
             return true;
         }
@@ -276,20 +356,31 @@ impl Driver for Robot {
                     }
                     return true;
                 }
+                // There: the exit or event takes a moment to act.
+                (None, None) if self.still < 60 => return true,
                 _ => {}
             }
         }
         self.goal = None;
         self.at = at;
+        if self.dull > self.patience {
+            self.stand(g, "nothing new happens");
+            return false;
+        }
+        if g.s.ride == 3 && g.d.is_world(at.0) {
+            if self.rest > 0 {
+                self.rest -= 1;
+            } else {
+                self.rest = 400;
+                self.fly(g);
+            }
+            return true;
+        }
         // A chocobo leads nowhere the feet don't.
         if g.s.ride == 5 && g.d.is_world(at.0) {
             self.dull += 1;
             Test::press(g, pad::OK);
             return true;
-        }
-        if self.dull > self.patience {
-            self.stand(g, "nothing new happens");
-            return false;
         }
         if !self.choose(g) {
             self.dull += 20;

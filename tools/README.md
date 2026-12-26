@@ -32,6 +32,10 @@ hangs for three minutes or when nothing new happens, and says where. Maps aren't
 
 - `FF1_TRACE=1` also prints each choice; `FF1_SEED=n` chooses otherwise;
 - `FF1_PATIENCE=n` how many tries without a new flag before it gives up (400).
+- to start it later in the story, let a tour hand over to it (`FF1_TOUR=file`): `upto 90` (FFVI's
+  story flags 0 to 90), `setflag`, `party`, `ship KIND MAP X Y`, `goto`, then `story FRAMES`;
+- it boards the airship, chooses where to land by the game's rules (the flight itself is skipped),
+  and changes between FFVI's parties.
 
 ## Cases
 

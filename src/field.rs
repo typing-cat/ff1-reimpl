@@ -29,9 +29,19 @@ const FX_REACH: f32 = 64.0;
 pub const FAST: f32 = WALK / 2.0;
 pub const SHIP: f32 = WALK / 2.0;
 pub const AIRSHIP: f32 = WALK / 4.0;
-/// Seconds a strolling townsperson takes for one tile (anim logs: 16 dots in
-/// about 0.27 s, i.e. one dot a frame).
-pub const NPC_STEP: f32 = 16.0 / 60.0;
+/// Seconds a tile for people who walk by themselves, by the data's number
+/// (PropertyNpc.ConvertPropertyToData: 1 is the usual pace, 2, 4 and 8 a half,
+/// a quarter and an eighth of it; FFVI's Jidoor measured 0.48 s for 2).
+fn own_pace(id: i32) -> f32 {
+    crate::script::speed(match id {
+        2 => 1,
+        4 => 3,
+        8 => 5,
+        15 => 7,
+        26 => 8,
+        _ => 0,
+    })
+}
 
 /// Directions are numbered 0 up, 1 right, 2 down, 3 left.
 pub const DX: [i32; 4] = [0, 1, 0, -1];
@@ -53,9 +63,20 @@ pub struct Mv {
     pub secs: f32,
 }
 
+/// A glide of a scene's: over how long, how many dots it rises half way, and
+/// the layer it ends on (Puppet.Lerp, MoveLerpInstruction.Update).
+#[derive(Clone, Copy)]
+pub struct Hop {
+    pub t: f32,
+    pub secs: f32,
+    pub high: f32,
+    pub layer: u8,
+}
+
 /// Anything with a place and a picture.
 #[derive(Clone)]
 pub struct Ent {
+    pub hop: Option<Hop>,
     pub id: i32,
     pub x: f32,
     pub y: f32,
@@ -105,7 +126,10 @@ pub struct Ent {
     /// armor); 0 or 1 on foot.
     pub ride: i32,
     /// Which corner of its route this one walks to (move type 3).
-    pub leg: usize,
+    /// On a set route: on the way back.
+    pub back: bool,
+    /// How long this person waits before the next step by themselves.
+    pub pause: f32,
 }
 impl Ent {
     pub fn blank(id: i32) -> Ent {
@@ -142,7 +166,9 @@ impl Ent {
             walk_t: 0.0,
             still: 1.0,
             ride: 0,
-            leg: 0,
+            back: false,
+            pause: 0.0,
+            hop: None,
         }
     }
     fn clone_place(&self) -> (f32, f32, u8, u8) {
@@ -177,8 +203,22 @@ impl Ent {
     pub fn go_slant(&mut self, side: usize, rise: usize, secs: f32) {
         self.mv = Some(Mv { dx: DX[side] as f32, dy: DY[rise] as f32, left: 1.0, secs });
     }
+    /// Dots above the ground, in a hop.
+    pub fn lift(&self) -> f32 {
+        self.hop.map_or(0.0, |h| {
+            let t = (h.t / h.secs).min(1.0);
+            4.0 * h.high * (t - t * t)
+        })
+    }
     fn update(&mut self, dt: f32) {
         self.t += dt * self.pace;
+        if let Some(h) = &mut self.hop {
+            h.t += dt;
+            if h.t >= h.secs {
+                self.layer = h.layer;
+                self.hop = None;
+            }
+        }
         if self.alpha != self.alpha_to {
             let d = (self.alpha_to - self.alpha).clamp(-self.alpha_step * dt, self.alpha_step * dt);
             self.alpha += d;
@@ -306,6 +346,8 @@ pub struct Field {
     /// People walking the map's set routes (AssignMoveRoute), round and
     /// round or once; they never hold a scene up.
     pub routes: Vec<(crate::script::Job, bool)>,
+    /// Those who follow the map's drawn lines stand still.
+    pub lines_held: bool,
     pub cam_mv: Option<Mv>,
     pub jobs_cam_moving: bool,
     /// Flights queued for the view from the air (FFV's meteor): seconds and
@@ -718,8 +760,8 @@ impl Game {
                     if e.sheet.is_some() {
                         e.nudge = o.off;
                     }
-                    e.solid = o.i("collision") != 0 || matches!(o.kind(), 6 | 17);
-                    e.idle = self.rng.range(0, 100) as f32 / 40.0;
+                    e.solid = o.i("collision") != 0 || matches!(o.kind(), 6 | 17) && !o.no("collision");
+                    e.pause = route_wait(o.i("move_interval_id")) * self.rng.range(80, 120) as f32 / 100.0;
                     e.over = o.i("front") != 0;
                     e.repeat = -1;
                 }
@@ -870,70 +912,90 @@ impl Game {
             self.wander();
         }
     }
-    /// People stroll about inside their own area.
+    /// People who walk by themselves: some stroll about inside their own area
+    /// (move type 2), some follow a line drawn on the map (3). Each step is
+    /// followed by the data's pause, 0.8 to 1.2 times as long. Type 1 stays put.
     fn wander(&mut self) {
         let Some(m) = self.f.map.clone() else { return };
         for i in 0..self.f.ents.len() {
-            if self.f.ents[i].obj.i("move_type") == 3 && self.f.ents[i].obj.i("move_interval_id") != 0 {
-                self.follow_route(&m, i);
-                continue;
-            }
             let e = &self.f.ents[i];
-            if e.mv.is_some() || e.obj.i("move_type") == 0 || !matches!(e.obj.kind(), 6 | 17) {
+            let kind = e.obj.i("move_type");
+            if e.mv.is_some() || !matches!(kind, 2 | 3) || !matches!(e.obj.kind(), 6 | 17) || e.alpha_to <= 0.0 || self.f.met.is_some() {
                 continue;
             }
-            let wait = route_wait(e.obj.i("move_interval_id"));
-            if wait <= 0.0 {
+            // Someone a scene has set walking goes that way only.
+            if self.f.routes.iter().any(|r| r.0.moves(e.id)) {
                 continue;
             }
             self.f.ents[i].idle += self.dt;
-            if self.f.ents[i].idle < wait {
+            if self.f.ents[i].idle < self.f.ents[i].pause {
                 continue;
             }
-            self.f.ents[i].idle = 0.0;
-            let d = self.rng.range(0, 3) as usize;
-            let e = &self.f.ents[i];
-            let (x, y, layer, area) = (e.tx() + DX[d], e.ty() + DY[d], e.layer, e.obj.i("link_object_id"));
-            // Their area is on the map, or among the scene's own objects
-            // (FFIV's prisoners in Baron's cells, set with the jail's entities).
-            let inside = m.objs.iter().chain(self.f.ents.iter().map(|e| &e.obj)).filter(|o| o.kind() == 13 && o.i("object_id") == area).any(|o| o.covers(x, y));
-            self.f.ents[i].dir = d as u8;
-            if inside && !m.wall(x, y, layer) && !self.someone_at(x, y, i as i32) && !self.f.men[0].at(x, y) && !m.objs.iter().any(|o| matches!(o.kind(), 3 | 4 | 8 | 2) && o.covers(x, y)) {
-                // A tile in 16 frames, as the townspeople of the anim logs walk.
-                self.f.ents[i].go(d, 1.0, NPC_STEP);
+            if if kind == 3 { !self.f.lines_held && self.follow_route(&m, i) } else { self.stroll(&m, i) } {
+                let wait = route_wait(self.f.ents[i].obj.i("move_interval_id"));
+                self.f.ents[i].idle = 0.0;
+                self.f.ents[i].pause = wait * self.rng.range(80, 120) as f32 / 100.0;
             }
         }
     }
-    /// The next tile of a person's route.  A foe (action 9) that comes upon a
-    /// party, or to the end of the route, starts its script.
-    fn follow_route(&mut self, m: &Map, i: usize) {
+    /// A step to a free tile beside, inside the person's area; false if none
+    /// is free.
+    fn stroll(&mut self, m: &Map, i: usize) -> bool {
         let e = &self.f.ents[i];
-        if e.mv.is_some() || e.alpha_to <= 0.0 || self.f.met.is_some() {
-            return;
+        let (at, layer, area) = ((e.tx(), e.ty()), e.layer, e.obj.i("link_object_id"));
+        // Their area is on the map, or among the scene's own objects
+        // (FFIV's prisoners in Baron's cells, set with the jail's entities).
+        let mut ways: Vec<usize> = (0..4)
+            .filter(|&d| {
+                let (x, y) = (at.0 + DX[d], at.1 + DY[d]);
+                m.objs.iter().chain(self.f.ents.iter().map(|e| &e.obj)).any(|o| o.kind() == 13 && o.i("object_id") == area && o.covers(x, y))
+                    && !m.wall(x, y, layer)
+                    && !self.someone_at(x, y, i as i32)
+                    && !self.f.men[0].at(x, y)
+                    && !m.objs.iter().any(|o| matches!(o.kind(), 3 | 4 | 8 | 2) && o.covers(x, y))
+            })
+            .collect();
+        if ways.is_empty() {
+            return false;
         }
-        let Some(route) = m.objs.iter().find(|o| o.kind() == 14 && o.i("object_id") == e.obj.i("link_object_id")) else { return };
-        // A step, then the data's own pause, as people who stroll about
-        // (estimated: the original's defence could not be watched).
-        let wait = route_wait(e.obj.i("move_interval_id"));
-        self.f.ents[i].idle += self.dt;
-        if self.f.ents[i].idle < wait {
-            return;
-        }
-        self.f.ents[i].idle = 0.0;
+        let d = ways.swap_remove(self.rng.range(0, ways.len() as i32 - 1) as usize);
+        let e = &mut self.f.ents[i];
+        e.dir = d as u8;
+        e.go(d, 1.0, own_pace(e.obj.i("move_speed_id")));
+        true
+    }
+    /// The next tile of a person's route: round and round a closed line, there
+    /// and back along an open one.  A foe (action 9) that comes upon a party,
+    /// or to the end of the route, starts its script.
+    fn follow_route(&mut self, m: &Map, i: usize) -> bool {
         let e = &self.f.ents[i];
+        let is_line = |o: &Obj| o.kind() == 14 && o.i("object_id") == e.obj.i("link_object_id");
+        // A scene may have moved the line (the lights in Narshe's mine).
+        let line = self.f.ents.iter().find(|l| is_line(&l.obj)).map(|l| (&l.obj, l.tx() - l.obj.x, l.ty() - l.obj.y)).or_else(|| m.objs.iter().find(|o| is_line(o)).map(|o| (o, 0, 0)));
+        let Some((line, sx, sy)) = line else { return false };
+        let tiles = line.tiles();
         let (x, y, script) = (e.tx(), e.ty(), e.obj.i("script_id"));
         let foe = e.obj.i("action_id") == 9;
-        let mut leg = e.leg;
-        while route.path.get(leg) == Some(&(x, y)) {
-            leg += 1;
-        }
-        let Some(&(tx, ty)) = route.path.get(leg) else {
-            if foe {
+        let mut back = e.back;
+        let n = tiles.len();
+        let next = match tiles.iter().position(|t| (t.0 + sx, t.1 + sy) == (x, y)) {
+            None => 0,
+            Some(k) if line.ring => (k + 1) % n,
+            Some(k) if !back && k + 1 >= n && foe => {
                 self.f.met = Some((script, 3));
+                return true;
             }
-            return;
+            Some(k) => {
+                back = if back { k > 0 } else { k + 1 >= n };
+                if back { k.saturating_sub(1) } else { (k + 1).min(n - 1) }
+            }
         };
-        let d = match (tx - x, ty - y) {
+        let Some(&(tx, ty)) = tiles.get(next) else { return false };
+        let (dx, dy) = (tx + sx - x, ty + sy - y);
+        if (dx, dy) == (0, 0) {
+            return false;
+        }
+        let d = match (dx, dy) {
             (_, 1..) => 2,
             (_, ..=-1) => 0,
             (1.., _) => 1,
@@ -941,14 +1003,29 @@ impl Game {
         };
         let (nx, ny) = (x + DX[d], y + DY[d]);
         let party = self.party_at(nx, ny);
-        let taken = party.is_some() || self.someone_at(nx, ny, i as i32);
+        let e = &self.f.ents[i];
+        let taken = e.solid && (party.is_some() || self.someone_at(nx, ny, i as i32));
         let e = &mut self.f.ents[i];
-        (e.leg, e.dir) = (leg, d as u8);
+        e.back = back;
+        if !e.obj.no("turn_around") {
+            e.dir = d as u8;
+        }
         if let (Some(p), true) = (party, foe) {
             self.f.met = Some((script, p as i32 - 1));
         } else if !taken {
-            e.go(d, 1.0, NPC_STEP);
+            e.go(d, 1.0, own_pace(e.obj.i("move_speed_id")));
         }
+        !taken
+    }
+    /// FFVI's lights in Narshe's mine, caught with OK: whether the red one is
+    /// on the tile ahead, half a tile off at most (Current.CheckShineRoute).
+    pub fn light_caught(&self) -> bool {
+        let man = self.man();
+        let (dx, dy) = (DX[man.dir as usize] as f32, DY[man.dir as usize] as f32);
+        self.f.ents.iter().find(|e| e.id == 16).is_some_and(|e| {
+            let (ax, ay) = (e.x - man.x - dx, e.y - man.y - dy);
+            if dx == 0.0 { ay == 0.0 && ax.abs() <= 0.5 } else { ax == 0.0 && ay.abs() <= 0.5 }
+        })
     }
     /// The number of the party (from 1) that stands on a tile.
     fn party_at(&self, x: i32, y: i32) -> Option<usize> {
@@ -1969,7 +2046,7 @@ impl Game {
                 continue;
             }
             let px = (x + f.ox).round() as i32 + (16 - w) / 2 + lo.ox;
-            let py = (y - f.oy).round() as i32 + 16 - h;
+            let py = (y - e.lift() - f.oy).round() as i32 + 16 - h;
             let head = if person { h - m.body_rows(self.d.game, h) } else { 0 };
             let here = (py * lo.w, (py + h) * lo.w);
             // Whoever stands in front covers the heads behind.
@@ -2134,6 +2211,15 @@ impl Game {
             _ => {}
         }
         let Some(s) = &e.sheet else { return };
+        // In a hop the feet leave their shadow (the original's shadow_mo).
+        let up = e.lift();
+        if up.abs() >= 1.0 && (e.id < 0 || matches!(e.obj.kind(), 6 | 17)) {
+            let (px, py) = (x.round() as i32, y.round() as i32);
+            for (dx, w, dy) in [(5, 6, 14), (4, 8, 15)] {
+                lo.fill(px + dx, py + dy, w, 1, 0x80000000);
+            }
+        }
+        let y = y - up;
         // Placed out of the original's 320×180 view: our view is taller, so
         // what waits just below (or above) the original's edge would show.
         // Until first wholly in, such a figure is drawn as far out again as
@@ -2159,12 +2245,12 @@ impl Game {
         // the original): a stepping picture for the first half of each tile,
         // the standing one for the other half and while standing; FFVI
         // steps with the other foot on every second tile (its "-S"
-        // animations), starting with that one. The party and people who
-        // stroll about stand on the standing picture; in FFVI everyone does
-        // (no one with a walking pair steps in place there); elsewhere those who stay put step
-        // in place.
-        let stroller = man || (e.obj.i("move_type") != 0 && matches!(e.obj.kind(), 6 | 17));
-        let stepper = !e.forced && (stroller || e.mv.is_some() || (self.d.game == 6 && s.anims.contains_key("WalkB-S")));
+        // animations), starting with that one. The party stands on the
+        // standing picture, and in FFVI everyone (no one with a walking pair
+        // steps in place there); elsewhere those whose data says so (`idling`,
+        // and all of move type 1) step in place.
+        let stands = man || matches!(e.obj.kind(), 6 | 17) && e.obj.i("move_type") != 1 && e.obj.i("idling") == 0;
+        let stepper = !e.forced && (stands || e.mv.is_some() || (self.d.game == 6 && s.anims.contains_key("WalkB-S")));
         Some(match stepper.then(|| step_frame(s, key, e)).flatten() {
             Some(f) => f,
             None => {
@@ -2630,6 +2716,11 @@ impl Game {
                 }
                 continue;
             }
+            // Surrounded by the lights of Narshe's mine nobody walks.
+            if self.d.game == 6 && self.s.flag(3, 47) {
+                self.f.men[0].t = 0.0;
+                continue;
+            }
             let pick = |a: (u32, usize), b: (u32, usize)| [a, b].into_iter().find(|w| self.held(w.0)).map(|w| w.1);
             let rise = pick((pad::UP, 0), (pad::DOWN, 2));
             let side = pick((pad::RIGHT, 1), (pad::LEFT, 3));
@@ -3074,7 +3165,7 @@ impl Game {
         let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
         let bit = [4, 8, 1, 2][dir];
         let hit = |e: &Ent, x: i32, y: i32| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.alpha_to > 0.0 && e.at(x, y) && (e.layer == layer || !many);
-        let i = self.f.ents.iter().position(|e| hit(e, x, y)).or_else(|| self.f.ents.iter().position(|e| !e.solid && hit(e, self.s.at.x, self.s.at.y)));
+        let i = self.f.ents.iter().position(|e| hit(e, x, y)).or_else(|| self.f.ents.iter().position(|e| (!e.solid || e.obj.kind() == 5) && hit(e, self.s.at.x, self.s.at.y)));
         let e = &self.f.ents[i?];
         let want = e.obj.i("accept_action_direction");
         if want != 0 && want != 15 && e.solid && want & bit == 0 && want & (1 << dir) == 0 {
@@ -3246,10 +3337,15 @@ impl Game {
         self.say_key(&key);
         Flow::Go
     }
+    /// Whether the airship may come down on a tile: by its ground, and clear
+    /// of entrances and events.
+    pub fn can_land(&self, x: i32, y: i32) -> bool {
+        let t = self.map().terrain_at(x, y);
+        self.d.i("landing_group", self.d.i("transportation", self.transport(3), "landing_group_id"), &type_col2(t)) == 1 && !self.f.ents.iter().any(|e| matches!(e.obj.kind(), 3 | 2) && e.covers(x, y))
+    }
     fn land(&mut self) {
-        let t = self.terrain();
         let here = (self.s.at.x, self.s.at.y);
-        if self.d.i("landing_group", self.d.i("transportation", self.transport(3), "landing_group_id"), &type_col2(t)) != 1 || self.f.ents.iter().any(|e| matches!(e.obj.kind(), 3 | 2) && e.covers(here.0, here.1)) {
+        if !self.can_land(here.0, here.1) {
             self.no_sound();
             return;
         }
@@ -3353,6 +3449,8 @@ fn route_wait(id: i32) -> f32 {
         2 => 1.575,
         3 => 6.3,
         4 => 9.45,
+        5 => 0.1,
+        6 => 0.2,
         _ => 0.0,
     }
 }

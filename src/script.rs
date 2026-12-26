@@ -172,11 +172,15 @@ const BIRD_PACE: f32 = 0.187 / 0.06;
 /// sepia memory play (owner's request; the slash itself keeps its pace).
 const BRISK: f32 = 3.0;
 /// Seconds per tile for a script's speed number.
-fn speed(n: i32) -> f32 {
-    [0.24, 0.48, 0.12, 0.96, 0.06, 1.92, 0.16].get(n as usize).copied().unwrap_or(0.24)
+pub fn speed(n: i32) -> f32 {
+    [0.24, 0.48, 0.12, 0.96, 0.06, 1.92, 0.16, 0.096, 0.08].get(n as usize).copied().unwrap_or(0.24)
 }
 
 impl Job {
+    /// Whether it leads this person.
+    pub fn moves(&self, who: i32) -> bool {
+        self.pups.iter().any(|p| p.who == who)
+    }
     /// One frame; true while any puppet is still busy.
     fn step(&mut self, g: &mut Game) -> bool {
         let code = self.code.clone();
@@ -246,8 +250,9 @@ pub fn run_jobs(g: &mut Game) {
 
 /// A map's set route (`route_instruction_N.json` in the map's folder) as
 /// puppet lines: 1 walk to a tile, 2 wait, 3 play a picture so many times,
-/// 4 show a picture (the walking ones turn the person), 7 a jump to a tile
-/// (walked here), 8 a sound.  Kinds 5, 6, 9 and 10 (flags) are left out.
+/// 4 show a picture (the walking ones turn the person), 5 appear, 6 vanish,
+/// 7 glide to a tile (in a hop, if it has a height) on a layer, 8 a sound,
+/// 9 set a flag, 10 wait for one.
 fn route_code(g: &Game, id: i32) -> Option<Code> {
     let p = Map::folder(&g.d, g.s.at.map).join(format!("route_instruction_{id}.json"));
     let v: Value = serde_json::from_slice(&std::fs::read(crate::games::resolve(&p)).ok()?).ok()?;
@@ -257,9 +262,23 @@ fn route_code(g: &Game, id: i32) -> Option<Code> {
         let key = ins["animation_key"].as_str().unwrap_or("").to_string();
         let mut op = Op { name: String::new(), i: [0; 8], r: [0.0; 8], s: vec![String::new(); 4] };
         match n("instruction_type") as i32 {
-            1 | 7 => {
+            1 => {
                 op.name = "Route".into();
                 (op.i[0], op.i[1], op.i[3]) = (n("cellx") as i32, n("celly") as i32, n("speed_id") as i32);
+            }
+            7 => {
+                op.name = "Lerp".into();
+                (op.i[0], op.i[1], op.i[2]) = (n("cellx") as i32, n("celly") as i32, n("layer") as i32 + 1);
+                (op.r[0], op.r[1]) = (n("duration") as f32, n("jump_height") as f32);
+                op.s[0] = key;
+            }
+            5 | 6 => {
+                op.name = if n("instruction_type") == 5.0 { "Show" } else { "Hide" }.into();
+                op.r[0] = n("duration") as f32;
+            }
+            9 | 10 => {
+                op.name = if n("instruction_type") == 9.0 { "PutFlag" } else { "AwaitFlag" }.into();
+                (op.i[0], op.i[1], op.i[2]) = (n("category") as i32, n("index") as i32, n("value") as i32);
             }
             2 => {
                 op.name = "Wait".into();
@@ -405,7 +424,7 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
                 g.f.cam_mv = None;
             } else {
                 if let Some(e) = g.f.ent(who) {
-                    (e.x, e.y, e.mv, e.nudge) = (x, y, None, (0.0, 0.0));
+                    (e.x, e.y, e.mv, e.nudge, e.hop) = (x, y, None, (0.0, 0.0), None);
                     if (1..=3).contains(&i[2]) {
                         e.layer = i[2] as u8 - 1;
                     }
@@ -470,16 +489,39 @@ fn puppet_op(g: &mut Game, p: &mut Pup, op: &Op, code: &Code) {
             let (x, y) = pos_of(g, who);
             let (dx, dy) = (i[0] as f32 - x, i[1] as f32 - y);
             let left = dx.abs().max(dy.abs());
+            // How high it hops half way, and the layer: going up at once,
+            // going down on arrival.
+            if let Some(e) = g.f.ent(who).filter(|_| who != 0) {
+                let to = if (1..=3).contains(&i[2]) { i[2] as u8 - 1 } else { e.layer };
+                e.layer = e.layer.max(to);
+                e.hop = Some(crate::field::Hop { t: 0.0, secs: r[0].max(0.01), high: r[1], layer: to });
+            }
+            if !op.s[0].is_empty() {
+                own_anim(g, who, &op.s[0], code);
+            }
             if left > 0.01 {
-                let anim = if op.s[0].is_empty() { "" } else { op.s[0].as_str() };
-                if !anim.is_empty() {
-                    own_anim(g, who, anim, code);
-                }
-                p.moving = start_move(g, who, dx, dy, r[0].max(0.01) / left, anim);
+                p.moving = start_move(g, who, dx, dy, r[0].max(0.01) / left, &op.s[0]);
             } else {
+                if let Some(e) = g.f.ent(who).filter(|_| !op.s[0].is_empty()) {
+                    e.set_anim(&op.s[0], -1, 0.0);
+                }
                 p.wait = r[0];
             }
         }
+        // Flags in the map's set routes.
+        "PutFlag" => {
+            let f = (i[0] as u8, i[1]);
+            if i[2] != 0 {
+                g.s.flags.insert(f);
+            } else {
+                g.s.flags.remove(&f);
+            }
+        }
+        "AwaitFlag" if g.s.flag(i[0] as u8, i[1]) != (i[2] != 0) => {
+            p.pc -= 1;
+            p.wait = 0.001;
+        }
+        "AwaitFlag" => {}
         "LookAt" => {
             if let Some(e) = g.f.ent(who) {
                 e.dir = (i[0] & 3) as u8;
@@ -1498,6 +1540,8 @@ impl Game {
                 "SysCall" if op.s[0] == "RTS：他パーティと会話" => local[0] = self.party_ahead(),
                 "SysCall" if op.s[0] == "獣ヶ原にいる" => local[0] = self.on_veldt() as i32,
                 "SysCall" if op.s[0] == "戦闘結果取得" => local[0] = self.battle_result,
+                "SysCall" if op.s[0] == "光の道判定" => local[0] = self.light_caught() as i32,
+                "SysCall" if op.s[0].starts_with("光の道ポリライン") => self.f.lines_held = op.s[0].ends_with("停止"),
                 "SysCall" => {
                     if let Some(e) = self.sys_call(&op.s[0]) {
                         return e;

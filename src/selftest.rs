@@ -258,6 +258,8 @@ impl Driver for Test {
 /// Plays back a list of button presses and saves pictures along the way, to
 /// look at screens without a window: `FF1_TOUR=<file>`, one order per line.
 pub struct Tour {
+    /// The story robot, once `story` has handed over to it.
+    robot: Option<crate::robot::Robot>,
     orders: std::collections::VecDeque<Vec<String>>,
     wait: u64,
     hold: (u32, u64),
@@ -268,7 +270,7 @@ pub struct Tour {
 impl Tour {
     pub fn new(text: &str) -> Tour {
         let orders = text.lines().map(|l| l.split_whitespace().map(String::from).collect::<Vec<_>>()).filter(|v| !v.is_empty()).collect();
-        Tour { orders, wait: 0, hold: (0, 0), trace: false, left: 30_000 }
+        Tour { robot: None, orders, wait: 0, hold: (0, 0), trace: false, left: 30_000 }
     }
     fn button(n: &str) -> u32 {
         match n {
@@ -294,6 +296,9 @@ impl Driver for Tour {
         true
     }
     fn frame(&mut self, g: &mut Game) -> bool {
+        if let Some(r) = &mut self.robot {
+            return r.frame(g);
+        }
         (g.p.hit, g.p.held) = (0, 0);
         if crate::trace::on() {
             let map = g.f.map.as_ref().map_or(0, |m| m.id);
@@ -318,6 +323,10 @@ impl Driver for Tour {
             return true;
         }
         let Some(o) = self.orders.pop_front() else { return false };
+        if o[0] == "story" {
+            self.robot = Some(crate::robot::Robot::new(o.get(1).and_then(|v| v.parse().ok()).unwrap_or(1_000_000)));
+            return true;
+        }
         let a = |k: usize| o.get(k).map_or("", |s| s.as_str());
         let n = |k: usize| a(k).parse::<i32>().unwrap_or(0);
         match a(0) {
@@ -342,7 +351,7 @@ impl Driver for Tour {
                 g.volumes();
             }
             "hold" => self.hold = (a(1).split('+').map(Self::button).sum(), n(2) as u64),
-            "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps),
+            "where" => println!("at {},{} facing {} on map {}, ride {}, armor {}, layer {}, step {}, ship {:?} kind {} on {} hidden {}", g.s.at.x, g.s.at.y, g.s.at.dir, g.s.at.map, g.s.ride, g.s.armor, g.s.at.layer, g.s.steps, g.s.airship, g.s.airship_kind, g.s.airship_map, g.s.airship_hidden),
             // What stands on the map: number, picture, cell, layer, clearness.
             "ents" => {
                 println!("camera {:?}", g.f.cam);
@@ -354,6 +363,12 @@ impl Driver for Tour {
                 }
             }
             "ride" => g.s.ride = n(1),
+            // The airship (its number in the original's table) stands there.
+            "ship" => (g.s.airship_kind, g.s.airship_map, g.s.airship, g.s.airship_hidden) = (n(1) as _, n(2), Some((n(3), n(4))), false),
+            // The story's flags up to there, one after another.
+            "upto" => (0..=n(1)).for_each(|k| {
+                g.s.flags.insert((1, k));
+            }),
             // FFVI's Magitek armour (0 none), and someone joining the party
             // by character number, to try a fight with them.
             "armor" => g.s.armor = n(1),

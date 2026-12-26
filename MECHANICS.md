@@ -177,9 +177,22 @@ unless a rule here says otherwise.
 - The same log shows the original walking 16 dots in 6 frames at 30 frames a
   second (80 dots a second, as the code says); the rebuild keeps the owner's
   60.
-- Townspeople who stroll take a tile in about 0.27 s (one dot a frame), with
-  the same two pictures per step, and stand still between strolls. People who
-  stay put step in place, 0.2 s a picture.
+- People who walk by themselves (`move_type` 2 stroll, 3 follow a drawn line)
+  take a tile in the seconds of their speed number: 1 0.24, 2 0.48, 4 0.96,
+  8 1.92, 15 0.096, 26 0.08 (`PropertyNpc.ConvertPropertyToData`; 2 measured
+  in FFVI's Jidoor). After each step they pause by `move_interval_id`: none,
+  3.15, 1.575, 6.3, 9.45, 0.1 or 0.2 s, times 0.8 to 1.2 drawn anew each time
+  (Jidoor: 1.26 to 1.89 s for number 2). Someone with no way to go tries again
+  at once.
+- Type 1 stays put. Outside FFVI those with type 1 or `idling` set step in
+  place, 0.2 s a picture.
+- A glide (`Lerp`) can hop: 4 h (t - t²) dots up, h its second number, t from
+  0 to 1 over its time; the shadow (`shadow_mo`) stays on the ground and shows
+  only then. Its third number less 1 is the layer it ends on: someone going up
+  changes layer at once, someone going down on arrival (case `jump-rocks`).
+- The lights in FFVI's mine: OK counts when the red one is on the tile ahead,
+  within 8 dots along its way (`Current.CheckShineRoute`); else fight 380 or
+  381. Nobody can walk while flag 3:47 is set.
 - Two directions together walk diagonally, one tile each way (0x180963560),
   and the party faces left or right (0x180e89da0). The original takes √2 times
   as long for it (0x180e88610); here it takes as long as a straight step, to
@@ -377,8 +390,16 @@ All pictures and settings here are the original's; `src/water.rs` and
 - The stormy sea of the opening has its own settings ("荒れた海").
 - Water and lava in towns and caves: the ground below is bent by up to about two
   dots, tinted, mirrors the sky and glints. Every map brings its own settings
-  (`WaterGroup` in `tilemap.json`); missing ones use the shader's defaults.
-- Falling water of that shader is left out, as no map of the game uses it.
+  (`WaterGroup` in `tilemap.json`); missing ones use the defaults of
+  the original's `MapWaterLayerProperty`.
+- III, V and VI have a later water shader: the ground under water first keeps
+  only part of its colour and light (`base_color_saturation`, `_brightness`;
+  0.78 and 0.45 unless set, 1 and 1 in V), and `_WaterColor`'s alpha is how
+  much of all the water shows. I, II and IV have no such step.
+- The water tiles are signs, not pictures: alpha says water, blue how open to
+  the sky, green that it falls (the ground trembles within its tile, streaks
+  run down), red that there is none after all (cases `jump-rocks`,
+  `waterfall`).
 - Fountains, torches, the world map's waterfall, crystals and the lights of the
   story are the game's `ef_ff1_*` effects, placed by the maps
   (`mapobject.csv`). `play_on_awake` starts them by themselves, `screen` puts

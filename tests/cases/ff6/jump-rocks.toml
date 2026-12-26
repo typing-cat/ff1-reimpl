@@ -1,0 +1,19 @@
+system = "scene scripts"
+about  = "Phoenix Cave: three hops from rock to rock, 30 dots high, the shadow stays below"
+at     = [498, 1]
+party  = "1:20 2:20"
+checks = []
+open   = ["people", "picture"]
+steps  = """
+gotocell 498 4 24 1
+until free 20
+wait 1
+log on
+script sc_e_0802
+wait 0.3
+shot hop
+until free 20
+wait 0.5
+shot after
+log off
+"""
