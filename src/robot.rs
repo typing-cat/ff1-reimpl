@@ -190,7 +190,20 @@ impl Robot {
         let foes: Vec<(i32, i32, i32)> = g.f.ents.iter().filter(|e| e.obj.i("action_id") == 9 && e.alpha_to > 0.0).map(|e| (e.id, e.x.round() as i32, e.y.round() as i32)).collect();
         let mut sides = HashSet::new();
         let veldt = Self::wants_gau(g) && g.s.items.iter().any(|i| i.0 == MEAT);
-        while let Some(s) = line.pop_front() {
+        // Ways over tiles that play a scene come last: some push one back
+        // (the hands of Kefka's Tower).
+        let mut late: VecDeque<(Spot, i32, (Spot, usize))> = VecDeque::new();
+        loop {
+            if line.is_empty() {
+                let Some((n, d, before)) = late.pop_front() else { break };
+                if !dist.contains_key(&n) {
+                    dist.insert(n, d);
+                    from.insert(n, before);
+                    line.push_back(n);
+                }
+                continue;
+            }
+            let Some(s) = line.pop_front() else { break };
             (g.s.at.x, g.s.at.y, g.f.men[0].layer) = s;
             let d0 = dist[&s];
             // Whom could it act on from here, looking each way?
@@ -243,11 +256,12 @@ impl Robot {
                 let mut stop = None;
                 for e in &g.f.ents {
                     let k = e.obj.kind();
-                    if e.alpha_to <= 0.0 || !matches!(k, 2..=4) || !e.covers(x, y) || many && e.layer != s.2 {
+                    if e.alpha_to <= 0.0 || !matches!(k, 2..=4 | 30) || !e.covers(x, y) || many && e.layer != s.2 {
                         continue;
                     }
                     match k {
                         2 if e.alpha_to > 0.0 && !g.s.spent.contains(&(map, e.id)) => stop = Some(Aim::Event(e.obj.i("script_id"))),
+                        30 => stop = Some(Aim::Event(e.obj.i("script_id"))),
                         3 if stop.is_none() => stop = Some(Aim::Exit(e.obj.i("map_id"), e.obj.i("point_id"))),
                         4 => layer = e.obj.i("layer").clamp(0, 2) as u8,
                         _ => {}
@@ -264,7 +278,9 @@ impl Robot {
                         continue;
                     }
                 }
-                if !dist.contains_key(&next) {
+                if stop.is_some() {
+                    late.push_back((next, d0 + 1, (s, dir)));
+                } else if !dist.contains_key(&next) {
                     dist.insert(next, d0 + 1);
                     from.insert(next, (s, dir));
                     line.push_back(next);
@@ -418,6 +434,8 @@ impl Robot {
                 Aim::Exit(m, p) if !self.taken.contains_key(&(m, p)) => 60 + if m == self.from { 40 } else { 0 },
                 Aim::Exit(m, p) => 80 + 40 * self.taken.get(&(m, p)).copied().unwrap_or(0) + 10 * self.seen.get(&m).copied().unwrap_or(0).min(6) + if m == self.from { 150 } else { 0 } + if *d <= 2 { 60 } else { 0 },
                 Aim::Board => 60,
+                // Off a floor switch only as another party: this one holds it.
+                Aim::Swap if g.switch_here().is_some() => 0,
                 // There until he is with us.
                 Aim::Veldt => return *d,
                 _ => 160,

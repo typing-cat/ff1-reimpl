@@ -331,6 +331,8 @@ pub struct Field {
     /// What the map does by itself every few seconds: script, seconds left,
     /// seconds in all.
     pub gimmicks: Vec<(&'static str, f32, f32)>,
+    /// The floor switch the party stood on before its last step.
+    pub on_switch: Option<i32>,
     pub picked: i32,
     pub blanks: Blanks,
     pub title: Option<(String, f32)>,
@@ -2858,6 +2860,7 @@ impl Game {
             self.push_aside(x, y, dir);
             return Flow::Go;
         }
+        self.f.on_switch = self.switch_here();
         let secs = self.step_secs();
         let from = (self.s.at.x, self.s.at.y);
         if let Step::Ride(r) = step {
@@ -2945,6 +2948,36 @@ impl Game {
             None => flow,
         }
     }
+    /// The floor switch under the party (type 30: Phoenix Cave, Kefka's Tower).
+    pub fn switch_here(&self) -> Option<i32> {
+        let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
+        let on = |e: &&Ent| e.obj.kind() == 30 && e.alpha_to > 0.0 && (e.layer == self.man().layer || !many) && e.covers(self.s.at.x, self.s.at.y);
+        self.f.ents.iter().find(on).map(|e| e.id)
+    }
+    /// A floor switch plays one scene as a party steps on it and another as
+    /// it steps off. A party that waits on one keeps it down.
+    fn switches(&mut self) -> Option<crate::script::Flow> {
+        let (before, now) = (self.f.on_switch.take(), self.switch_here());
+        if before == now {
+            return None;
+        }
+        let map = self.s.at.map;
+        let mut done = None;
+        for (id, key) in [(before, "leave_script_id"), (now, "script_id")] {
+            let Some(e) = id.and_then(|id| self.f.ents.iter().find(|e| e.id == id && e.obj.kind() == 30)) else { continue };
+            let name = self.d.s("script", e.obj.i(key), "script_name").to_string();
+            if name.is_empty() || name == "None" {
+                continue;
+            }
+            let flow = self.run_script(&name, map);
+            let over = !matches!(flow, crate::script::Flow::Go) || self.s.at.map != map;
+            done = Some(flow);
+            if over {
+                break;
+            }
+        }
+        done
+    }
     fn stepped(&mut self) -> crate::script::Flow {
         let (x, y, map) = (self.s.at.x, self.s.at.y, self.s.at.map);
         self.s.steps += 1;
@@ -2969,6 +3002,9 @@ impl Game {
         if self.s.ride != 3 {
             // Ground that hurts, doors, stairs, exits and events.
             let layer = self.man().layer;
+            if let Some(flow) = self.switches() {
+                return flow;
+            }
             // Events a scene has hidden don't fire (one-time triggers).
             let map_id = self.s.at.map;
             let spent = &self.s.spent;
