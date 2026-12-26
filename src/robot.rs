@@ -123,7 +123,7 @@ impl Robot {
                 let mut stop = None;
                 for e in &g.f.ents {
                     let k = e.obj.kind();
-                    if !matches!(k, 2..=4) || !e.obj.covers(x, y) || many && e.obj.layer != s.2 {
+                    if e.alpha_to <= 0.0 || !matches!(k, 2..=4) || !e.covers(x, y) || many && e.layer != s.2 {
                         continue;
                     }
                     match k {
@@ -281,6 +281,12 @@ impl Driver for Robot {
         }
         self.goal = None;
         self.at = at;
+        // A chocobo leads nowhere the feet don't.
+        if g.s.ride == 5 && g.d.is_world(at.0) {
+            self.dull += 1;
+            Test::press(g, pad::OK);
+            return true;
+        }
         if self.dull > self.patience {
             self.stand(g, "nothing new happens");
             return false;

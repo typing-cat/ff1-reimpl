@@ -111,8 +111,11 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 
 **2 Story progress**
 - `FF1_STORY` plays the story by itself (tools/README.md). VI, 2026-12-25: from the opening to
-  scenario flag 67 with nobody's help: Narshe, Figaro and its dive, Mt. Kolts, the raft and all
-  three separate ways. It stops there because it doesn't find on; not yet looked into.
+  scenario flag 67 with nobody's help: Narshe, Figaro and its dive, Mt. Kolts, the raft and the
+  first of the three separate ways (Terra, Edgar and Banon back to Narshe).
+- Fixed there: walls, locks, triggers and exits a scene hides or moves now go with it (all six
+  games). Before, Narshe's secret entrance opened but let nobody in (the story ended there),
+  Figaro Castle couldn't be entered where it resurfaces, and an unlocked door kept its lock.
 
 **3 Field sprites**
 

@@ -159,6 +159,10 @@ impl Obj {
     pub fn kind(&self) -> i32 {
         self.i("object_type")
     }
+    /// The same thing on another layer.
+    pub fn on(&self, layer: u8) -> Obj {
+        Obj { layer, ..self.clone() }
+    }
     pub fn covers(&self, x: i32, y: i32) -> bool {
         x >= self.x && x < self.x + self.w.max(1) && y >= self.y && y < self.y + self.h.max(1)
     }

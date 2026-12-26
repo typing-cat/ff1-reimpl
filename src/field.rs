@@ -148,6 +148,11 @@ impl Ent {
     fn clone_place(&self) -> (f32, f32, u8, u8) {
         (self.x, self.y, self.layer, self.dir)
     }
+    /// Whether a trigger, exit, lock or wall lies on a tile: where a scene has
+    /// put it by now (FFVI's castle of Figaro surfaces elsewhere).
+    pub fn covers(&self, x: i32, y: i32) -> bool {
+        self.obj.covers(x - self.tx() + self.obj.x, y - self.ty() + self.obj.y)
+    }
     pub fn tx(&self) -> i32 {
         self.x.round() as i32
     }
@@ -2385,8 +2390,9 @@ impl Game {
             self.f.ents.iter().any(|e| {
                 let t = e.obj.i("collision_type") as u8;
                 e.obj.kind() == 19
-                    && (e.obj.layer == layer || !many)
-                    && e.obj.covers(x, y)
+                    && e.alpha_to > 0.0
+                    && (e.layer == layer || !many)
+                    && e.covers(x, y)
                     && blocks_ride(e.obj.s("target_transportation_ids"), ride)
                     && if t <= 1 { whole } else { crate::map::edge(t, side) }
             })
@@ -2400,7 +2406,8 @@ impl Game {
         let shut = |x: i32, y: i32, side: usize| {
             self.f.ents.iter().any(|e| {
                 e.obj.kind() == 19
-                    && e.obj.covers(x, y)
+                    && e.alpha_to > 0.0
+                    && e.covers(x, y)
                     && blocks_ride(e.obj.s("target_transportation_ids"), ride)
                     && crate::map::edge(e.obj.i("collision_type") as u8, side)
             })
@@ -2416,7 +2423,7 @@ impl Game {
         let goes = |from: (i32, i32), dir: usize| matches!(self.can_step_from(from, dir), Step::Go);
         let Some(to) = m.norm(at.0 + DX[side], at.1 + DY[rise]) else { return false };
         // Doorways and the ends of bridges only work when stepped on.
-        let marks = |x: i32, y: i32| [4, 8].map(|k| self.f.ents.iter().any(|e| e.obj.kind() == k && e.obj.covers(x, y)));
+        let marks = |x: i32, y: i32| [4, 8].map(|k| self.f.ents.iter().any(|e| e.obj.kind() == k && e.covers(x, y)));
         let there = marks(to.0, to.1);
         [(side, rise), (rise, side)].iter().all(|&(a, b)| {
             let Some(mid) = m.norm(at.0 + DX[a], at.1 + DY[a]) else { return false };
@@ -2803,7 +2810,7 @@ impl Game {
             // Events a scene has hidden don't fire (one-time triggers).
             let map_id = self.s.at.map;
             let spent = &self.s.spent;
-            let here: Vec<Obj> = self.f.ents.iter().filter(|e| e.obj.kind() != 2 || (e.alpha_to > 0.0 && !spent.contains(&(map_id, e.id)))).map(|e| &e.obj).filter(|o| matches!(o.kind(), 2 | 3 | 4 | 8) && o.covers(x, y)).cloned().collect();
+            let here: Vec<Obj> = self.f.ents.iter().filter(|e| e.alpha_to > 0.0 && (e.obj.kind() != 2 || !spent.contains(&(map_id, e.id)))).filter(|e| matches!(e.obj.kind(), 2 | 3 | 4 | 8) && e.covers(x, y)).map(|e| e.obj.on(e.layer)).collect();
             // Doors of one-way regions fall shut behind the party.
             let mut go: Option<(i32, i32, i32)> = None;
             let many = self.map().walls.iter().filter(|w| !w.is_empty()).count() > 1;
@@ -2993,7 +3000,7 @@ impl Game {
         // "NonEncountArea": FFVI's Narshe before the world falls, whose
         // own encounters are the World of Ruin's).
         let (x, y) = (self.s.at.x, self.s.at.y);
-        if self.f.ents.iter().any(|e| e.obj.kind() == 23 && e.obj.covers(x, y)) {
+        if self.f.ents.iter().any(|e| e.obj.kind() == 23 && e.covers(x, y)) {
             return Flow::Go;
         }
         let map = self.s.at.map;
@@ -3055,7 +3062,7 @@ impl Game {
         // area, or facing one, the words reach past what is in between
         // (FFIV's Baron jail: the relay covers the corridor, the prisoners
         // stand a row beyond the bars).
-        let relay = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.obj.covers(x, y)) || self.map().objs.iter().any(|o| o.kind() == 16 && o.covers(x, y));
+        let relay = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.kind() == 16 && e.covers(x, y)) || self.map().objs.iter().any(|o| o.kind() == 16 && o.covers(x, y));
         let someone = |x: i32, y: i32| self.f.ents.iter().any(|e| e.obj.i("action_id") > 3 && e.alpha_to > 0.0 && e.at(x, y) && e.obj.kind() != 16);
         let from_relay = relay(self.s.at.x, self.s.at.y);
         for k in 0..2 {
@@ -3242,7 +3249,7 @@ impl Game {
     fn land(&mut self) {
         let t = self.terrain();
         let here = (self.s.at.x, self.s.at.y);
-        if self.d.i("landing_group", self.d.i("transportation", self.transport(3), "landing_group_id"), &type_col2(t)) != 1 || self.f.ents.iter().any(|e| matches!(e.obj.kind(), 3 | 2) && e.obj.covers(here.0, here.1)) {
+        if self.d.i("landing_group", self.d.i("transportation", self.transport(3), "landing_group_id"), &type_col2(t)) != 1 || self.f.ents.iter().any(|e| matches!(e.obj.kind(), 3 | 2) && e.covers(here.0, here.1)) {
             self.no_sound();
             return;
         }
