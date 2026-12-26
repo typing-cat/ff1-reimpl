@@ -547,6 +547,15 @@ impl Driver for Tour {
                     println!("party {} {} lv{} hp{} mp{}", c.cid, c.name, c.lv, c.mhp, c.mmp);
                 }
             }
+            // Puts a thing in one of a member's places: `wear CID CONTENT PLACE`.
+            "wear" => {
+                let (thing, place) = (n(2), n(3) as usize);
+                if let Some(c) = g.s.party.iter_mut().find(|c| c.cid == n(1)) {
+                    if place < c.gear.len() {
+                        c.gear[place] = thing;
+                    }
+                }
+            }
             "goto" => {
                 g.probe.insert("go_map", n(1) * 1000 + n(2));
             }
@@ -600,6 +609,10 @@ impl Driver for Tour {
                 let c = &mut g.s.party[n(1) as usize];
                 c.spells[0][0] = n(2);
                 (c.charges[0], c.max_charges[0]) = (3, 3);
+            }
+            // The next hero to act does this move: `cast MOVE [1]`, 1 to themselves.
+            "cast" => {
+                g.probe.insert("cast", n(1) * 10 + n(2));
             }
             // Gives someone in a fight a lasting condition.
             "mark" => {

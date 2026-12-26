@@ -94,6 +94,8 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
   0239 (Gau on the Veldt) plays: meeting, both ways of joining, being chased off, Leap.
 - VI: the last fight (2022) plays through its four rounds as in the original. Open: the
   screen that puts all fighters in order (ours takes the four chosen, then the reserve).
+- All games: a scene's second set of people no longer sends the first away (2026-12-25). It had
+  made the exits of Narshe's light mine vanish for good, so the story couldn't go on there.
 - VI, open in these: the backdrop's change in 0555, Kefka's poses in 0460.
 - VI: the rides still fly straight on. The Trench's real path stands in its scripts
   as disabled flight steps (`Nop` with times and angles); the cart's doesn't.
@@ -111,8 +113,10 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 
 **2 Story progress**
 - `FF1_STORY` plays the story by itself (tools/README.md). VI, 2026-12-25: from the opening to
-  scenario flag 67 with nobody's help: Narshe, Figaro and its dive, Mt. Kolts, the raft and the
-  first of the three separate ways (Terra, Edgar and Banon back to Narshe).
+  scenario flag 90 with nobody's help: Narshe, Figaro and its dive, Mt. Kolts, the raft, Terra's way
+  through the light mine, Locke's through South Figaro, and into Sabin's. Started at the Imperial
+  camp (`upto 90`) it plays on through Doma, the Phantom Train, the Falls, Mobliz, Gau on the Veldt
+  and the Serpent Trench to Nikeah.
 - Fixed there: walls, locks, triggers and exits a scene hides or moves now go with it (all six
   games). Before, Narshe's secret entrance opened but let nobody in (the story ended there),
   Figaro Castle couldn't be entered where it resurfaces, and an unlocked door kept its lock.
@@ -150,6 +154,13 @@ Layers over and under the map are drawn since 2026-12-25. Still open there:
 - VI: the magicite's black vortex lies behind the esper in the original, over it in ours.
 
 **8 Battle rules**
+- VI, 2026-12-25: magic follows the original's code step by step (MECHANICS.md, FFVI's moves).
+  New: Shell, sure hits, moves that ignore defence or aren't halved, half against one's own,
+  Rasp's MP, Takedown, Stone. So do blows (each hand, Protect, Berserk, elements, species, dice,
+  MP blades), the odds of Steal, Sketch and Control, the weapons' added spells and felling blows,
+  Ragnarok and Tapir. Until then no weapon cast its spell, and Steal's common and rare things were
+  swapped. Libra tells what the original does (III to VI). Neither is compared with
+  the original on screen yet; the Trance condition itself (56) isn't given by the command yet.
 - Fixed 2026-12-25, all games: spells and items can be aimed at either side, at one or at a
   whole side, as their range says (MECHANICS.md, Aiming). Until then a cure reached no foe,
   and in II to V range 6 spells (Cure among them) only offered foes. Healing harms the

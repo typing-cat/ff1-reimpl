@@ -92,6 +92,7 @@ save game is involved, and it works in all six games:
     newgame 21 1                 new game on map 21, entry point 1, without the opening
     party 2:7 1:5 5:9            character_status ids and levels; growth is the game's own
     slot 2 5:9 6:9               fills party 2 of FFVI (1 to 3)
+    entities ev_e_0010           switches a set of the map's people and things on, as SetEntities does
     op                           which script the original is on, and at which command
     encounters 0|1               fights on the way off or on (never saved)
     vehicle TYPE MAP X Y         leaves a vehicle there (types: master/transportation.csv; FFVI 4 = Blackjack)

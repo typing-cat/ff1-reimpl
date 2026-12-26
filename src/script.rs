@@ -663,7 +663,6 @@ impl Game {
             if std::env::var_os("FF1_TRACE").is_some() {
                 eprintln!("script {n}");
             }
-            self.events_run.clear();
             // FFV's opening (Tycoon, Galuf and Lenna, the meteor) has no skip
             // mark of its own; it may be skipped to Bartz on the world map
             // (sc_e_0001_9), as its scenes set nothing the story needs.
@@ -1540,7 +1539,13 @@ impl Game {
                 "SysCall" if op.s[0] == "RTS：他パーティと会話" => local[0] = self.party_ahead(),
                 "SysCall" if op.s[0] == "獣ヶ原にいる" => local[0] = self.on_veldt() as i32,
                 "SysCall" if op.s[0] == "戦闘結果取得" => local[0] = self.battle_result,
-                "SysCall" if op.s[0] == "光の道判定" => local[0] = self.light_caught() as i32,
+                "SysCall" if op.s[0] == "光の道判定" => {
+                    local[0] = self.light_caught() as i32;
+                    if std::env::var_os("FF1_TRACE").is_some() {
+                        let m = &self.f.men[0];
+                        println!("[{}]     light {:?}, party {},{} facing {}: {}", self.frame, self.f.ents.iter().find(|e| e.id == 16).map(|e| (e.x, e.y)), m.x, m.y, m.dir, local[0]);
+                    }
+                }
                 "SysCall" if op.s[0].starts_with("光の道ポリライン") => self.f.lines_held = op.s[0].ends_with("停止"),
                 "SysCall" => {
                     if let Some(e) = self.sys_call(&op.s[0]) {
@@ -2673,6 +2678,10 @@ impl Game {
                         Err(_) => return,
                     },
                 };
+                // The sets of the map left stay behind with it.
+                if m.id != self.s.at.map {
+                    self.s.events.clear();
+                }
                 self.put_on_map(m, at);
             }
             _ => {}

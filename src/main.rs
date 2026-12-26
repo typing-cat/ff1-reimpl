@@ -479,6 +479,8 @@ impl Game {
         let at = self.s.at;
         let m = std::rc::Rc::new(map::Map::load(&self.d, at.map).unwrap_or_else(|e| panic!("{e}")));
         self.f.fade = (0xff000000, 1.0);
+        // The map's own script says which sets of people stand here.
+        self.s.events.clear();
         self.put_on_map(m, at);
         self.f.fade = (0xff000000, 1.0);
         self.f.fade_to = (1.0, 1.0);

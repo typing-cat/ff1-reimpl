@@ -106,8 +106,6 @@ pub struct Game {
     /// The last fight was lost: before the title comes what `defeat.rs` does.
     pub lost: bool,
     asking_skip: bool,
-    /// Event groups this scene has set so far: later ones add to them.
-    pub events_run: Vec<String>,
     /// Where scene messages go: 0 the top, 1 the middle, 2 the bottom
     /// (the script's Msg second number; FFVI's Narshe guards stand above
     /// Terra, under where the window would be).
@@ -185,7 +183,6 @@ impl Game {
             may_lose: false,
             lost: false,
             asking_skip: false,
-            events_run: vec![],
             msg_at: 0,
             battle_result: 0,
             after_fight: None,

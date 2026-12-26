@@ -611,6 +611,8 @@ pub fn is_empty_gear(d: &Data, content: i32) -> bool {
 /// FFVI's relics whose effect is the original's own code (the tables name
 /// them only in their descriptions): their armour rows.
 pub mod relic {
+    pub const BERET: i32 = 23;
+    pub const HYPNO_CROWN: i32 = 27;
     pub const EARRING: i32 = 98;
     pub const GIGAS_GLOVE: i32 = 99;
     pub const THIEFS_BRACER: i32 = 102;
@@ -642,6 +644,10 @@ impl Char {
             return 0;
         }
         self.gear[4..].iter().filter(|&&g| d.kind(g) == Kind::Armor(armor)).count()
+    }
+    /// FFVI: whether this piece of armour is on, in any place.
+    pub fn has_on(&self, d: &Data, armor: i32) -> bool {
+        d.game == 6 && self.gear.iter().any(|&g| d.kind(g) == Kind::Armor(armor))
     }
     /// FFVI: whether a worn relic's `wear_function_group` has function 62
     /// with this value (Genji Glove 252, Gold Hairpin 291 …).

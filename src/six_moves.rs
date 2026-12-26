@@ -13,8 +13,14 @@ const CALLED: [[(i32, i32); 4]; 3] = [[(223, 1), (223, 2), (223, 3), (223, 6)], 
 /// target's magic evasion off 256, times the rate.  Who sleeps, stands
 /// frozen or can't move is always hit.
 pub(super) fn hits(d: &Data, rng: &mut crate::rng::Rng, t: &Unit, ab: i32) -> bool {
-    let rate = d.i("ability", ab, "accuracy_rate").min(255);
-    if rate == 255 || t.has(SLEEP()) || t.has(PARALYSIS()) {
+    // Quakes and the like go under who floats (`IsForceMissAbilityForLeviteto`).
+    if matches!(ab, 61 | 107 | 211 | 226 | 227 | 325 | 374) && t.afloat(d) {
+        return false;
+    }
+    let rate = move_i(d, ab, "accuracy_rate").min(255);
+    // A scroll thrown always hits.
+    let sure = move_flags(d, ab).contains(&1) || ab < 0 && d.i("item", -ab, "throw_flag") != 0;
+    if rate == 255 || sure || t.has(SLEEP()) || t.has(PARALYSIS()) {
         return true;
     }
     let open = (256 - t.st.meva * 2).clamp(1, 255);
@@ -22,6 +28,123 @@ pub(super) fn hits(d: &Data, rng: &mut crate::rng::Rng, t: &Unit, ab: i32) -> bo
 }
 
 impl Battle {
+    /// The weapons in a hero's hands: their rows.
+    fn six_arms(&self, g: &Game, i: usize) -> Vec<i32> {
+        let Some(h) = self.units[i].hero else { return vec![] };
+        g.s.party[h].gear[..2].iter().filter_map(|&c| if let Kind::Weapon(w) = g.d.kind(c) { Some(w) } else { None }).collect()
+    }
+    /// A hero's plain Attack: some weapons make something else of it, or
+    /// follow it with a spell of their own (`battle_extra_data.json`,
+    /// `FunctionProvider.CheckAndChangeStealAttackAbility`). Each hand has
+    /// its own try, and the spell needs a hit and a standing target
+    /// (both estimated).
+    pub(super) fn six_attack(&mut self, g: &mut Game, i: usize, t: usize) {
+        let list = |g: &Game, name: &str, ab: &str, w: i32| -> Option<(i32, i32)> {
+            let row = g.d.extra_rows(name).find(|r| r["weapon_id"].as_i64() == Some(w as i64))?;
+            Some((row[ab].as_i64()? as i32, row["ability_per"].as_i64()? as i32))
+        };
+        let foe = self.units[t].hero.is_none();
+        for w in self.six_arms(g, i) {
+            if foe && g.d.s("weapon", w, "process_prog") == "THIEFS_KNIFE" && g.rng.range(0, 100) < 25 {
+                return self.steal(g, i, t, true);
+            }
+            if let Some((ab, per)) = list(g, "change_ability_by_weapon", "change_ability_id", w) {
+                if g.rng.range(0, 100) < per {
+                    return self.cast(g, i, ab, t, None);
+                }
+            }
+        }
+        self.plain = true;
+        // (MP blades ask for someone who can use magic: a magicite, or
+        // the command Magic or Dualcast)
+        let casts = self.units[i].hero.is_some_and(|h| {
+            let c = &g.s.party[h];
+            c.esper > 0 || (1..=6).any(|k| matches!(g.d.i("character_status", c.cid, &format!("command_id{k}")), 7 | 31))
+        });
+        (self.units[i].six.plain, self.units[i].six.mp) = (true, if casts { self.mp_of(g, i) } else { 0 });
+        self.attack(g, i, t);
+        (self.plain, self.units[i].six.plain) = (false, false);
+        for w in self.six_arms(g, i) {
+            let Some((ab, per)) = list(g, "add_ability_weapon", "ability_id", w) else { continue };
+            if !self.landed || !self.units[t].up() || self.units[t].hidden || g.rng.range(0, 100) >= per {
+                continue;
+            }
+            if std::env::var_os("FF1_TRACE").is_some() {
+                eprintln!("  weapon {w} brings {ab}");
+            }
+            let (fx, fg, power) = (g.d.i("ability", ab, "battle_effect_asset_id"), g.d.i("ability", ab, "battle_function_group_id"), g.d.i("ability", ab, "standard_value"));
+            self.effect(g, fx, i, &[t]);
+            self.wait(g, DAMAGE_DELAY);
+            self.apply(g, i, t, ab, fg, power);
+            self.wait(g, POP_SECS);
+        }
+    }
+    /// Blades that fell at a blow (`HitCalcAssasinWeapon`,
+    /// `HitCalcSwordThatCutsIron`): 25 in 101, unless the target is safe from
+    /// it. Assassins' weapons always give the undead all their HP. Some(true):
+    /// it falls, Some(false): it is healed.
+    pub(super) fn six_edge(&self, g: &mut Game, i: usize, t: usize) -> Option<bool> {
+        let u = &self.units[t];
+        for w in self.six_arms(g, i) {
+            let prog = g.d.s("weapon", w, "process_prog");
+            let bar = match prog {
+                "ASSASIN_WEAPON" if u.undead() && !u.safe.contains(&103) => return Some(false),
+                "ASSASIN_WEAPON" if !u.undead() => KO(),
+                "SWORD_THAT_CUTS_IRON" => 72,
+                _ => continue,
+            };
+            if !u.safe.contains(&bar) && g.rng.range(0, 100) < 25 {
+                if std::env::var_os("FF1_TRACE").is_some() {
+                    eprintln!("  weapon {w} fells {}", u.name);
+                }
+                return Some(true);
+            }
+        }
+        None
+    }
+    /// Ragnarok turns a foe into a thing (`monster_exchange_item`).
+    fn six_ragnarok(&mut self, g: &mut Game, t: usize, item: bool) {
+        let m = self.units[t].monster as i64;
+        let row = g.d.extra_rows("monster_exchange_item").find(|r| r["monster_id"].as_i64() == Some(m)).cloned();
+        let won = row.and_then(|r| {
+            let per = g.d.extra_rows("monster_exchange_weight").find(|w| w["weight_id"] == r["weight_id"])?["weight"].as_f64()?;
+            let things: Vec<i32> = r["exchange_content_ids"].as_array()?.iter().filter_map(|v| v.as_i64()).map(|v| v as i32).collect();
+            let k = if item { g.rng.range(0, 1) * 2 } else { g.rng.range(0, 3) };
+            if (g.rng.range(0, 9999) as f64) < per * 100.0 { things.get(k as usize).copied() } else { None }
+        });
+        match won {
+            Some(thing) if self.units[t].up() && self.units[t].hero.is_none() => {
+                self.prizes.push(thing);
+                let hp = self.units[t].hp;
+                self.hurt(t, hp);
+                self.death_sound(g, t);
+            }
+            _ => self.six_miss(g, t),
+        }
+    }
+    /// Whether a foe is won over by Control
+    /// (`UserAddConditionFunctionSerial.CheckHittable`).
+    pub(super) fn six_control(&self, g: &mut Game, i: usize, t: usize) -> bool {
+        const BAR: [i32; 18] = [3, 5, 7, 8, 10, 11, 12, 17, 34, 410, 511, 603, 604, 625, 628, 630, 659, 660];
+        let u = &self.units[t];
+        if u.boss || g.d.extra_rows("not_manipulate_monster_list").any(|r| r["monster_id"].as_i64() == Some(u.monster as i64)) || u.cond.iter().any(|c| BAR.contains(&g.d.i("condition", c.0, "condition_type"))) {
+            return false;
+        }
+        let crown = self.units[i].hero.is_some_and(|h| g.s.party[h].has_on(&g.d, crate::rules::relic::HYPNO_CROWN));
+        let chance = (100 - (u.lv - self.units[i].lv) * 5) * if crown { 2 } else { 1 };
+        chance >= 100 || g.rng.range(0, 100) < chance
+    }
+    /// Whether a sketch comes off (`UniqueUpdateParameterProvider.HitCalc`).
+    pub(super) fn six_sketch(&self, g: &mut Game, i: usize, t: usize) -> bool {
+        let u = &self.units[t];
+        let kind = |c: i32| g.d.i("condition", c, "condition_type");
+        if u.cond.iter().any(|c| kind(c.0) == 604) || u.safe.iter().any(|&c| kind(c) == 620) {
+            return false;
+        }
+        let beret = self.units[i].hero.is_some_and(|h| g.s.party[h].has_on(&g.d, crate::rules::relic::BERET));
+        let chance = (20 + self.units[i].lv - u.lv) * 5 * if beret { 2 } else { 1 };
+        g.rng.range(0, 100) < chance
+    }
     /// HP that number 32, 33 and 34 speak of: of whom (1 the one who acts,
     /// 2 the target), how it is reckoned, and by how much
     /// (`BaseValueFixedHPFunction`).
@@ -48,6 +171,12 @@ impl Battle {
         if !self.units[t].up() && self.units[t].hero.is_none() {
             self.death_sound(g, t);
         }
+    }
+    pub(super) fn six_harm_mp(&mut self, g: &mut Game, t: usize, n: i32) {
+        let had = self.mp_of(g, t);
+        let n = n.min(had).max(0);
+        self.set_mp(g, t, had - n);
+        self.pop(t, format!("{n} MP"), WHITE);
     }
     fn six_heal(&mut self, t: usize, n: i32) {
         let u = &mut self.units[t];
@@ -345,6 +474,25 @@ impl Battle {
                 own[4] = 0;
                 for k in self.heroes().collect::<Vec<_>>() {
                     self.units[k].cond.retain(|c| c.0 != 63);
+                }
+            }
+            "SM_RAGNAROK" | "SM_RAGNAROK_ITEM" => {
+                if let Some(&t) = targets.first() {
+                    self.six_ragnarok(g, t, g.d.s("ability", ab, "process_prog") == "SM_RAGNAROK_ITEM");
+                }
+            }
+            // Tapir: who sleeps is healed whole, a zombie by an eighth, and
+            // both lose what ails them (`UniqueExection`).
+            "BAKU" => {
+                for &t in targets {
+                    let u = &self.units[t];
+                    if !u.up() || !u.has(SLEEP()) && !u.has(15) {
+                        continue;
+                    }
+                    let n = if u.has(SLEEP()) { 9999 } else { u.mhp / 8 };
+                    let l = g.d.cond_group(410);
+                    self.units[t].cond.retain(|c| !l.contains(&c.0));
+                    self.six_heal(t, n);
                 }
             }
             "GOLEM" => self.golem = self.units[i].hp,

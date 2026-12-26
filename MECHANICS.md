@@ -1019,7 +1019,57 @@ move after it, 56 leaves 1 HP, 63 condition only for those who have another, 64 
 - **Level spells** ask for the target's level: divisible by 3, 4, 5, or by the last figure of the
   party's gil (0 misses). Traveler steps ÷ 32. Flare Star level × 80, shared. Chakra the user's own HP
   shared among the others.
+- **Magic** (`CalcExecuteFF6.MagicExecution`), whole numbers after each step: power × 4 + level ×
+  magic × power / 32 (monsters × 1.5), at most 65535; + 25 % per Earring; × 2 in Trance;
+  × rand(224..255) / 256 + 1; × (255 − magic defence) / 256 + 1; Shell × 170 / 256 + 1; half
+  against one's own party; half against someone in Trance; weak × 2, resisted half; half when it
+  reaches several; 1 to 9999. Healing skips defence, Shell and the element.
+  `content_flag_group`: 1 always hits, 2 isn't halved over several, 5 ignores defence and Shell.
+  Function 3 with value 2 takes MP (Rasp). 78 (Takedown) goes by the vigor in place of the magic.
+- **Items as moves.** Scrolls thrown always hit; machines aren't halved over several. Stone: eight
+  times the power when caster and target have the same level.
+- **Steal** (`StealExecution`): (50 + own level − target's) × 100 / 99, doubled by the Thief's
+  Bracer, against 0–100. Then `steal_content_id2` 32 times in 256 if there is one, else `id1`.
+  Mug strikes first and must hit; the Thief's Knife makes a Mug of 25 in 101 plain Attacks.
+- **Sketch**: (20 + own level − target's) × 5, doubled by the Beret; not on the invisible. The
+  drawing strikes with the monster's level, attack and magic.
+- **Control**: 100 − (target's level − own) × 5, doubled by the Hypno Crown; never bosses, those in
+  `not_manipulate_monster_list`, or who is asleep, confused, petrified and the like.
+- **Weapons.** `battle_extra_data.json`: `add_ability_weapon` follows 25 % of the hits with a spell,
+  `change_ability_by_weapon` (Kazekiri) replaces the Attack. ASSASIN_WEAPON and
+  SWORD_THAT_CUTS_IRON fell the target 25 times in 101 unless it is safe from condition 5 or 72;
+  assassins' weapons give the undead all their HP.
+- **Ragnarok** turns the first foe into one of four things (`monster_exchange_item`), at the
+  chance in `monster_exchange_weight`. **Tapir** heals sleepers whole and zombies by an eighth.
+- Moves 61, 107, 211, 226, 227, 325 and 374 pass under who floats (condition type 409).
+- **Libra** (function 50, `ScanBattleFunction`, FFIII to FFVI): a line every 1.5 s: level, HP, MP,
+  weaknesses, conditions. Value 1 = 1 works on those who resist (monster flag 1); value 2 = 1 tells
+  the HP alone, 3 the level first.
 - **Golem** takes the foes' plain blows. **Force Field** closes one element more each time.
+
+## FFVI's blows, read from the original (`CalcExecuteFF6.PhysicalExecution`, 2026-12-25)
+
+Whole numbers after each step, each hand by itself:
+
+1. Hero: attack + level² × (attack + min(255, 2 × vigor)) / 256 × 1.5; the Gauntlet doubles the
+   attack. Foe: level² × (4 × attack + 56..63) / 256.
+2. From the back row half (not weapons that reach, jumps or throws). Plain Attack only: Master's
+   Scroll half each of four, Genji Glove with two weapons × 0.75.
+3. Gigas Glove or Hero's Ring × 1.25 once; Hawkeye and Sniper 50 in 101 × 1.5, × 3 on who floats;
+   Jump × 1.5, with a spear × 2; Trance × 2; Berserk × 1.5.
+4. Hit rate = weapon's accuracy, half when blind, × 1.25 / × 0.75 by the target's conditions, at
+   most 255. Hits when rand(0..255) × 100 / 256 < rate × 2 × (128 − evasion) / 256. Always: the
+   Scroll, Sniper Eye, throws, 255, and on who is asleep, petrified or stopped.
+5. × rand(224..255) / 256; Protect × 170 / 256; × (255 − defence) / 256 + 1; then half each for the
+   target's back row, Defend, and a hero struck by a hero. Throws skip this step.
+6. The weapon's element (absorb heals, null 0, resisted half) or weakness or species × 2.
+7. Critical × 2: `critical_rate` in 100 (weapons 3, monsters 0), never with the Scroll. Weapons 14,
+   25, 28, 29 and 61 always, for 10 to 20 MP, for who can use magic.
+8. At most 9999. Throws double after it. The Blood Sword gives what it takes; weapon 53 heals.
+
+Dice: 2 × level × the pips multiplied (two dice, the Fixed Dice three), once more times the pip when
+all are alike. They never miss, and only Berserk changes them.
+Open: Ultima Weapon, Valiant Knife, blows from behind.
 
 ## The bosses' own scripts (FFVI), read from the original (2026-12-25)
 
@@ -1103,6 +1153,12 @@ Measured against the originals on FFVI maps 22-609, FFV 129-629, FFIII 15-60; co
   12 on most that set it, also 13, 16 and 32).
 - Checked in pictures of FFIII, FFV and FFVI; the threshold was read from the
   running original of all six games.
+
+## Sets of people and things on a map (all games), read and tried (2026-12-25)
+
+`SetEntities` switches one more set (`ev_e_*`) on; those before it stay until the map is left
+(`FieldController.SetEventEntityGroup`; tried in the originals of FFI and FFV with the driver's word
+`entities`). Whom a scene wants gone, it hides itself. A set that is on already isn't laid again.
 
 ## Slanting stairs (FFVI), measured (2026-12-25)
 

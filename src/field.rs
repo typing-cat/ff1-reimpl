@@ -696,25 +696,25 @@ impl Game {
             self.add_ents(&o);
         }
     }
-    /// Swaps the story people standing on this map.
+    /// Switches a set of the map's people and things on. Sets add up until the
+    /// map is left (`FieldController.SetEventEntityGroup`; tried in the
+    /// originals of FFI and FFV): what should go, a scene hides itself. A set
+    /// that is on already shows again whom it hid, where they stand.
     pub fn set_events(&mut self, name: &str) {
         let m = self.map();
-        // A scene setting several groups keeps them all (FFV's Galuf comes
-        // with the first of two); its first one clears those from before.
-        let old: Vec<String> = if self.events_run.is_empty() { std::mem::take(&mut self.s.events) } else { vec![] };
-        self.events_run.push(name.to_string());
-        for n in old {
-            let ids: Vec<i32> = read_objs(&m.dir.join(format!("{}.json", n.to_lowercase()))).iter().map(|o| o.i("entity_id")).collect();
-            self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
-        }
         let o = read_objs(&m.dir.join(format!("{}.json", name.to_lowercase())));
         let ids: Vec<i32> = o.iter().map(|o| o.i("entity_id")).collect();
-        self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
-        // Laid out afresh: its triggers are live again.
+        // Its triggers are live again.
         let here = self.s.at.map;
         self.s.spent.retain(|s| s.0 != here || !ids.contains(&s.1));
+        if self.s.events.iter().any(|n| n == name) {
+            for e in self.f.ents.iter_mut().filter(|e| e.id != 0 && ids.contains(&e.id)) {
+                (e.alpha, e.alpha_to) = (1.0, 1.0);
+            }
+            return;
+        }
+        self.f.ents.retain(|e| !ids.contains(&e.id) || e.id == 0);
         self.add_ents(&o);
-        self.s.events.retain(|n| n != name);
         self.s.events.push(name.to_string());
         // Event layers can bring their own triggers with them.
         for o in o.iter().filter(|o| o.kind() == 1) {

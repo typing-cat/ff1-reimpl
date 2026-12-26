@@ -67,6 +67,7 @@ pub struct Data {
     /// `serial_misc_assets.json`: the special cases the original keeps outside
     /// its tables (FFVI's Veldt, the look of story foes and more).
     pub misc: serde_json::Value,
+    pub extra: serde_json::Value,
     empty: Table,
 }
 
@@ -143,7 +144,7 @@ impl Data {
                 };
             }
         }
-        let mut d = Data { root: root.to_path_buf(), game, tables, msg, words, ja_names: vec![], ja_jobs: vec![], name_tags: HashMap::new(), misc: std::fs::read(root.join("misc.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), empty: Table::default() };
+        let mut d = Data { root: root.to_path_buf(), game, tables, msg, words, ja_names: vec![], ja_jobs: vec![], name_tags: HashMap::new(), misc: std::fs::read(root.join("misc.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), extra: std::fs::read(root.join("battle/battle_extra_data.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default(), empty: Table::default() };
         let mut ja = HashMap::new();
         for f in ["system", "story_cha", "story_mes"] {
             for l in std::fs::read_to_string(root.join("message").join(format!("{f}_ja.txt"))).unwrap_or_default().lines() {
@@ -304,12 +305,16 @@ impl Data {
     pub fn species(&self, group: i32) -> Vec<i32> {
         self.group("species_group", group, "species_id")
     }
-    fn group(&self, table: &str, group: i32, col: &str) -> Vec<i32> {
+    pub fn group(&self, table: &str, group: i32, col: &str) -> Vec<i32> {
         if group == 0 {
             return Vec::new();
         }
         let t = self.t(table);
         t.ids.iter().filter(|&&i| t.i(i, "group_id") == group).map(|&i| t.i(i, col)).collect()
+    }
+    /// The rows of a list in `battle/battle_extra_data.json` (FFVI).
+    pub fn extra_rows(&self, list: &str) -> impl Iterator<Item = &serde_json::Value> {
+        self.extra.get(list).and_then(|v| v.as_array()).into_iter().flatten()
     }
     /// A function group: up to three (function, v1, v2, v3).
     pub fn functions(&self, group: i32) -> Vec<[i32; 4]> {

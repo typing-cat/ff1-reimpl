@@ -390,6 +390,14 @@ namespace AnimLogger
                     Out("script " + a(1) + " started");
                     break;
                 }
+                case "entities":
+                {
+                    var fc = UnityEngine.Object.FindObjectOfType<FieldMap>()?.fieldController;
+                    if (fc == null) { Out("entities: not on a map"); break; }
+                    fc.SetEventEntityGroup(a(1));
+                    Out("entities " + a(1) + " set");
+                    break;
+                }
                 case "state": Out("state " + State()); break;
                 case "doors": Out(Doors()); break;
                 case "until":

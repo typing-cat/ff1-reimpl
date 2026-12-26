@@ -18,10 +18,13 @@ enum Aim {
     /// Into the airship standing there; the next party's turn (FFVI).
     Board,
     Swap,
+    /// Out on the Veldt, for Gau (FFVI).
+    Veldt,
     /// In the air: go inside the ship (FFVI), fly to an entrance or event.
     Inside,
     Fly(i32, i32),
 }
+const MEAT: i32 = 24;
 struct Goal {
     map: i32,
     aim: Aim,
@@ -39,6 +42,11 @@ pub struct Robot {
     ever: HashMap<(i32, Aim), i32>,
     lately: HashMap<(i32, Aim), i32>,
     seen: HashMap<i32, i32>,
+    /// The entrances used since the story moved on, and the map before this.
+    taken: HashMap<(i32, i32), i32>,
+    from: i32,
+    /// How often it acted on each thing looking each way.
+    sides: HashMap<(i32, Aim, usize), i32>,
     goal: Option<Goal>,
     /// Frames without a finished step, and on the same order of a scene.
     still: u32,
@@ -50,6 +58,7 @@ pub struct Robot {
     script: String,
     acted: u32,
     first: bool,
+    caught: bool,
     /// Frames to let a landing or take-off finish.
     rest: u32,
 }
@@ -57,10 +66,11 @@ impl Robot {
     pub fn new(frames: u64) -> Robot {
         let patience = std::env::var("FF1_PATIENCE").ok().and_then(|v| v.parse().ok()).unwrap_or(400);
         let seed = std::env::var("FF1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
-        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, rest: 0 }
+        Robot { left: frames, rng: crate::rng::Rng::new(seed * 2), flags: BTreeSet::new(), states: HashSet::new(), ever: HashMap::new(), lately: HashMap::new(), seen: HashMap::new(), taken: HashMap::new(), from: -1, sides: HashMap::new(), goal: None, still: 0, at: (0, 0, 0), waiting: (0, String::new()), dull: 0, patience, map: -1, script: String::new(), acted: 0, first: true, caught: true, rest: 0 }
     }
     fn news(&mut self, g: &Game) {
         if g.s.at.map != self.map {
+            self.from = self.map;
             self.map = g.s.at.map;
             *self.seen.entry(self.map).or_insert(0) += 1;
             println!("[{}] map {} ({}) at {},{}", g.frame, self.map, g.d.s("map", self.map, "map_name"), g.s.at.x, g.s.at.y);
@@ -80,13 +90,15 @@ impl Robot {
             if story {
                 self.lately.clear();
                 self.seen.clear();
+                self.taken.clear();
                 self.dull = 0;
             }
         }
     }
     /// Everywhere the party can walk from here without setting anything off,
     /// and what it could try from there: steps to it, which way to look.
-    fn look_round(g: &mut Game) -> Vec<(Aim, i32, VecDeque<usize>, Option<usize>)> {
+    /// It walks over what it has set off since the story moved on (`known`).
+    fn look_round(g: &mut Game, known: &HashMap<(i32, Aim), i32>) -> Vec<(Aim, i32, VecDeque<usize>, Option<usize>)> {
         let home = (g.s.at.x, g.s.at.y, g.f.men[0].layer);
         let m = g.map();
         let mut aims = Vec::new();
@@ -105,24 +117,30 @@ impl Robot {
         let many = m.walls.iter().filter(|w| !w.is_empty()).count() > 1;
         let map = g.s.at.map;
         let things: Vec<(Aim, i32, i32, bool)> = g.f.ents.iter().filter(|e| matches!(e.obj.kind(), 5 | 6 | 7 | 10 | 11 | 17) && e.obj.i("action_id") >= 2 && e.alpha_to > 0.0).map(|e| (Aim::Act(e.id), e.x.round() as i32, e.y.round() as i32, e.solid)).collect();
+        let mut sides = HashSet::new();
+        let veldt = Self::wants_gau(g) && g.s.items.iter().any(|i| i.0 == MEAT);
         while let Some(s) = line.pop_front() {
             (g.s.at.x, g.s.at.y, g.f.men[0].layer) = s;
             let d0 = dist[&s];
             // Whom could it act on from here, looking each way?
             for (aim, x, y, _) in &things {
-                if done.contains(aim) || (x - s.0).abs() + (y - s.1).abs() > 3 || (x != &s.0 && y != &s.1) {
+                if (x - s.0).abs() + (y - s.1).abs() > 3 || (x != &s.0 && y != &s.1) {
                     continue;
                 }
                 let old = g.f.men[0].dir;
                 for dir in 0..4 {
                     g.f.men[0].dir = dir as u8;
-                    if g.ahead().is_some_and(|i| Aim::Act(g.f.ents[i].id) == *aim) {
-                        done.insert(*aim);
+                    // (from each side once: some answer by where one stands)
+                    if !sides.contains(&(*aim, dir)) && g.ahead().is_some_and(|i| Aim::Act(g.f.ents[i].id) == *aim) {
+                        sides.insert((*aim, dir));
                         aims.push((*aim, d0, way(&from, s), Some(dir)));
                         break;
                     }
                 }
                 g.f.men[0].dir = old;
+            }
+            if veldt && d0 >= 5 && g.on_veldt() && done.insert(Aim::Veldt) {
+                aims.push((Aim::Veldt, d0, way(&from, s), None));
             }
             for dir in 0..4 {
                 let to = match g.up_stairs(dir) {
@@ -152,7 +170,9 @@ impl Robot {
                         p.push_back(dir);
                         aims.push((aim, d0 + 1, p, None));
                     }
-                    continue;
+                    if !matches!(aim, Aim::Event(_)) || !known.contains_key(&(map, aim)) {
+                        continue;
+                    }
                 }
                 if !dist.contains_key(&next) {
                     dist.insert(next, d0 + 1);
@@ -170,6 +190,10 @@ impl Robot {
             aims.push((Aim::Swap, 0, VecDeque::new(), None));
         }
         aims
+    }
+    /// Between Mobliz and the Crescent Mountain, with a place free for Gau.
+    fn wants_gau(g: &Game) -> bool {
+        g.d.game == 6 && g.s.flag(1, 125) && !g.s.flag(1, 126) && g.s.party.len() < 4
     }
     /// In the air: picks an entrance or event of the world and sets the ship
     /// down where one can walk to it. The flight itself is skipped; whether
@@ -207,7 +231,7 @@ impl Robot {
             near.sort_unstable();
             for (_, cx, cy) in near.into_iter().step_by(5).take(5) {
                 (g.s.at.x, g.s.at.y, g.s.ride) = (cx, cy, 1);
-                let there = Self::look_round(g).iter().any(|w| w.0 == aim);
+                let there = Self::look_round(g, &HashMap::new()).iter().any(|w| w.0 == aim);
                 (g.s.at.x, g.s.at.y, g.s.ride) = home;
                 if there {
                     println!("[{}]     flies to {aim:?} at {x},{y}, lands at {cx},{cy}", g.frame);
@@ -220,19 +244,32 @@ impl Robot {
     }
     fn choose(&mut self, g: &mut Game) -> bool {
         let map = g.s.at.map;
-        let aims = Self::look_round(g);
+        let aims = Self::look_round(g, &self.lately);
         let count = aims.len();
-        let best = aims.into_iter().min_by_key(|(aim, d, _, _)| {
+        let best = aims.into_iter().min_by_key(|(aim, d, _, look)| {
             let late = self.lately.get(&(map, *aim)).copied().unwrap_or(0);
             let ever = self.ever.get(&(map, *aim)).copied().unwrap_or(0);
             let base = match *aim {
                 Aim::Event(_) => 0,
+                // The ghost train stops with its first and third lever down
+                // and the second up (`sc_e_0214`): right ones stay as they are.
+                Aim::Act(n @ (14 | 10 | 6)) if g.d.game == 6 && map == 371 && match n {
+                    14 => g.s.flag(1, 120),
+                    10 => !g.s.flag(1, 121),
+                    _ => g.s.flag(1, 122),
+                } => 5000,
                 Aim::Act(_) => 40 + 30 * ever.min(4),
-                Aim::Exit(m, _) => 80 + 40 * self.seen.get(&m).copied().unwrap_or(0),
+                // Where it hasn't come in yet first; back where it just came
+                // from last.
+                Aim::Exit(m, p) => 80 + 40 * self.taken.get(&(m, p)).copied().unwrap_or(0) + 10 * self.seen.get(&m).copied().unwrap_or(0).min(6) + if m == self.from { 150 } else { 0 },
                 Aim::Board => 60,
+                // There until he is with us.
+                Aim::Veldt => return *d,
                 _ => 160,
             };
-            base + late * 400 + d
+            // From another side than the last times.
+            let side = look.map_or(0, |l| self.sides.get(&(map, *aim, l)).copied().unwrap_or(0));
+            base + late * 400 + side * 60 + d
         });
         let Some((aim, d, path, look)) = best else {
             println!("[{}] nowhere to go on map {map} from {},{} layer {}", g.frame, g.s.at.x, g.s.at.y, g.f.men[0].layer);
@@ -240,6 +277,12 @@ impl Robot {
         };
         *self.lately.entry((map, aim)).or_insert(0) += 1;
         *self.ever.entry((map, aim)).or_insert(0) += 1;
+        if let Aim::Exit(m, p) = aim {
+            *self.taken.entry((m, p)).or_insert(0) += 1;
+        }
+        if let Some(l) = look {
+            *self.sides.entry((map, aim, l)).or_insert(0) += 1;
+        }
         self.dull += 1;
         if std::env::var_os("FF1_TRACE").is_some() {
             println!("[{}]     {aim:?} of {count}, {d} steps", g.frame);
@@ -264,13 +307,18 @@ impl Driver for Robot {
         (g.p.hit, g.p.held) = (0, 0);
         if self.first {
             self.first = false;
-            for (k, v) in [("undying", 1), ("frail", 1), ("tunes", 0)] {
+            for (k, v) in [("undying", 1), ("frail", 1), ("tunes", 0), ("feed", 1)] {
                 g.probe.insert(k, v);
             }
         }
         // A picture of every STOP helps; the frames before it aren't needed.
         g.blind = self.left > 2;
-        g.settings.encounters = false;
+        g.settings.encounters = Self::wants_gau(g) && g.screen == "walk" && g.on_veldt();
+        // Dried meat, as if bought where it is sold (Mobliz).
+        if Self::wants_gau(g) && g.s.flag(4, 141) && !g.s.items.iter().any(|i| i.0 == MEAT) {
+            println!("[{}]     buys dried meat", g.frame);
+            g.s.give(MEAT, 1);
+        }
         g.auto_battle = true;       // each fight's end turns it off
         self.news(g);
         self.left -= 1;
@@ -283,7 +331,10 @@ impl Driver for Robot {
         }
         // A chest's message opens on the walking screen itself.
         if g.screen != "walk" || g.f.event {
-            self.goal = None;
+            // (an exit it was on its way to isn't tried yet)
+            if let Some(goal) = self.goal.take().filter(|w| matches!(w.aim, Aim::Exit(..)) && g.d.game == 6 && g.s.flag(3, 47)) {
+                self.lately.remove(&(goal.map, goal.aim));
+            }
             // One place in a scene for three minutes of its time: it hangs.
             let now = format!("{} {} {}", g.screen, g.trace_script, g.at_op);
             if now == self.waiting.1 {
@@ -300,7 +351,9 @@ impl Driver for Robot {
                 self.stand(g, "back at the title");
                 return false;
             }
-            if Test::naming(g, g.frame as u64) || g.frame % 6 != 0 {
+            // (while the mine's lights come up, OK would count as a try)
+            let lights = g.d.game == 6 && g.s.flag(3, 47);
+            if lights || Test::naming(g, g.frame as u64) || g.frame % 6 != 0 {
                 return true;
             }
             // A fight goes by itself; a nudge only if it seems to wait.
@@ -317,12 +370,18 @@ impl Driver for Robot {
             return true;
         }
         self.waiting = (0, String::new());
+        if !g.s.flag(3, 47) {
+            self.caught = true;
+        }
         // The lights of Narshe's mine: OK as the red one comes to the front.
         if g.d.game == 6 && g.s.flag(3, 47) {
             self.goal = None;
-            if g.light_caught() {
+            // As it arrives, not as it leaves.
+            let caught = g.light_caught();
+            if caught && !self.caught {
                 Test::press(g, pad::OK);
             }
+            self.caught = caught;
             return true;
         }
         if g.f.men[0].mv.is_some() || g.jump.is_some() {
